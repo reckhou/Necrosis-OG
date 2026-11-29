@@ -25,6 +25,13 @@ local Core = ns.Core
 Core.SPEECH_SUBJECTS = { "imp", "voidwalker", "succubus", "incubus", "felhunter", "inferno", "ritualOfDoom",
     "soulstone", "ritualOfSummoning", "mount", "hearthstone" }
 Core.SPEECH_MAX = 100
+Core.SPEECH_LETTERS = 255
+
+-- count letter not byte
+function Core.TextLength(text)
+    local _, length = string.gsub(text or "", "[^\128-\191]", "")
+    return length
+end
 
 Core.SPEECH_COOLDOWN = 60
 Core.SPEECH_COOLDOWNS = { ritualOfSummoning = 3, mount = 90 }

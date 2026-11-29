@@ -12,7 +12,7 @@
 ## Notes-zhCN: 一个经典球体。术士的必备工具。
 ## Category: Class
 ## IconTexture: Interface\AddOns\Necrosis-OG\Media\UI\AddonIcon
-## Version: 2.0.0
+## Version: 2.1.0
 ## X-License: GPL-2.0-or-later
 ## X-Website: https://github.com/reckhou/Necrosis-OG
 ## SavedVariablesPerCharacter: NecrosisOGDB
@@ -70,6 +70,7 @@ Tips.lua
 Sounds.lua
 Dialog.lua
 Necrosis-OG.lua
+Presses.lua
 Media.lua
 Demo.lua
 Rings.lua

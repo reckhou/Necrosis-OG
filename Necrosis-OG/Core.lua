@@ -24,7 +24,7 @@ local Core = {}
 ns.Core = Core
 
 Core.DEFAULTS = {
-    version = 33,
+    version = 35,
     locked = false,
     soundsOn = true,
     tooltips = true,
@@ -46,13 +46,15 @@ Core.DEFAULTS = {
         distance = 1,
         buttonSize = 1.0,
         clicks = { left = "demonSkin", middle = "bags", ctrlLeft = "shadowWard", shiftLeft = "none" },
-        autoHide = { on = false, combatShow = true, fadedAlpha = 0.3 },
+        autoHide = { hideInCombat = false, hideOutOfCombat = false, fadedAlpha = 0.3 },
     },
     buttons = {
         weaponStone = "",
-        sacAuraDemons = {},
-        sacAuras = {},
+        lastSacrificed = "",
         lastDemon = "",
+        lastKept = "",
+        petNow = "",
+        petBefore = "",
         lastCurse = "",
         lastBane = "",
         lastUtility = "",
@@ -178,6 +180,19 @@ end
 
 -- one step for each old version, take table from N to N + 1
 Core.MIGRATIONS = {
+    [34] = function(saved)
+        local autoHide = type(saved.sphere) == "table" and saved.sphere.autoHide
+        if type(autoHide) ~= "table" then return end
+        local on = autoHide.on == true
+        autoHide.hideOutOfCombat = on
+        autoHide.hideInCombat = on and autoHide.combatShow == false
+        autoHide.on, autoHide.combatShow = nil, nil
+    end,
+    [33] = function(saved)
+        local buttons = saved.buttons
+        if type(buttons) ~= "table" then return end
+        buttons.sacAuras, buttons.sacAuraDemons = nil, nil
+    end,
     [32] = function(saved)
         local sphere = saved.sphere
         if type(sphere) == "table" and Core.IsNumber(sphere.scale) then

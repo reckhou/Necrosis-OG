@@ -229,10 +229,6 @@ local function AuraIds(def)
             for _, id in ipairs(Core.SPELLS[spell]) do ids[#ids + 1] = id end
         end
     end
-    local learned = def.learned and ns.db.buttons[def.learned]
-    if type(learned) == "table" then
-        for id in pairs(learned) do ids[#ids + 1] = id end
-    end
     auraIdsCache[def] = ids
     return ids
 end
@@ -254,14 +250,40 @@ local function PactLearned() return Buttons.IsKnown(Core.SPELLS.demonicPact[1]) 
 function Controls.SacrificeInfo(key)
     local _, aura = SacrificeOn()
     if not aura then return end
-    return SpellName(aura) or SpellName(Core.SPELLS.demonicSacrifice[1]), Core.SacrificeRisk(key, aura, PactLearned(), ns.db.buttons.sacAuraDemons)
+    return SpellName(aura) or SpellName(Core.SPELLS.demonicSacrifice[1]), Core.SacrificeRisk(key, aura, PactLearned())
 end
 
-local function Preferred(which)
-    local key = Saved("sacrifice")[which]
+local function SacrificeChoice(key)
     if not Buttons.IsKnown(Core.SPELLS.demonicSacrifice[1]) then return end
     for _, demon in ipairs(Core.DEMON_SUMMON_KEYS) do
         if demon == key and Buttons.IsKnown(Core.SPELLS[demon][1]) then return demon end
+    end
+end
+
+local function Preferred(which) return SacrificeChoice(Saved("sacrifice")[which]) end
+
+local function ToSacrifice()
+    local preferred = Preferred("preferred")
+    if preferred then return preferred end
+    if Saved("sacrifice").on == false or not PactLearned() then return end
+    return SacrificeChoice(ns.db.buttons.lastSacrificed)
+end
+
+local function PetHistory()
+    local saved = ns.db.buttons
+    local now, before = saved.petNow, saved.petBefore
+    return now ~= "" and now or nil, before ~= "" and before or nil
+end
+
+-- save which demon is sacrificed, and which one player keep
+local function RememberSacrifice(aura)
+    local demon = Core.SacrificeToRemember(aura, ns.db.buttons.lastDemon,
+        function(key) return Buttons.IsKnown(Core.SPELLS[key][1]) end)
+    if not demon then return end
+    ns.db.buttons.lastSacrificed = demon
+    local petNow, petBefore = PetHistory()
+    if petNow and petBefore and Core.SameDemon(petNow, demon) and not Core.SameDemon(petBefore, demon) then
+        ns.db.buttons.lastKept = petBefore
     end
 end
 
@@ -272,6 +294,24 @@ local function PetFamily()
     if not ok or IsSecret(family) then return end
     if PET_FAMILY[family] then return PET_FAMILY[family] end
     if Core.HighestKnown(Core.SPELLS.seduction, ns.PetKnows) then return "succubus" end
+end
+
+local function PetKey()
+    local family = PetFamily()
+    if family == "succubus" and ns.db.buttons.lastDemon == "incubus" then return "incubus" end
+    return family
+end
+
+local function NotePet()
+    local key = PetKey()
+    local saved = ns.db.buttons
+    if key and key ~= saved.petNow then saved.petBefore, saved.petNow = saved.petNow, key end
+end
+
+local function KeptDemon()
+    local key = ns.db.buttons.lastKept
+    if type(key) ~= "string" or not Core.SPELLS[key] then return nil end
+    return Buttons.IsKnown(Core.SPELLS[key][1]) and key or nil
 end
 
 local function PreferredPetOut(key)
@@ -290,7 +330,7 @@ function Controls.SacrificeReplaceInfo()
     local _, aura = SacrificeOn()
     if not aura or PetOut() == false then return end
     return SpellName(aura) or SpellName(Core.SPELLS.demonicSacrifice[1]),
-        Core.SacrificeReplaceRisk(aura, PetFamily(), ns.db.buttons.sacAuraDemons)
+        Core.SacrificeReplaceRisk(aura, PetFamily())
 end
 
 local petWasOut
@@ -301,7 +341,7 @@ local function DemonMissing()
     if buttons.demon then buttons.demon.state = { petOut = pet } end
     if pet == nil then return nil end
     if pet then
-        local preferred = Preferred("preferred")
+        local preferred = ToSacrifice()
         return preferred ~= nil and not InCombat() and Plain(UnitIsDeadOrGhost, "player") == false
             and SacrificeOn() == false and not PreferredPetOut(preferred)
     end
@@ -476,7 +516,7 @@ local function Missing(key, soulstoneReady)
         if not pet then return false end
     end
     if key == "sacrifice" then
-        local preferred = Preferred("preferred")
+        local preferred = ToSacrifice()
         if preferred and not PreferredPetOut(preferred) then return false end
     end
     local on = BuffOn(def)
@@ -617,11 +657,11 @@ local function ChooseSpell(def)
     for _, key in ipairs(def.spells) do known[key] = Core.HighestKnown(Core.SPELLS[key], Buttons.IsKnown) ~= nil end
     local _, aura = SacrificeOn()
     local pact = PactLearned()
-    local avoid = Core.SacrificedDemon(aura, ns.db.buttons.sacAuraDemons)
+    local avoid = Core.SacrificedDemon(aura)
     if pact and aura and not avoid then return nil end
     local preferred
-    if not aura then preferred = Preferred("preferred")
-    elseif pact then preferred = Preferred("keep") end
+    if not aura then preferred = ToSacrifice()
+    elseif pact then preferred = Preferred("keep") or KeptDemon() end
     local key = Core.DemonToSummon(known, preferred or ns.db.buttons.lastDemon, avoid, pact)
     if not key then return nil, nil end
     return Core.HighestKnown(Core.SPELLS[key], Buttons.IsKnown), key
@@ -691,6 +731,7 @@ local armedSacrifice
 local function Refresh()
     if not bar then return end
     armedSacrifice = select(2, SacrificeOn())
+    RememberSacrifice(armedSacrifice)
     local now = GetTime()
     for _, key in ipairs(Core.CONTROL_BUTTON_KEYS) do
         local def = Core.CONTROL_BUTTONS[key]
@@ -700,10 +741,10 @@ local function Refresh()
         button.spellID = id
         if def.missing == "demon" then
             local avoid = PactLearned() and armedSacrifice
-                and (Core.SacrificedDemon(armedSacrifice, ns.db.buttons.sacAuraDemons) or "unknown")
+                and (Core.SacrificedDemon(armedSacrifice) or "unknown")
             button:SetAttribute("avoidDemon", avoid or nil)
             button.demonKey = spell
-            button.guiding = Preferred("preferred") ~= nil or (PactLearned() and Preferred("keep") ~= nil)
+            button.guiding = ToSacrifice() ~= nil or (PactLearned() and Preferred("keep") ~= nil)
         end
         local actions = def.missing == "enchant" and WeaponStoneActions(button, id, kind)
             or ActionsFor(button, def, id)
@@ -752,41 +793,6 @@ local function KeyOfSpell(spellID)
     return nil
 end
 
-local function LearnSacrifice(family)
-    if InCombat() or not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return end
-    local known = Core.ToSet(Core.SACRIFICE_AURAS)
-    for _, ids in pairs(Core.SPELLS) do
-        for _, id in ipairs(ids) do known[id] = true end
-    end
-    for _, id in ipairs(Core.SOULLINK_AURAS) do known[id] = true end
-    for _, id in ipairs(Core.SOULSTONE_AURAS) do known[id] = true end
-    local now = GetTime()
-    local ok, found = pcall(function()
-        local candidate
-        for i = 1, 40 do
-            local aura = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
-            if not aura then break end
-            local id, duration, expires = aura.spellId, aura.duration, aura.expirationTime
-            if IsSecret(id) or Core.SACRIFICE_DEMON[id] then return end
-            if not (IsSecret(duration) or IsSecret(expires)) and type(id) == "number"
-                and type(duration) == "number" and type(expires) == "number" and duration >= 1800
-                and math.abs(expires - duration - now) < 5 and not known[id] then
-                if candidate then return end
-                candidate = id
-            end
-        end
-        return candidate
-    end)
-    if ok and found then
-        ns.db.buttons.sacAuras[found] = true
-        if family then ns.db.buttons.sacAuraDemons[found] = family end
-        auraIdsCache = {}
-        Refresh()
-    end
-end
-
-local SACRIFICE_SPELLS = Core.ToSet(Core.SPELLS.demonicSacrifice)
-
 Buttons.OnCreate(function(_, header)
     bar = Bars.New({ name = "NecrosisOGReminderBar", saved = "reminderBar", label = "BAR_REMINDERS", secure = true })
     for _, key in ipairs(Core.CONTROL_BUTTON_KEYS) do Create(key, header) end
@@ -802,7 +808,6 @@ Buttons.OnCreate(function(_, header)
     events:RegisterEvent("MODIFIER_STATE_CHANGED")
     events:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
     events:RegisterUnitEvent("UNIT_AURA", "player")
-    events:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
     events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     events:RegisterUnitEvent("UNIT_PET", "player")
     events:RegisterUnitEvent("UNIT_HEALTH", "pet")
@@ -811,17 +816,12 @@ Buttons.OnCreate(function(_, header)
         "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD" }) do
         events:RegisterEvent(event)
     end
-    local sacrificeCast, sacrificeFamily
-    events:SetScript("OnEvent", function(_, event, _, cast, spellID, sentID)
+    events:SetScript("OnEvent", function(_, event, _, _, spellID)
         if event == "MODIFIER_STATE_CHANGED" then
             WeaponStonePicture(buttons.weaponStone)
             return
-        elseif event == "UNIT_SPELLCAST_SENT" then
-            if not InCombat() and not IsSecret(sentID) and SACRIFICE_SPELLS[sentID] then
-                sacrificeCast, sacrificeFamily = spellID, PetFamily()
-            end
-            return
         end
+        if event == "PLAYER_ENTERING_WORLD" then NotePet() end
         if event == "PLAYER_REGEN_DISABLED" then
             inCombat = true
         elseif event == "PLAYER_REGEN_ENABLED" then
@@ -832,13 +832,9 @@ Buttons.OnCreate(function(_, header)
         elseif event == "UNIT_HEALTH" then
             if PetOut() == petWasOut then return end
         elseif event == "UNIT_PET" then
+            NotePet()
             if (inCombat or InCombat()) and PetOut() ~= false then castInFight.soulLink = nil end
         elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-            if not IsSecret(spellID) and SACRIFICE_SPELLS[spellID] then
-                local family = not IsSecret(cast) and not IsSecret(sacrificeCast) and cast == sacrificeCast and sacrificeFamily
-                sacrificeCast, sacrificeFamily = nil, nil
-                C_Timer.After(0.5, function() LearnSacrifice(family) end)
-            end
             local key = KeyOfSpell(spellID)
             if not key then return end
             if inCombat or InCombat() then castInFight[key] = true end

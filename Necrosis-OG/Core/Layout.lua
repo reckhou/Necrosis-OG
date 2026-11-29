@@ -343,14 +343,15 @@ function Core.ClampFadedAlpha(value, free)
 end
 
 function Core.AutoHideHeld(state)
-    local over
+    local over, fades
     if state.free then over = state.over else over = state.ringOver end
-    return (state.demo or state.placing or state.settings or state.menu or (state.combat and state.combatShow)
-        or state.sphereOver or over) and true or false
+    if state.combat then fades = state.hideInCombat else fades = state.hideOutOfCombat end
+    return (not fades or state.demo or state.placing or state.settings or state.menu or state.sphereOver or over)
+        and true or false
 end
 
 function Core.AutoHideTarget(state)
-    if not state.on or Core.AutoHideHeld(state) or (state.idle or 0) < Core.AUTO_HIDE.delay then return 1 end
+    if Core.AutoHideHeld(state) or (state.idle or 0) < Core.AUTO_HIDE.delay then return 1 end
     return Core.ClampFadedAlpha(state.fadedAlpha, state.free)
 end
 
@@ -386,9 +387,9 @@ Core.LAYOUT_PRESETS = {
         label = "UNLOCK_PRESET_MINIMAL",
         frames = { alertBar = false, reminderBar = false, multi = false, focus = false, missingDebuffs = false, barHighlight = false },
         extra = {
-            { path = "sphere.autoHide.on", value = true },
+            { path = "sphere.autoHide.hideInCombat", value = true },
+            { path = "sphere.autoHide.hideOutOfCombat", value = true },
             { path = "sphere.autoHide.fadedAlpha", value = 0 },
-            { path = "sphere.autoHide.combatShow", value = false },
         },
     },
 }

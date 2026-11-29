@@ -111,38 +111,33 @@ local function Extras()
     return Core.ShardsToDestroy(loose, Count(), Limit(capacity))
 end
 
--- destroy last shard over limit, outside soul bag
-function Shards.Destroy()
-    if GetCursorInfo() then return "holding" end
-    local extra = Extras()
-    if #extra == 0 then return "none" end
-    local place = extra[#extra]
-    C_Container.PickupContainerItem(place.bag, place.slot)
-    local kind, id = GetCursorInfo()
-    if kind ~= "item" or id ~= Core.SOUL_SHARD_ITEM then
-        EmptyCursor()
-        return "none"
-    end
-    local ok = pcall(DeleteCursorItem)
-    if not ok or GetCursorInfo() then
-        ClearCursor()
-        return "refused"
-    end
-    return "deleted"
-end
-
 local armed = false
-local busyUntil
-local BUSY_SECONDS = 1.5
 local lastCombatEnd
 local lastDelete
 local countTicker
 local swipeEnd
 local holdUntil
-local refused = {}
-local keyListener, hooked
 
 local function AutoOn() return ns.db and ns.db.buttons.autoDestroy == true end
+
+-- destroy one shard over limit, only work inside a press
+function Shards.DestroyOne()
+    local chosen = Extras()
+    local place = chosen[#chosen]
+    if not place then return false end
+    if Plain(C_Container.GetContainerItemID, place.bag, place.slot) ~= Core.SOUL_SHARD_ITEM then return false end
+    if GetCursorInfo() ~= nil then return false end
+    C_Container.PickupContainerItem(place.bag, place.slot)
+    local kind, held = GetCursorInfo()
+    if kind ~= "item" or held ~= Core.SOUL_SHARD_ITEM then
+        EmptyCursor()
+        return false
+    end
+    pcall(DeleteCursorItem)
+    EmptyCursor()
+    lastDelete = GetTime()
+    return place
+end
 
 local function Since(moment) return moment and GetTime() - moment or nil end
 
@@ -170,8 +165,7 @@ function Shards.UpdateCountdown()
         swipeEnd = nil
         button.cooldown:SetCooldown(0, 0)
     end
-    button.ready:SetShown((left == nil or left <= Core.SHARD_READY_LEAD + 0.01) and AutoOn() and armed
-        and not InCombat())
+    button.ready:SetShown((left == nil or left <= Core.SHARD_READY_LEAD + 0.01) and AutoOn() and armed and not InCombat())
     if left then
         button.countText:SetText(tostring(math.ceil(left)))
         button.countText:Show()
@@ -187,74 +181,30 @@ function Shards.UpdateCountdown()
     end
 end
 
+local function PlayerBusy()
+    if GetCursorInfo() ~= nil then return true end
+    if Plain(GetCurrentKeyBoardFocus) ~= nil then return true end
+    return Plain(SpellIsTargeting) == true
+end
+
+local function PressOnButton(source)
+    return source == "mouse" and button ~= nil and button:IsVisible() and button:IsMouseOver()
+end
+
 -- after a press, destroy one shard if allowed
-local function TryAuto(kind)
-    if not armed then return end
-    if not Core.ShardAutoAllowed(InCombat(), Since(lastCombatEnd), Since(lastDelete)) then return end
-    if busyUntil and GetTime() < busyUntil then return end
+local function OnPress(source)
+    if PressOnButton(source) then return end
+    if not armed or not AutoOn() or InCombat() then return end
     if holdUntil and GetTime() < holdUntil then return end
-    if refused[kind] then return end
-    if Plain(GetCurrentKeyBoardFocus) then return end
-    if Plain(SpellIsTargeting) then return end
-    if not AutoOn() then armed = false return end
-    local before = #Extras()
-    local result = Shards.Destroy()
-    if result == "deleted" then
-        busyUntil = GetTime() + BUSY_SECONDS
-        lastDelete = GetTime()
-        if before <= 1 then armed = false end
-        Shards.UpdateCountdown()
-    elseif result == "refused" then
-        refused[kind] = true
-    elseif result == "none" then
-        armed = false
-    end
+    if not Core.ShardAutoAllowed(false, Since(lastCombatEnd), Since(lastDelete)) then return end
+    if PlayerBusy() then return end
+    if Shards.DestroyOne() then Shards.UpdateCountdown() end
 end
 
-Shards.TryAuto = TryAuto
-
-local function BuildKeyListener()
-    if keyListener or InCombat() then return end
-    local frame = CreateFrame("Frame", "NecrosisOGShardKeys", UIParent)
-    if not pcall(frame.SetPropagateKeyboardInput, frame, true) then return end
-    if frame.GetPropagateKeyboardInput and frame:GetPropagateKeyboardInput() ~= true then return end
-    if not pcall(frame.EnableKeyboard, frame, true) then return end
-    frame:SetScript("OnKeyDown", function() TryAuto("key") end)
-    keyListener = frame
-end
-
-local GLOBAL_CALLS = { "UseAction", "CastSpellByName", "CastSpellByID", "UseInventoryItem", "RunMacro",
-    "JumpOrAscendStart" }
-local TABLE_CALLS = { { "C_Container", "UseContainerItem" }, { "C_Item", "UseItemByName" }, { "C_Macro", "RunMacroText" } }
-
-local function SetupHooks()
-    if hooked then return end
-    hooked = true
-    for _, name in ipairs(GLOBAL_CALLS) do
-        if type(_G[name]) == "function" then
-            pcall(hooksecurefunc, name, function() TryAuto(name) end)
-        end
-    end
-    for _, call in ipairs(TABLE_CALLS) do
-        local owner = _G[call[1]]
-        if type(owner) == "table" and type(owner[call[2]]) == "function" then
-            pcall(hooksecurefunc, owner, call[2], function() TryAuto(call[2]) end)
-        end
-    end
-    if WorldFrame and WorldFrame.HookScript then
-        WorldFrame:HookScript("OnMouseDown", function(_, mouse)
-            if mouse == "LeftButton" then TryAuto("world click") end
-        end)
-    end
-end
+ns.Presses.OnPress(OnPress)
 
 function Shards.Arm()
-    busyUntil = nil
     armed = AutoOn() and #Extras() > 0
-    if AutoOn() then
-        SetupHooks()
-        BuildKeyListener()
-    end
 end
 
 -- set limit from settings page
@@ -270,36 +220,33 @@ end
 function Shards.ToggleAuto()
     ns.SetSetting("buttons.autoDestroy", not AutoOn())
     ns.Print(AutoOn() and Text.SHARDS_AUTO_ON or Text.SHARDS_AUTO_OFF)
-    if AutoOn() then TryAuto("shard button") end
+    if AutoOn() then OnPress() end
 end
 
--- left click, move shards into soul bag
-function Shards.Sort()
-    local loose, free, hasSoulBag = {}, {}, false
+local function MoveToSoulBag(skip)
+    local loose, free = {}, {}
     for _, entry in ipairs(ReadBags()) do
         if entry.soul then
-            hasSoulBag = true
             for _, place in ipairs(entry.free) do free[#free + 1] = place end
         else
-            for _, place in ipairs(entry.shards) do loose[#loose + 1] = place end
+            for _, place in ipairs(entry.shards) do
+                if not (skip and place.bag == skip.bag and place.slot == skip.slot) then loose[#loose + 1] = place end
+            end
         end
     end
-    if not hasSoulBag then
-        ns.Print(Text.SHARDS_NO_SOUL_BAG)
-        return
-    end
-    if #loose == 0 then return end
-    if #free == 0 then
-        ns.Print(Text.SHARDS_SOUL_BAG_FULL)
-        return
-    end
-    local moves = Core.ShardMoves(loose, free)
-    EmptyCursor()
-    for _, move in ipairs(moves) do
+    for _, move in ipairs(Core.ShardMoves(loose, free)) do
         C_Container.PickupContainerItem(move.from.bag, move.from.slot)
         C_Container.PickupContainerItem(move.to.bag, move.to.slot)
         EmptyCursor()
     end
+end
+
+-- left click, destroy one extra shard, then move shards to soul bag
+function Shards.LeftClick()
+    if GetCursorInfo() ~= nil or Plain(SpellIsTargeting) == true then return end
+    MoveToSoulBag(Shards.DestroyOne() or nil)
+    Shards.Arm()
+    Shards.Update()
 end
 
 function Shards.Update()
@@ -350,7 +297,7 @@ local function Tooltip(tooltip)
     local free = Shards.FreeSoulSlots()
     if free then Tips.Pair(tooltip, Text.TIP_SHARDS_FREE, tostring(free)) end
     local on = AutoOn()
-    Tips.Click(tooltip, "left", Text.ACT_MOVE_TO_BAG)
+    Tips.Click(tooltip, "left", Text.ACT_DESTROY_SHARD)
     Tips.Click(tooltip, "right", (on and "|cff00ff00" or "|cffff2020") .. (on and Text.ACT_AUTO_ON or Text.ACT_AUTO_OFF) .. "|r")
     Tips.Click(tooltip, "wheel", Text.ACT_CHANGE_LIMIT)
 end
@@ -366,7 +313,7 @@ local function Create(sphere)
     button = CreateFrame("Button", "NecrosisOGShardsButton", sphere)
     button:SetSize(Core.BUTTON_SIZE, Core.BUTTON_SIZE)
     button:SetScale(Core.BUTTON_SCALE)
-    button:RegisterForClicks("AnyUp")
+    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     button:EnableMouseWheel(true)
     button.icon = button:CreateTexture(nil, "ARTWORK")
     button.icon:SetAllPoints()
@@ -405,7 +352,7 @@ local function Create(sphere)
     Tips.Attach(button, Tooltip)
     button:SetScript("OnClick", function(_, mouse)
         if mouse == "LeftButton" then
-            Shards.Sort()
+            Shards.LeftClick()
         elseif mouse == "RightButton" then
             Shards.ToggleAuto()
         end
@@ -453,7 +400,6 @@ ns.OnSetting("buttons.shardLimit", function()
 end)
 
 ns.OnSetting("buttons.autoDestroy", function()
-    refused = {}
     Shards.Arm()
     if button then Changed() end
 end)

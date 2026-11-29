@@ -46,11 +46,11 @@ local function Update(dt)
     local saved = ns.db.sphere.autoHide
     local speed = ns.AnimationsOn() and ns.AnimationSpeed() or nil
     local state = {
-        on = saved.on == true,
         free = ns.db.buttons.free == true,
         fadedAlpha = saved.fadedAlpha,
         combat = combat,
-        combatShow = saved.combatShow ~= false,
+        hideInCombat = saved.hideInCombat == true,
+        hideOutOfCombat = saved.hideOutOfCombat == true,
         demo = ns.demo == true,
         placing = ns.placing == true,
         settings = AnyVisible(windows),
@@ -66,7 +66,7 @@ local function Update(dt)
     for _, entry in ipairs(entries) do
         state.over = next(entry.mice) ~= nil
         local held = Core.AutoHideHeld(state)
-        if held or not state.on then
+        if held then
             entry.idle = 0
         else
             entry.idle = math.min(Core.AUTO_HIDE.delay, entry.idle + dt)
@@ -78,7 +78,7 @@ local function Update(dt)
             entry.alpha = alpha
             entry.frame:SetAlpha(alpha)
         end
-        if alpha ~= target or (state.on and not held and entry.idle < Core.AUTO_HIDE.delay) then busy = true end
+        if alpha ~= target or (not held and entry.idle < Core.AUTO_HIDE.delay) then busy = true end
     end
     driver:SetScript("OnUpdate", busy and AutoHide.Tick or nil)
 end

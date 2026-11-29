@@ -41,6 +41,9 @@ local SLIDER_STEP_BTN = 16
 local SLIDER_STEP_GAP = 2
 local RIGHT_COLUMN = 150
 local SLIDER_RIGHT = 165
+local DEBUFFS_BOTTOM_INSET = 24
+local SCROLL_BAR_X = 4
+local GREY_FONT, RED_FONT = { 0.5, 0.5, 0.5 }, { 1, 0.25, 0.25 }
 local DRAG_PURPLE = { 0xFF / 255, 0x50 / 255, 0xFF / 255 }
 local DRAG_TEXT = { 0xF4 / 255, 0xE6 / 255, 0xFF / 255 }
 
@@ -736,7 +739,31 @@ local function SpherePage(page)
     end
 end
 
-local function ButtonsPage(page)
+function Window.PageScroll(page, name, top, height)
+    local scroll = CreateFrame("ScrollFrame", name, page, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", page, "TOPLEFT", 0, top)
+    scroll:SetSize(PAGE_WIDTH, (height or PAGE_HEIGHT) + top)
+    if scroll.ScrollBar then
+        scroll.ScrollBar:ClearAllPoints()
+        scroll.ScrollBar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", SCROLL_BAR_X, -16)
+        scroll.ScrollBar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", SCROLL_BAR_X, 16)
+    end
+    return scroll
+end
+
+local function ScrollContent(page, height, contentHeight)
+    local scroll = Window.PageScroll(page, nil, 0, height - DEBUFFS_BOTTOM_INSET)
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(PAGE_WIDTH, contentHeight or height)
+    scroll:SetScrollChild(content)
+    return content
+end
+
+local function ButtonsPage(panel)
+    -- page scroll now, the list was go out of the panel
+    local listTop = -266
+    local page = ScrollContent(panel, PAGE_HEIGHT + SETTINGS_EXTRA_HEIGHT,
+        -listTop + #Core.BUTTON_SLOTS * ROW_HEIGHT)
     Dropdown(page, 0, 0, Text.SET_BUTTONS_LAYOUT,
         { { false, Text.SET_BUTTONS_LAYOUT_RING }, { true, Text.SET_BUTTONS_LAYOUT_FREE } },
         function() return db().buttons.free end, ns.Buttons.SetFree, 138)
@@ -744,13 +771,13 @@ local function ButtonsPage(page)
     Slider(page, SLIDER_RIGHT, -17, Text.SET_SIZE, Core.BUTTON_SIZE_MIN, Core.BUTTON_SIZE_MAX, Core.BUTTON_SIZE_STEP,
         function() return Core.ClampButtonSize(db().sphere.buttonSize) end, function(value)
             ns.SetSetting("sphere.buttonSize", value)
-        end, "times")
+        end, "times", { wheel = false })
 
     local ring = Section(page, function() return not db().buttons.free end)
     local function RingSlider(x, y, text, low, high, step, key, clamp, kind)
         Slider(ring, x, y, text, low, high, step, function() return clamp(db().sphere[key]) end, function(value)
             ns.SetSetting("sphere." .. key, value)
-        end, kind, { snap = Core.DEFAULTS.sphere[key], wheel = true })
+        end, kind, { snap = Core.DEFAULTS.sphere[key], wheel = false })
     end
     RingSlider(5, -61, Text.SET_ROTATION, Core.ROTATION_MIN, Core.ROTATION_MAX, Core.ROTATION_STEP, "rotation",
         Core.ClampRotation)
@@ -761,10 +788,26 @@ local function ButtonsPage(page)
     local free = Section(page, function() return db().buttons.free end)
     PushButton(free, 4, -54, Text.SET_BUTTONS_RESET, ns.Buttons.ResetPlaces, 138)
 
-    local function AutoHideOn() return db().sphere.autoHide.on == true end
-    Check(page, -2, -140, Text.SET_AUTO_HIDE, AutoHideOn,
-        function(on) ns.SetSetting("sphere.autoHide.on", on) end, 148)
-    GreyedBy(Slider(page, 178, -145, Text.SET_AUTO_HIDE_FADED,
+    local autoHide = Heading(page, Text.SET_AUTO_HIDE, -140)
+    InfoIcon(page, autoHide, Text.SET_AUTO_HIDE, function(tooltip)
+        ns.Tips.Line(tooltip, string.format(Text.TIP_AUTO_HIDE, Core.AUTO_HIDE.delay))
+        ns.Tips.Line(tooltip, Text.TIP_AUTO_HIDE_BACK)
+        ns.Tips.Line(tooltip, " ")
+        ns.Tips.Note(tooltip, Text.TIP_AUTO_HIDE_NOTE)
+    end)
+    local function Choices()
+        return { { false, Text.SET_AUTO_HIDE_SHOW }, { true, Text.SET_AUTO_HIDE_HIDE } }
+    end
+    local function When(x, text, key)
+        Dropdown(page, x, -156, text, Choices, function() return db().sphere.autoHide[key] == true end,
+            function(hide) ns.SetSetting("sphere.autoHide." .. key, hide) end, 138)
+    end
+    When(0, Text.SET_AUTO_HIDE_IN_COMBAT, "hideInCombat")
+    When(RIGHT_COLUMN, Text.SET_AUTO_HIDE_OUT_OF_COMBAT, "hideOutOfCombat")
+    local function AnyAutoHide()
+        return db().sphere.autoHide.hideInCombat == true or db().sphere.autoHide.hideOutOfCombat == true
+    end
+    GreyedBy(Slider(page, 5, -213, Text.SET_AUTO_HIDE_FADED,
         Core.FADED_ALPHA_MIN * 100, Core.FADED_ALPHA_MAX * 100, Core.FADED_ALPHA_STEP * 100,
         function()
             return math.floor(Core.ClampFadedAlpha(db().sphere.autoHide.fadedAlpha, db().buttons.free) * 100 + 0.5)
@@ -772,15 +815,12 @@ local function ButtonsPage(page)
         function(value)
             ns.SetSetting("sphere.autoHide.fadedAlpha", Core.ClampFadedAlpha(value / 100, db().buttons.free))
         end,
-        "percent", { width = 112, bounds = function()
+        "percent", { wheel = false, bounds = function()
             return Core.FadedAlphaMin(db().buttons.free) * 100, Core.FADED_ALPHA_MAX * 100
-        end }), AutoHideOn)
-    GreyedBy(Check(page, 14, -172, Text.SET_AUTO_HIDE_COMBAT,
-        function() return db().sphere.autoHide.combatShow ~= false end,
-        function(on) ns.SetSetting("sphere.autoHide.combatShow", on) end), AutoHideOn)
+        end }), AnyAutoHide)
 
-    OrderList(page, 0, -236, PAGE_WIDTH - 10, #Core.BUTTON_SLOTS * ROW_HEIGHT, RingSource())
-    local listHeading = Heading(page, Text.SETTINGS_TAB_BUTTONS, -214)
+    OrderList(page, 0, listTop, PAGE_WIDTH - 10, #Core.BUTTON_SLOTS * ROW_HEIGHT, RingSource())
+    local listHeading = Heading(page, Text.SETTINGS_TAB_BUTTONS, -246)
     InfoIcon(page, listHeading, Text.SETTINGS_TAB_BUTTONS, function(tooltip)
         if db().buttons.free then
             ns.Tips.Line(tooltip, Text.TIP_BUTTONS_FREE)
@@ -834,11 +874,8 @@ local HEAD_ROW = 28
 local SECTION_SPACE = 8
 local SLIDER_TOP = -14
 local SECTION_ROW = 46
-local DEBUFFS_BOTTOM_INSET = 24
 local TRACK_TOP = -2
 local TRACK_HEIGHT = 22 - TRACK_TOP + #Core.ENEMY_SLOTS * ROW_HEIGHT
-
-local SCROLL_BAR_X = 4
 
 local function FamilyKnown(id) return ns.Buttons.IsKnown(id) or Plain(IsPlayerSpell, id) == true end
 
@@ -1003,26 +1040,6 @@ local function WrackRotationOption(body, glowOn)
         widened = true
     end)
     return box, info
-end
-
-function Window.PageScroll(page, name, top, height)
-    local scroll = CreateFrame("ScrollFrame", name, page, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", page, "TOPLEFT", 0, top)
-    scroll:SetSize(PAGE_WIDTH, (height or PAGE_HEIGHT) + top)
-    if scroll.ScrollBar then
-        scroll.ScrollBar:ClearAllPoints()
-        scroll.ScrollBar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", SCROLL_BAR_X, -16)
-        scroll.ScrollBar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", SCROLL_BAR_X, 16)
-    end
-    return scroll
-end
-
-local function ScrollContent(page, height)
-    local scroll = Window.PageScroll(page, nil, 0, height - DEBUFFS_BOTTOM_INSET)
-    local content = CreateFrame("Frame", nil, scroll)
-    content:SetSize(PAGE_WIDTH, height)
-    scroll:SetScrollChild(content)
-    return content
 end
 
 local ALERT_TALENTS = {
@@ -1405,7 +1422,7 @@ local function SpeechBox(page, x, y, height, get, set)
     box:SetPoint("TOPLEFT", holder, "TOPLEFT", 6, -6)
     box:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -6, 6)
     box:SetAutoFocus(false)
-    box:SetMaxLetters(255)
+    box:SetMaxLetters(Core.SPEECH_LETTERS)
     holder:EnableMouse(true)
     holder:SetScript("OnMouseDown", function() box:SetFocus() end)
     local function Save(self)
@@ -1421,6 +1438,17 @@ local function SpeechBox(page, x, y, height, get, set)
     shown:SetWidth(PAGE_WIDTH - 17)
     shown:SetJustifyH("LEFT")
     shown:SetJustifyV("TOP")
+    -- text count over the box, count live when type
+    local count = holder:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    count:SetPoint("BOTTOMRIGHT", holder, "TOPRIGHT", 0, 2)
+    count:SetJustifyH("RIGHT")
+    local function Count(text)
+        local length = Core.TextLength(text)
+        count:SetText(string.format(Text.SET_SPEECH_COUNT, length, Core.SPEECH_LETTERS))
+        local colour = length >= Core.SPEECH_LETTERS and RED_FONT or GREY_FONT
+        count:SetTextColor(colour[1], colour[2], colour[3])
+    end
+    box:SetScript("OnTextChanged", function(self) Count(self:GetText()) end)
     box:SetTextColor(0, 0, 0, 0)
     box:SetScript("OnEditFocusGained", function(self)
         self:SetTextColor(1, 1, 1, 1)
@@ -1442,8 +1470,9 @@ local function SpeechBox(page, x, y, height, get, set)
         box:SetText(get())
         box:SetCursorPosition(0)
         shown:SetText(Core.ColourTags(get()))
+        Count(get())
     end
-    holder.box = box
+    holder.box, holder.count = box, count
     controls[#controls + 1] = holder
     return holder
 end
@@ -1469,7 +1498,7 @@ end
 local function SpeechPage(page)
     local speechOn = function() return db().speech.on == true end
     local subjectOn = function() return db().speech.off[selectedSubject] ~= true end
-    local speech = NewSection(page, Text.SETTINGS_TAB_SPEECH, speechOn, "speech.on", 306, Text.SET_SPEECH_ON)
+    local speech = NewSection(page, Text.SETTINGS_TAB_SPEECH, speechOn, "speech.on", 362, Text.SET_SPEECH_ON)
     speech:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
     speech:SetHeight(HEAD_ROW + speech.bodyHeight)
     InfoIcon(speech, speech.heading, Text.SETTINGS_TAB_SPEECH, function(tooltip)
@@ -1543,17 +1572,17 @@ local function SpeechPage(page)
 
     local boxes = Section(lines, function() return CurrentPreset() > 0 end)
     Label(boxes, Text.SET_SPEECH_EMOTE, 0, PRESET_TOP - 44)
-    SpeechBox(boxes, 0, PRESET_TOP - 58, 40, function()
+    SpeechBox(boxes, 0, PRESET_TOP - 58, 78, function()
         local set = Presets()[CurrentPreset()]
         return set and set.emote or ""
     end, function(text) ns.Speech.SetText(selectedSubject, CurrentPreset(), "emote", text) end)
-    Label(boxes, Text.SET_SPEECH_LINE, 0, PRESET_TOP - 106)
-    SpeechBox(boxes, 0, PRESET_TOP - 120, 62, function()
+    Label(boxes, Text.SET_SPEECH_LINE, 0, PRESET_TOP - 144)
+    SpeechBox(boxes, 0, PRESET_TOP - 158, 78, function()
         local set = Presets()[CurrentPreset()]
         return set and set.line or ""
     end, function(text) ns.Speech.SetText(selectedSubject, CurrentPreset(), "line", text) end)
 
-    PushButton(lines, 4, PRESET_TOP - 190, Text.SET_SPEECH_RESTORE, function()
+    PushButton(lines, 4, PRESET_TOP - 244, Text.SET_SPEECH_RESTORE, function()
         local subject = selectedSubject
         Confirm("speech", Text.SET_SPEECH_RESTORE_CONFIRM, Text.SET_SPEECH_RESTORE_YES, function()
             ns.Speech.Restore(subject)
@@ -1807,7 +1836,7 @@ local function Create()
     local lastTab
     for i, def in ipairs(PAGES) do
         local page = Window.NewPage(frame)
-        if def[3] == GeneralPage or def[3] == ButtonsPage or def[3] == MenusPage or def[3] == AlertsPage or def[3] == RemindersPage or def[3] == DebuffsPage then
+        if def[3] == GeneralPage or def[3] == ButtonsPage or def[3] == MenusPage or def[3] == AlertsPage or def[3] == RemindersPage or def[3] == DebuffsPage or def[3] == SpeechPage then
             page:SetHeight(PAGE_HEIGHT + SETTINGS_EXTRA_HEIGHT)
         end
         def[3](page)

@@ -337,22 +337,45 @@ Core.CONTROL_BUTTON_KEYS = { "armour", "healthstone", "soulLink", "demon", "sacr
     "unendingBreath" }
 
 Core.SOULLINK_AURAS = { 25228, 19028 }
-Core.SACRIFICE_AURAS = { 18789, 18790, 18791, 18792 }
-Core.SACRIFICE_DEMON = { [18789] = "imp", [18790] = "voidwalker", [18791] = "succubus", [18792] = "felhunter" }
 
-function Core.SacrificedDemon(aura, learned)
-    return Core.SACRIFICE_DEMON[aura] or (learned and learned[aura])
+Core.SACRIFICE_BUFFS = {
+    [18789] = "imp",
+    [18790] = "voidwalker",
+    [18791] = "succubus",
+    [18792] = "felhunter",
+}
+
+Core.SACRIFICE_AURAS = {}
+for id in pairs(Core.SACRIFICE_BUFFS) do Core.SACRIFICE_AURAS[#Core.SACRIFICE_AURAS + 1] = id end
+table.sort(Core.SACRIFICE_AURAS)
+
+function Core.SacrificedDemon(aura)
+    return aura ~= nil and Core.SACRIFICE_BUFFS[aura] or nil
 end
 
-function Core.SacrificeRisk(key, aura, pact, learned)
+function Core.SameDemon(a, b)
+    if a == b then return true end
+    return (a == "succubus" and b == "incubus") or (a == "incubus" and b == "succubus")
+end
+
+-- succubus and incubus give same buff, check which one player use
+function Core.SacrificeToRemember(aura, lastDemon, knows)
+    local demon = Core.SacrificedDemon(aura)
+    if demon ~= "succubus" then return demon end
+    if lastDemon == "incubus" then return "incubus" end
+    if type(knows) == "function" and not knows("succubus") and knows("incubus") then return "incubus" end
+    return demon
+end
+
+function Core.SacrificeRisk(key, aura, pact)
     if not aura or not key then return false end
-    local demon = Core.SacrificedDemon(aura, learned)
+    local demon = Core.SacrificedDemon(aura)
     return not pact or not demon or demon == key or (demon == "succubus" and key == "incubus")
 end
 
-function Core.SacrificeReplaceRisk(aura, family, learned)
+function Core.SacrificeReplaceRisk(aura, family)
     if not aura then return false end
-    local demon = Core.SacrificedDemon(aura, learned)
+    local demon = Core.SacrificedDemon(aura)
     return not demon or demon ~= family
 end
 
@@ -366,7 +389,7 @@ Core.CONTROL_BUTTONS = {
     demon = { spells = Core.DEMON_SUMMON_KEYS, art = "Ring", gameIcon = true,
         missing = "demon", label = "SET_ALERT_DEMON" },
     sacrifice = { spells = { "demonicSacrifice" }, art = "Ring", gameIcon = true, missing = "buff",
-        auras = Core.SACRIFICE_AURAS, learned = "sacAuras", needsPet = true, requires = "demonicPact" },
+        auras = Core.SACRIFICE_AURAS, needsPet = true, requires = "demonicPact" },
     weaponStone = { spells = { "createFirestone", "createSpellstone" }, art = "Ring", gameIcon = true,
         missing = "enchant", label = "SET_ALERT_WEAPON_STONE" },
     soulstone = { spells = { "createSoulstone" }, art = "Ring", gameIcon = true,

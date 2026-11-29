@@ -70,7 +70,7 @@ end
 function Buttons.PostClick(button, mouse)
     if ns.SoulstoneShortcut then ns.SoulstoneShortcut.ReleaseFarUse(button) end
     if button.onPostClick then button.onPostClick(button, mouse) end
-    if ns.Shards and ns.Shards.TryAuto then ns.Shards.TryAuto("add-on button") end
+    if ns.Presses then ns.Presses.Report("button") end
 end
 
 -- secure button cast or use what its attributes say
@@ -897,20 +897,51 @@ end
 local macrosReady = false
 local warnedMacrosFull = false
 
-local function FindMacro(name)
+local function FindMacros(name)
     local accounts, characters = GetNumMacros()
     local base = Constants and Constants.MacroConsts and Constants.MacroConsts.MAX_ACCOUNT_MACROS or 120
+    local general, own
     for i = 1, accounts or 0 do
-        if GetMacroInfo(i) == name then return i end
+        if GetMacroInfo(i) == name then general = i break end
     end
     for i = base + 1, base + (characters or 0) do
-        if GetMacroInfo(i) == name then return i end
+        if GetMacroInfo(i) == name then own = i break end
     end
-    return nil
+    return general, own
 end
 
 local function MacrosAvailable()
     return type(CreateMacro) == "function" and type(GetMacroInfo) == "function" and type(GetNumMacros) == "function"
+end
+
+local function MacroLimit(name, fallback)
+    return Constants and Constants.MacroConsts and Constants.MacroConsts[name] or fallback
+end
+
+local function WarnMacroNotMade()
+    local accounts = GetNumMacros()
+    local limit = MacroLimit("MAX_ACCOUNT_MACROS", 120)
+    if (accounts or 0) >= limit then
+        ns.Print(string.format(Text.MACROS_GENERAL_FULL, accounts, limit))
+    else
+        ns.Print(Text.FOCUS_MACROS_FULL)
+    end
+end
+
+local checkedCharacterMacros = false
+
+local function WarnCharacterMacrosFull()
+    if checkedCharacterMacros or not MacrosAvailable() then return end
+    checkedCharacterMacros = true
+    local _, characters = GetNumMacros()
+    local limit = MacroLimit("MAX_CHARACTER_MACROS", 30)
+    if (characters or 0) < limit then return end
+    local base = MacroLimit("MAX_ACCOUNT_MACROS", 120)
+    local ours = 0
+    for i = base + 1, base + characters do
+        if Core.MacroKeyOfName((GetMacroInfo(i))) then ours = ours + 1 end
+    end
+    if ours > 0 then ns.Print(string.format(Text.MACROS_CHARACTER_FULL, characters, limit, ours)) end
 end
 
 local SHOW_TOOLTIP = "#showtooltip\n"
@@ -957,20 +988,25 @@ function Buttons.MacroBody(key)
     return body and (string.gsub(body, "^#[^\n]*\n", ""))
 end
 
+local function UpdateMacro(index, body, icon)
+    local _, _, old = GetMacroInfo(index)
+    if old ~= body then pcall(EditMacro, index, nil, icon, body) end
+end
+
 -- update one focus macro, create it if create is true
 local function SyncFocusMacro(key, create)
     local macro, body, icon = MacroText(key)
     if not macro then return nil end
-    local index = FindMacro(macro)
-    if index then
-        local _, _, old = GetMacroInfo(index)
-        if old ~= body then pcall(EditMacro, index, nil, icon, body) end
-        return index
+    local general, own = FindMacros(macro)
+    if general then UpdateMacro(general, body, icon) end
+    if own then UpdateMacro(own, body, icon) end
+    if general or own then
+        return general or own
     elseif create then
-        local ok, made = pcall(CreateMacro, macro, icon or "INV_MISC_QUESTIONMARK", body, true)
+        local ok, made = pcall(CreateMacro, macro, icon or "INV_MISC_QUESTIONMARK", body, false)
         if (not ok or not made or made == 0) and not warnedMacrosFull then
             warnedMacrosFull = true
-            ns.Print(Text.FOCUS_MACROS_FULL)
+            WarnMacroNotMade()
         end
         if ok and made and made ~= 0 then return made end
     end
@@ -1016,6 +1052,7 @@ handlers.PLAYER_ENTERING_WORLD = function()
     C_Timer.After(2, function()
         macrosReady = true
         Buttons.SyncFocusMacros()
+        WarnCharacterMacrosFull()
     end)
 end
 
