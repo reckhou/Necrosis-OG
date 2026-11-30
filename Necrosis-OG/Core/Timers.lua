@@ -34,7 +34,8 @@ Core.TIMER_LIST_SETTINGS = { "timers.focusOn", "timers.focusOff", "timers.contro
 
 Core.MISSING_SETTINGS = { "timers.trackOff", "timers.trackOrder", "timers.targetReminder", "timers.plateReminder" }
 
-Core.BAR_HIGHLIGHT_SETTINGS = { "timers.trackOff", "timers.trackOrder", "timers.barHighlight", "timers.wrackHelper" }
+Core.BAR_HIGHLIGHT_SETTINGS = { "timers.trackOff", "timers.trackOrder", "timers.barHighlight", "timers.wrackHelper",
+    "alerts.glows.on" }
 
 Core.SACRIFICE_SETTINGS = { "alerts.sacrificeOn", "alerts.sacrificeAt", "alerts.healthFunnelOn",
     "alerts.healthFunnelAt", "alerts.glows.on" }

@@ -554,9 +554,9 @@ local function SetStoneActions(kind)
         actions["shift-spell*"] = ritual or false
         local queue = (ritual ~= nil or ns.demo == true) and ns.SummonQueue ~= nil and ns.SummonQueue.Takes()
         actions["shift-type2"] = queue and "none" or false
-        local armed = ns.SoulstoneShortcut ~= nil and ns.SoulstoneShortcut.Armed()
-        actions.ssShortcut = armed
-        if armed then actions.type2, actions.spell2 = false, false end
+        button.ssCreate = createId
+        if createId then actions.macrotext1 = Stones.UseOrCreateMacro(createId, false) end
+        actions.ssShortcut = ns.SoulstoneShortcut ~= nil and ns.SoulstoneShortcut.Mode()
     end
     Buttons.SetActions(button, actions)
 end
@@ -579,9 +579,10 @@ local function StoneTooltip(kind)
             Tips.Note(tooltip, Text.TIP_WEAPON_STONE_SHIFT)
             Tips.Note(tooltip, Text.TIP_REPLACE_ASKS)
         else
-            Tips.Click(tooltip, "left", Text.ACT_USE_FRIEND)
-            Tips.Click(tooltip, "right", button:GetAttribute("ssShortcut") and Text.ACT_SOULSTONE_TARGET
-                or Text.ACT_CREATE)
+            local listing = ns.SoulstoneShortcut ~= nil and ns.SoulstoneShortcut.Listing(button:GetAttribute("ssShortcut"))
+            Tips.Click(tooltip, "left", listing and Text.ACT_SOULSTONE_TARGET
+                or (held.soulstone or not button.createId) and Text.ACT_USE_FRIEND or Text.ACT_CREATE)
+            Tips.Click(tooltip, "right", Text.ACT_CREATE)
             local ritual = Core.HighestKnown(Core.SPELLS.ritualOfSummoning, Buttons.IsKnown)
             if ritual then Tips.Click(tooltip, "shift", SpellName(ritual) or "?") end
             if button:GetAttribute("shift-type2") == "none" then
@@ -600,6 +601,7 @@ local ERROR_SOUND = 847
 
 local function WarnNoStone(kind, mouse)
     if mouse ~= "LeftButton" or IsUsable(kind) then return end
+    if kind == "soulstone" and stoneButtons.soulstone.createId then return end
     if IsModifierKeyDown() and not (STONES[kind].onWeapon and IsShiftKeyDown()) then return end
     if type(UIErrorsFrame.SuppressMessagesThisFrame) == "function" then UIErrorsFrame:SuppressMessagesThisFrame() end
     ns.Banner(Text[STONES[kind].noStone], 1.0, 0.1, 0.1)
@@ -614,8 +616,13 @@ local function CreateStoneButton(kind)
     ns.Rings.Attach(button, button, stone.art)
     button.tooltip = StoneTooltip(kind)
     button.onPreClick = function(self, mouse)
-        if kind == "soulstone" and mouse == "LeftButton" and self:GetAttribute("type1") == "macro" and not InCombat() then
-            self:SetAttribute("macrotext1", Stones.UseMacro(kind))
+        if kind == "soulstone" and mouse == "LeftButton" and self:GetAttribute("type1") == "macro" and not InCombat()
+            and not (ns.SoulstoneShortcut and ns.SoulstoneShortcut.Opens(self)) then
+            if kind == "soulstone" and self.createId then
+                self:SetAttribute("macrotext1", Stones.UseOrCreateMacro(self.createId, Stones.TargetIsNotPlayer()))
+            else
+                self:SetAttribute("macrotext1", Stones.UseMacro(kind))
+            end
             if ns.SoulstoneShortcut and not (IsShiftKeyDown() and self:GetAttribute("shift-type*")) then
                 ns.SoulstoneShortcut.HoldFarUse(self, "target", "macrotext1")
             end
@@ -641,7 +648,8 @@ local function CreateStoneButton(kind)
                 return "ritualOfSummoning", "target"
             end
             if IsModifierKeyDown() or not held.soulstone then return nil end
-            if ns.SoulstoneShortcut and ns.SoulstoneShortcut.WouldHold("target") then return nil end
+            if ns.SoulstoneShortcut and (ns.SoulstoneShortcut.Opens(button)
+                or ns.SoulstoneShortcut.WouldHold("target")) then return nil end
             return "soulstone", "friend"
         end
     end
@@ -1098,7 +1106,33 @@ table.insert(ns.onSphere, function(frame)
     CreateAll(frame)
 end)
 
-table.insert(ns.onRecall, function() Buttons.ResetPlaces() end)
+table.insert(ns.onRecall, function(key)
+    if key == nil then Buttons.ResetPlaces() end
+end)
+
+-- button settings in the sphere popout
+function Buttons.PopoutRows(rows)
+    local function Free() return ns.db.buttons.free == true end
+    local function Ring() return not Free() end
+    rows:Heading(Text.SETTINGS_TAB_BUTTONS)
+    rows:Dropdown(Text.SET_BUTTONS_LAYOUT,
+        { { false, Text.SET_BUTTONS_LAYOUT_RING }, { true, Text.SET_BUTTONS_LAYOUT_FREE } }, Free, Buttons.SetFree)
+    rows:Slider(Text.SET_SIZE, Core.BUTTON_SIZE_MIN, Core.BUTTON_SIZE_MAX, Core.BUTTON_SIZE_STEP,
+        function() return Core.ClampButtonSize(ns.db.sphere.buttonSize) end,
+        function(value) ns.SetSetting("sphere.buttonSize", value) end, "times")
+    local function RingSlider(text, low, high, step, key, clamp, kind)
+        rows:Slider(text, low, high, step, function() return clamp(ns.db.sphere[key]) end,
+            function(value) ns.SetSetting("sphere." .. key, value) end, kind,
+            { snap = Core.DEFAULTS.sphere[key] }, Ring)
+    end
+    RingSlider(Text.SET_ROTATION, Core.ROTATION_MIN, Core.ROTATION_MAX, Core.ROTATION_STEP, "rotation",
+        Core.ClampRotation)
+    RingSlider(Text.SET_SPACING, Core.SPACING_MIN, Core.SPACING_MAX, Core.SPACING_STEP, "spacing", Core.ClampSpacing,
+        "times")
+    RingSlider(Text.SET_DISTANCE, Core.DISTANCE_MIN, Core.DISTANCE_MAX, Core.DISTANCE_STEP, "distance",
+        Core.ClampDistance, "times")
+    rows:Button(Text.SET_BUTTONS_RESET, Buttons.ResetPlaces, nil, Free)
+end
 
 table.insert(ns.onDemo, function()
     if not created then return end

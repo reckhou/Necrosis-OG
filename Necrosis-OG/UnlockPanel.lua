@@ -36,6 +36,9 @@ local SECTION_GAP = 8
 local FRAME_STEP = 22
 local FOOTER_GAP, FOOTER_HEIGHT = 6, 20
 local ACTION_GAP = 6
+local GEAR_SIZE, GEAR_GAP = 16, 2
+
+local GEAR_ART = "Interface\\WorldMap\\GEAR_64GREY"
 local POPOUT_BACKDROP = {
     bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
     edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
@@ -44,6 +47,7 @@ local POPOUT_BACKDROP = {
     edgeSize = 24,
     insets = { left = 6, right = 6, top = 6, bottom = 6 },
 }
+Panel.BACKDROP = POPOUT_BACKDROP
 
 local panel
 local hidingForWelcome = false
@@ -72,6 +76,25 @@ local function Button(parent, text, width, onClick)
     end)
     ns.Sounds.Button(button)
     return button
+end
+
+-- small gear button, open the popout of one frame
+local function Gear(parent, key)
+    local gear = CreateFrame("Button", nil, parent)
+    gear:SetSize(GEAR_SIZE, GEAR_SIZE)
+    local art = gear:CreateTexture(nil, "ARTWORK")
+    art:SetAllPoints()
+    art:SetTexture(GEAR_ART)
+    gear:SetHighlightTexture(GEAR_ART)
+    gear:GetHighlightTexture():SetBlendMode("ADD")
+    ns.Tips.Attach(gear, function(tooltip)
+        local title = ns.FramePopout.Title(key)
+        if not title then return false end
+        ns.Tips.Title(tooltip, title)
+    end, "ANCHOR_RIGHT", true)
+    gear:SetScript("OnClick", function() ns.FramePopout.Open(key) end)
+    ns.Sounds.Button(gear)
+    return gear
 end
 
 -- turn on the setting of one preset
@@ -105,7 +128,7 @@ end
 local function Create()
     panel = CreateFrame("Frame", "NecrosisOGUnlockFrame", UIParent, "BackdropTemplate")
     ns.SettingsWindow.TrackScale(panel)
-    panel:SetFrameStrata("DIALOG")
+    panel:SetFrameStrata("FULLSCREEN_DIALOG")
     panel:SetClampedToScreen(true)
     panel:EnableMouse(true)
     panel:SetMovable(true)
@@ -156,9 +179,16 @@ local function Create()
 
     Heading(page, Text.UNLOCK_FRAMES, y)
     y = y + HEAD_HEIGHT
-    panel.checks = {}
-    local labelWidth = INNER_WIDTH - 24
+    panel.checks, panel.gears = {}, {}
     for i, entry in ipairs(Core.FRAME_LIST) do
+        local popouts = entry.popouts or {}
+        local labelWidth = INNER_WIDTH - 24 - #popouts * (GEAR_SIZE + GEAR_GAP)
+        for n, key in ipairs(popouts) do
+            local gear = Gear(page, key)
+            gear:SetPoint("TOPLEFT", page, "TOPLEFT", INNER_WIDTH - (#popouts - n + 1) * (GEAR_SIZE + GEAR_GAP) + GEAR_GAP,
+                -(y + (i - 1) * FRAME_STEP + 3))
+            panel.gears[key] = gear
+        end
         local box = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
         box:SetSize(22, 22)
         box:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -(y + (i - 1) * FRAME_STEP))
@@ -170,6 +200,10 @@ local function Create()
         box.label:SetText(Text[entry.label])
         ns.SettingsWindow.FitText(box.label, labelWidth)
         box:SetScript("OnClick", function(self)
+            if entry.locked then
+                self:SetChecked(true)
+                return
+            end
             ToggleFrame(entry, self:GetChecked() == true)
             Panel.Refresh()
         end)
@@ -239,13 +273,26 @@ function Panel.Refresh()
         end
     end
     for _, entry in ipairs(Core.FRAME_LIST) do
+        local on = Core.FrameOn(saved, entry)
         local box = panel.checks[entry.key]
-        if box then box:SetChecked(Core.FrameOn(saved, entry)) end
+        if box then
+            box:SetChecked(on)
+            box:SetEnabled(not entry.locked)
+            if box.label then box.label:SetAlpha(on and 1 or 0.5) end
+        end
+        for _, key in ipairs(entry.popouts or {}) do
+            local gear = panel.gears[key]
+            if gear then
+                gear:SetAlpha(on and 1 or 0.5)
+                gear:SetEnabled(on)
+            end
+        end
     end
     panel.demoButton:SetText(ns.demoData and Text.SET_DEMO_STOP or Text.SET_DEMO_START)
     panel.demoButton:SetEnabled(not InCombat())
     panel.resetButton:SetEnabled(not InCombat())
     panel.lockButton:SetText(Text.LOCK_BUTTON_LOCK)
+    panel.lockButton:SetEnabled(not ns.editMode)
 end
 
 function Panel.Show()
@@ -259,6 +306,7 @@ function Panel.Show()
 end
 
 function Panel.HideForWelcome()
+    if ns.FramePopout then ns.FramePopout.Close() end
     if not (panel and panel:IsShown()) then return end
     hidingForWelcome = true
     panel:Hide()
@@ -268,13 +316,16 @@ end
 table.insert(ns.onPlacing, function(on)
     if on then
         if ns.Welcome and ns.Welcome.IsActive and ns.Welcome.IsActive() then return end
+        if ns.WhatsNew and ns.WhatsNew.IsActive() then return end
         Panel.Show()
-    elseif panel then
-        panel:Hide()
+    else
+        if panel then panel:Hide() end
+        if ns.SetDemo and (ns.demo or ns.demoData) then ns.SetDemo(false) end
     end
 end)
 
 table.insert(ns.onDemoData, function() Panel.Refresh() end)
+table.insert(ns.onEditMode, function() Panel.Refresh() end)
 
 local watchedPaths = {}
 for _, entry in ipairs(Core.FRAME_LIST) do

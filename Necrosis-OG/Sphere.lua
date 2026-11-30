@@ -243,6 +243,73 @@ local function CreateRing()
     ring:Hide()
 end
 
+local overlay
+
+local function OverlayMouse(on)
+    if not overlay then return end
+    overlay:EnableMouse(on)
+    if not on then ns.Align.HideCue(overlay) end
+end
+
+local function CreateOverlay(dragStart, dragStop)
+    overlay = CreateFrame("Frame", nil, frame)
+    overlay:SetAllPoints(frame)
+    overlay:SetFrameLevel(frame:GetFrameLevel() + 20)
+    local shade = overlay:CreateTexture(nil, "OVERLAY")
+    shade:SetAllPoints()
+    shade:SetColorTexture(0.45, 0.15, 0.55, 0.35)
+    local mask = overlay:CreateMaskTexture()
+    mask:SetTexture(Core.UiTexture("Mask"), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(shade)
+    shade:AddMaskTexture(mask)
+    overlay.shade = shade
+    overlay.label = ns.Media.DragLabel(overlay, overlay, Text.SETTINGS_TAB_SPHERE)
+    OverlayMouse(not InCombat())
+    overlay:RegisterForDrag("LeftButton")
+    overlay:SetScript("OnDragStart", function() dragStart(frame) end)
+    overlay:SetScript("OnDragStop", function() dragStop(frame) end)
+    overlay:SetScript("OnMouseUp", function(_, button)
+        if button == "RightButton" then ns.SettingsWindow.Toggle() end
+    end)
+    ns.Align.Clickable(overlay, "sphere", frame, "round")
+    overlay:SetShown(ns.placing == true)
+end
+
+table.insert(ns.onPlacing, function(on)
+    if not overlay then return end
+    OverlayMouse(not InCombat())
+    overlay:SetShown(on == true)
+end)
+
+local function RegisterPopout()
+    if not ns.FramePopout then return end
+    ns.FramePopout.Register("sphere", {
+        title = "SETTINGS_TAB_SPHERE",
+        anchor = frame,
+        margin = function() return 60 * Core.SphereFrameScale(ns.db.sphere.scale) end,
+        reset = function() Sphere.ResetPosition() end,
+        build = function(rows)
+            local saved = function() return ns.db.sphere end
+            rows:Slider(Text.SET_SPHERE_SCALE, Core.SCALE_MIN, Core.SCALE_MAX, Core.SCALE_STEP,
+                function() return Core.ClampSphereScale(saved().scale) end,
+                function(value) Sphere.SetScale(value) end, "percent")
+            local skins = {}
+            for i, skin in ipairs(Core.SKIN_LIST) do skins[i] = { skin, Text["SET_SKIN_" .. string.upper(skin)] } end
+            rows:Dropdown(Text.SET_SKIN, skins, function() return Core.SkinOrDefault(ns.db.skin) end,
+                function(value) ns.SetSetting("skin", value) end)
+            rows:Check(Text.SET_SHOW_COUNT, function() return saved().showCount end,
+                function(on) ns.SetSetting("sphere.showCount", on) end)
+            rows:Slider(Text.SET_LOW_SHARDS, 0, Core.SHARD_COUNT_MAX, 1,
+                function() return Core.ClampThreshold(saved().lowShards) end,
+                function(value) ns.SetSetting("sphere.lowShards", value) end, nil, nil,
+                function() return saved().showCount == true end)
+            rows:Check(Text.SET_SHOW_THREAT, function() return saved().showThreat end,
+                function(on) ns.SetSetting("sphere.showThreat", on) end)
+            if ns.Buttons and ns.Buttons.PopoutRows then ns.Buttons.PopoutRows(rows) end
+        end,
+    })
+end
+
 local function Create()
     frame = CreateFrame("Button", "NecrosisOGSphere", UIParent)
     frame:SetSize(Core.SPHERE_SIZE, Core.SPHERE_SIZE)
@@ -269,7 +336,7 @@ local function Create()
     countText = frame:CreateFontString(nil, "OVERLAY", ns.Media.Font("GameFontNormalSmall", nil, true))
     countText:SetPoint("CENTER", frame, "CENTER", 0, 0)
 
-    frame:SetScript("OnDragStart", function(self)
+    local function DragStart(self)
         if ns.db.locked then return end
         if InCombat() then
             if not warnedThisFight then
@@ -279,17 +346,25 @@ local function Create()
             return
         end
         self:StartMoving()
-    end)
-    frame:SetScript("OnDragStop", function(self)
+        ns.Align.Start(self)
+    end
+    local function DragStop(self)
         self:StopMovingOrSizing()
+        ns.Align.Finish()
         SavePosition()
-    end)
+    end
+    frame:SetScript("OnDragStart", DragStart)
+    frame:SetScript("OnDragStop", DragStop)
     frame:SetScript("OnClick", function(_, button)
         if button == "RightButton" then ns.SettingsWindow.Toggle() end
     end)
     ns.Sounds.Button(frame)
 
     CreateRing()
+    CreateOverlay(DragStart, DragStop)
+    RegisterPopout()
+    ns.Align.Add(frame)
+    ns.Align.Lift(frame)
     ApplyLayout()
 end
 
@@ -297,9 +372,13 @@ local handlers = {}
 
 handlers.BAG_UPDATE_DELAYED = function() Sphere.UpdateShards() end
 
-handlers.PLAYER_REGEN_DISABLED = function() Sphere.UpdateThreat() end
+handlers.PLAYER_REGEN_DISABLED = function()
+    OverlayMouse(false)
+    Sphere.UpdateThreat()
+end
 
 handlers.PLAYER_REGEN_ENABLED = function()
+    OverlayMouse(true)
     warnedThisFight = false
     if layoutPending then Sphere.RequestLayout() end
     Sphere.UpdateThreat()
@@ -378,6 +457,15 @@ table.insert(ns.onDemoData, function(on)
     end)
 end)
 
+-- put sphere back to default place
+function Sphere.ResetPosition()
+    local saved, defaults = ns.db.sphere, Core.DEFAULTS.sphere
+    local scale = saved.scale
+    saved.point, saved.relativePoint, saved.x, saved.y = defaults.point, defaults.relativePoint, defaults.x, defaults.y
+    saved.scale = defaults.scale
+    Sphere.SetScale(scale)
+end
+
 function Sphere.ResetPositions()
     local saved, defaults = ns.db.sphere, Core.DEFAULTS.sphere
     saved.point, saved.relativePoint, saved.x, saved.y = defaults.point, defaults.relativePoint, defaults.x, defaults.y
@@ -424,6 +512,7 @@ function Sphere.SetHighlight(on)
 end
 
 Sphere.Frame = function() return frame, fill, countText, ring, needle, glow, arrivalFlash end
+Sphere.Overlay = function() return overlay end
 
 ns.OnSetting({ "sphere.showCount", "sphere.lowShards", "skin" }, function() Sphere.UpdateShards(true) end)
 ns.OnSetting("sphere.showThreat", function() Sphere.UpdateThreat() end)

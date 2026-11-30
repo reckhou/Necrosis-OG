@@ -117,9 +117,10 @@ local function Tooltip(tooltip, key, button)
     elseif key == "weaponStone" then
         Tips.Click(tooltip, "any", StoneActionText(button.stoneKind, button.useKind))
         Tips.Click(tooltip, "shift", StoneActionText(button.shiftKind, button.shiftUse))
-    elseif key == "soulstone" and button:GetAttribute("ssShortcut") then
-        Tips.Click(tooltip, "left", Text.ACT_USE_FRIEND)
-        Tips.Click(tooltip, "right", Text.ACT_SOULSTONE_TARGET)
+    elseif key == "soulstone" and ns.SoulstoneShortcut
+        and ns.SoulstoneShortcut.Listing(button:GetAttribute("ssShortcut")) then
+        Tips.Click(tooltip, "left", Text.ACT_SOULSTONE_TARGET)
+        Tips.Click(tooltip, "right", Text.ACT_CREATE)
     elseif key == "soulstone" then
         Tips.Click(tooltip, "any", button.useKind and Text.ACT_USE_FRIEND or Text.ACT_CREATE)
     else
@@ -171,13 +172,17 @@ local function Create(key, header)
     button.tooltip = function(tooltip) Tooltip(tooltip, key, button) end
     if def.missing == "soulstoneReady" then
         local function Uses(self, mouse)
-            return mouse == "LeftButton" or (mouse == "RightButton" and not self:GetAttribute("ssShortcut"))
+            if mouse == "LeftButton" then
+                return not (ns.SoulstoneShortcut and ns.SoulstoneShortcut.Opens(self))
+            end
+            return mouse == "RightButton"
+                and not (ns.SoulstoneShortcut and ns.SoulstoneShortcut.Listing(self:GetAttribute("ssShortcut")))
         end
         button.onPreClick = function(self, mouse)
-            if Uses(self, mouse) and self.useKind and not InCombat() then
-                local macro = ns.Stones.UseMacro("soulstone")
+            if Uses(self, mouse) and self:GetAttribute("type1") == "macro" and not InCombat() then
+                local macro = ns.Stones.UseOrCreateMacro(self.spellID, ns.Stones.TargetIsNotPlayer())
                 self:SetAttribute("macrotext1", macro)
-                if not self:GetAttribute("ssShortcut") then self:SetAttribute("macrotext2", macro) end
+                if self:GetAttribute("type2") == "macro" then self:SetAttribute("macrotext2", macro) end
                 if ns.SoulstoneShortcut then
                     ns.SoulstoneShortcut.HoldFarUse(self, "target", "macrotext1", "macrotext2")
                 end
@@ -589,6 +594,16 @@ function UpdateShown()
         end
         demoOn = Core.DemoRemindersOn(demoStep, READY, Core.DEMO.reminderSizes)
     end
+    local placingOn
+    if ns.placing == true and not demoOn then
+        local ready, needed = {}, {}
+        for _, key in ipairs(Core.CONTROL_BUTTON_KEYS) do
+            local button = buttons[key]
+            ready[key] = button.ready == true
+            needed[key] = ready[key] and button.readyInPlay == true and Missing(key, soulstoneReady) == true
+        end
+        placingOn = Core.PlacingReminders(Core.CONTROL_BUTTON_KEYS, ready, needed)
+    end
     for _, key in ipairs(Core.CONTROL_BUTTON_KEYS) do
         local button = buttons[key]
         local want
@@ -598,9 +613,9 @@ function UpdateShown()
         elseif demoOn then
             want = demoOn[key] == true
             button.why = "demo"
-        elseif ns.placing == true then
-            want = true
-            button.why = "unlocked"
+        elseif placingOn then
+            want = placingOn[key] == true
+            button.why = want and "unlocked" or "unlocked (not needed, past the placing count)"
         elseif Core.TravelHides(key, travel) then
             want = false
             button.why = "mounted or flying"
@@ -672,6 +687,11 @@ local function ActionsFor(button, def, id)
     button.useKind = nil
     if def.missing == "soulstoneReady" then
         armedHeld.soulstone = ns.Stones.State().soulstone ~= nil
+        if id then
+            button.useKind = armedHeld.soulstone and "soulstone" or nil
+            return { type1 = "macro", macrotext1 = ns.Stones.UseOrCreateMacro(id, false), spell1 = false, type2 = false,
+                macrotext2 = false }
+        end
         if armedHeld.soulstone then
             button.useKind = "soulstone"
             return { type1 = "macro", macrotext1 = ns.Stones.UseMacro("soulstone"), spell1 = false, type2 = false,
@@ -748,10 +768,14 @@ local function Refresh()
         end
         local actions = def.missing == "enchant" and WeaponStoneActions(button, id, kind)
             or ActionsFor(button, def, id)
-        local armed = def.missing == "soulstoneReady" and ns.SoulstoneShortcut ~= nil and ns.SoulstoneShortcut.Armed()
-        if def.missing == "soulstoneReady" then actions.ssShortcut = armed end
-        if armed then
-            actions.type2, actions.spell2, actions.macrotext2 = false, false, false
+        local listing = false
+        if def.missing == "soulstoneReady" then
+            button.ssCreate, button.ssMirrors = id, true
+            actions.ssShortcut = ns.SoulstoneShortcut ~= nil and ns.SoulstoneShortcut.Mode()
+            listing = ns.SoulstoneShortcut ~= nil and ns.SoulstoneShortcut.Listing(actions.ssShortcut)
+        end
+        if listing then
+            actions.type2, actions.spell2, actions.macrotext2 = id and "spell" or false, id or false, false
         elseif def.missing ~= "demon" then
             MirrorRight(actions)
         end
@@ -775,6 +799,8 @@ local function Refresh()
         button.ready = saved.on ~= false and ns.db.reminderBar.on ~= false
             and (ns.placing == true or (dismissedUntil[key] or 0) <= now)
             and ((available and required) or ns.placing == true or Buttons.DemoMode())
+        button.readyInPlay = saved.on ~= false and ns.db.reminderBar.on ~= false
+            and (dismissedUntil[key] or 0) <= now and available and required
         item.ready = button.ready
     end
     Bars.Apply(bar)

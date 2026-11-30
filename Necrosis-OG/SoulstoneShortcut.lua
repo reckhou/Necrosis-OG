@@ -65,12 +65,27 @@ local casting
 local closeOnEnd = false
 local closeAfterCombat = false
 local rangeTicker
+local fighting = false
+local attached = {}
 
--- if right click open the list now
+-- if left click open the list now
 function Shortcut.Armed()
     if ns.debugGroup then return true end
     local held = Stones.State()
     return held.soulstone ~= nil and Stones.InGroup()
+end
+
+function Shortcut.Mode()
+    if fighting then return "group" end
+    return Shortcut.Armed() and true or false
+end
+
+function Shortcut.Listing(mode)
+    return mode == true or (mode == "group" and Stones.InGroup())
+end
+
+function Shortcut.Opens(button)
+    return Shortcut.Listing(button:GetAttribute("ssShortcut")) and not IsModifierKeyDown()
 end
 
 local function FriendlyTarget()
@@ -229,7 +244,7 @@ local function RowPreClick(row, mouse)
     end
     local start, duration, hidden = Stones.Cooldown("soulstone")
     local ready = not hidden and Core.CooldownLeft(start, duration, GetTime()) == 0
-    if name and ready and ns.Speech then ns.Speech.Speak("soulstone", "name", name) end
+    if name and ready and Stones.State().soulstone and ns.Speech then ns.Speech.Speak("soulstone", "name", name) end
 end
 
 local function RowPostClick(row, mouse)
@@ -237,7 +252,7 @@ local function RowPostClick(row, mouse)
     if mouse ~= "LeftButton" or not clicked then return end
     local held = clicked.held
     clicked = nil
-    if sentByClick or held then return end
+    if sentByClick or held or not Stones.State().soulstone then return end
     local start, duration, hidden = Stones.Cooldown("soulstone")
     local left = not hidden and Core.CooldownLeft(start, duration, GetTime()) or 0
     if left > 0 then ns.Banner(string.format(Text.SOULSTONE_ON_COOLDOWN, Core.CooldownText(left)), 1.0, 0.82, 0.0) end
@@ -314,7 +329,8 @@ end
 
 local function ItemMacro(name, how)
     local held = Stones.State()
-    return Core.SoulstoneShortcutMacro(Stones.List("soulstone"), held.soulstone and held.soulstone.id, name, how)
+    return Core.SoulstoneShortcutMacro(Stones.List("soulstone"), held.soulstone and held.soulstone.id, name, how,
+        Stones.SoulstoneCreate(Core.HighestKnown(Core.SPELLS.createSoulstone, Buttons.IsKnown)))
 end
 
 local function SetIcon(row, class, role)
@@ -583,12 +599,13 @@ table.insert(Stones.casts, function(event, cast)
     end
 end)
 
--- give soulstone button the right click to open list
+-- give soulstone button the left click to open list
 function Shortcut.Attach(button, secureHeader)
     if not popout then
         header = secureHeader
         CreatePopout()
     end
+    attached[#attached + 1] = button
     SecureHandlerSetFrameRef(button, "shortcut", popout)
     header:WrapScript(button, "OnClick", Core.SOULSTONE_SHORTCUT_CLICK)
 end
@@ -600,13 +617,36 @@ end
 
 Buttons.OnRefresh(function()
     if not popout then return end
-    if not Shortcut.Armed() then
+    if not fighting and not Shortcut.Armed() then
         casting = nil
         closeOnEnd = false
         popout:Hide()
     end
     Layout()
 end)
+
+-- fight start, set buttons now before game lock them
+local function EnterFight()
+    fighting = true
+    if InCombat() then return end
+    for _, button in ipairs(attached) do
+        Shortcut.ReleaseFarUse(button)
+        button:SetAttribute("ssShortcut", "group")
+        local create = button.ssCreate
+        if create then
+            local macro = Stones.UseOrCreateMacro(create, false)
+            Buttons.SetActions(button, { type1 = "macro", macrotext1 = macro, spell1 = false })
+            if button.ssMirrors then
+                if Stones.InGroup() then
+                    Buttons.SetActions(button, { type2 = "spell", spell2 = create, macrotext2 = false })
+                else
+                    Buttons.SetActions(button, { type2 = "macro", macrotext2 = macro, spell2 = false })
+                end
+            end
+        end
+    end
+    if popout then Layout() end
+end
 
 local events = CreateFrame("Frame")
 local rosterDue = false
@@ -618,8 +658,12 @@ events:SetScript("OnEvent", function(_, event)
             if row:IsShown() then SetName(row, FriendlyTarget()) end
             UpdateHighlights()
         end
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        EnterFight()
     elseif event == "PLAYER_REGEN_ENABLED" then
+        fighting = false
         if closeAfterCombat then Close() end
+        Buttons.Refresh()
     elseif not rosterDue then
         rosterDue = true
         C_Timer.After(0, function()
@@ -630,7 +674,7 @@ events:SetScript("OnEvent", function(_, event)
 end)
 
 table.insert(ns.onSphere, function()
-    for _, event in ipairs({ "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE",
+    for _, event in ipairs({ "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "GROUP_ROSTER_UPDATE",
         "PLAYER_ROLES_ASSIGNED" }) do
         events:RegisterEvent(event)
     end

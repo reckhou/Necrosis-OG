@@ -80,7 +80,8 @@ events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent", function(self, event, name)
     if event == "ADDON_LOADED" and name == addonName then
         self:UnregisterEvent("ADDON_LOADED")
-        if Core.IsNewSettings(NecrosisOGDB) then
+        ns.newCharacter = Core.IsNewSettings(NecrosisOGDB)
+        if ns.newCharacter then
             NecrosisOGDB = Core.NewSettings()
         else
             NecrosisOGDB = Core.ApplyDefaults(Core.Migrate(NecrosisOGDB), Core.DEFAULTS)
@@ -100,6 +101,9 @@ ns.onControlFailed = {}
 ns.placing = false
 
 ns.onPlacing = {}
+
+ns.editMode = false
+ns.onEditMode = {}
 
 ns.onRecall = {}
 
@@ -232,6 +236,7 @@ local ALERT_NAMES = {
 function ns.AlertName(key) return ALERT_NAMES[key]() end
 
 function ns.SetLocked(on)
+    if on == true and ns.editMode then return end
     ns.db.locked = on == true
     ns.SetPlacing(not ns.db.locked)
 end

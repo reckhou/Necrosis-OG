@@ -27,16 +27,16 @@ Core.BUTTON_SLOTS = { "soulstone", "healthstone", "utility", "curses", "demons",
 Core.BUTTON_SIZE = 34
 
 Core.BUTTON_SCALE = 1.11
-Core.BUTTON_SIZE_MIN, Core.BUTTON_SIZE_MAX, Core.BUTTON_SIZE_STEP = 0.5, 2.0, 0.1
+Core.BUTTON_SIZE_MIN, Core.BUTTON_SIZE_MAX, Core.BUTTON_SIZE_STEP = 0.5, 2.0, 0.01
 
 Core.BUTTON_RADIUS = 42 * 1.05
 Core.BUTTON_FIRST_ANGLE = 225
 
 Core.BUTTON_ANGLE_STEP = 360 / #Core.BUTTON_SLOTS  -- full circle share by all slot
 
-Core.ROTATION_MIN, Core.ROTATION_MAX, Core.ROTATION_STEP = 0, 360, 9
+Core.ROTATION_MIN, Core.ROTATION_MAX, Core.ROTATION_STEP = 0, 360, 1
 Core.SPACING_MIN, Core.SPACING_MAX, Core.SPACING_STEP = 0.5, 2.0, 0.01
-Core.DISTANCE_MIN, Core.DISTANCE_MAX, Core.DISTANCE_STEP = 0.8, 2.0, 0.1
+Core.DISTANCE_MIN, Core.DISTANCE_MAX, Core.DISTANCE_STEP = 0.8, 2.0, 0.02
 Core.MENU_ITEM_SIZE = 40
 Core.MENU_ITEM_STEP = 35
 
@@ -233,6 +233,45 @@ function Core.EaseToward(current, goal, dt, speed)
     return current + gap * (1 - math.exp(-rate * math.max(0, isNumber(dt) and dt or 0)))
 end
 
+Core.SNAP_DISTANCE = 12
+
+local function Nearest(candidates, distance)
+    local best, line = nil, nil
+    for _, each in ipairs(candidates) do
+        if math.abs(each.move) <= distance and (best == nil or math.abs(each.move) < math.abs(best)) then
+            best, line = each.move, each.line
+        end
+    end
+    return best or 0, line
+end
+
+-- how far to move for line up with screen or other frame
+function Core.SnapOffset(box, others, screen, distance)
+    distance = distance or Core.SNAP_DISTANCE
+    local cx, cy = (box.left + box.right) / 2, (box.bottom + box.top) / 2
+    local xs, ys = {}, {}
+    if screen then
+        xs[1] = { move = screen.width / 2 - cx, line = screen.width / 2 }
+        ys[1] = { move = screen.height / 2 - cy, line = screen.height / 2 }
+    end
+    for _, other in ipairs(others or {}) do
+        local ocx, ocy = (other.left + other.right) / 2, (other.bottom + other.top) / 2
+        xs[#xs + 1] = { move = ocx - cx, line = ocx }
+        xs[#xs + 1] = { move = other.left - box.left, line = other.left }
+        xs[#xs + 1] = { move = other.right - box.right, line = other.right }
+        xs[#xs + 1] = { move = other.right - box.left, line = other.right }
+        xs[#xs + 1] = { move = other.left - box.right, line = other.left }
+        ys[#ys + 1] = { move = ocy - cy, line = ocy }
+        ys[#ys + 1] = { move = other.top - box.top, line = other.top }
+        ys[#ys + 1] = { move = other.bottom - box.bottom, line = other.bottom }
+        ys[#ys + 1] = { move = other.top - box.bottom, line = other.top }
+        ys[#ys + 1] = { move = other.bottom - box.top, line = other.bottom }
+    end
+    local dx, lineX = Nearest(xs, distance)
+    local dy, lineY = Nearest(ys, distance)
+    return dx, dy, { x = lineX, y = lineY }
+end
+
 function Core.TempEnchant(enchants)
     if type(enchants) ~= "table" then return false, nil end
     for _, enchant in pairs(enchants) do
@@ -330,7 +369,7 @@ end
 
 Core.AUTO_HIDE = { delay = 5, fadeOut = 0.25, fadeIn = 0.1 }
 
-Core.FADED_ALPHA_MIN, Core.FADED_ALPHA_MAX, Core.FADED_ALPHA_STEP = 0, 0.9, 0.05
+Core.FADED_ALPHA_MIN, Core.FADED_ALPHA_MAX, Core.FADED_ALPHA_STEP = 0, 0.9, 0.01
 Core.FADED_ALPHA_MIN_FREE = 0.1
 
 function Core.FadedAlphaMin(free)
@@ -364,12 +403,14 @@ function Core.AutoHideStep(alpha, target, floor, dt, speed)
 end
 
 Core.FRAME_LIST = {
-    { key = "alertBar", paths = { "procBar.on" }, label = "SET_PROC_BAR" },
-    { key = "reminderBar", paths = { "reminderBar.on" }, label = "SET_REMINDER_BAR" },
-    { key = "barHighlight", paths = { "timers.barHighlight.on", "alerts.glows.on" }, label = "SET_ACTION_BAR_GLOWS" },
-    { key = "multi", paths = { "timers.multiOn", "timers.controlOn" }, label = "SET_DEBUFF_TRACKER" },
-    { key = "missingDebuffs", paths = { "timers.targetReminder.on", "timers.plateReminder.on" }, label = "SET_MISSING_TARGET" },
-    { key = "focus", paths = { "timers.focusOn" }, label = "SET_FOCUS_ON" },
+    { key = "sphere", paths = {}, label = "SETTINGS_TAB_SPHERE", popouts = { "sphere" }, locked = true },
+    { key = "alertBar", paths = { "procBar.on" }, label = "SET_PROC_BAR", popouts = { "alertBar" } },
+    { key = "reminderBar", paths = { "reminderBar.on" }, label = "SET_REMINDER_BAR", popouts = { "reminderBar" } },
+    { key = "barHighlight", paths = { "alerts.glows.on" }, label = "SET_ACTION_BAR_GLOWS" },
+    { key = "multi", paths = { "timers.multiOn", "timers.controlOn" }, label = "SET_DEBUFF_TRACKER", popouts = { "multi" } },
+    { key = "missingDebuffs", paths = { "timers.targetReminder.on", "timers.plateReminder.on" }, label = "SET_MISSING_TARGET",
+        popouts = { "targetReminder", "plateReminder" } },
+    { key = "focus", paths = { "timers.focusOn" }, label = "SET_FOCUS_ON", popouts = { "focus" } },
 
 }
 
@@ -378,10 +419,12 @@ Core.LAYOUT_PRESETS = {
     full = {
         label = "UNLOCK_PRESET_FULL",
         frames = { alertBar = true, reminderBar = true, multi = true, focus = true, missingDebuffs = true, barHighlight = true },
+        extra = { { path = "timers.barHighlight.on", value = true } },
     },
     lite = {
         label = "UNLOCK_PRESET_LITE",
         frames = { alertBar = true, reminderBar = true, multi = false, focus = false, missingDebuffs = false, barHighlight = true },
+        extra = { { path = "timers.barHighlight.on", value = true } },
     },
     minimal = {
         label = "UNLOCK_PRESET_MINIMAL",
@@ -411,7 +454,9 @@ local function PathOn(saved, path)
 end
 
 function Core.FrameOn(saved, entry)
-    if type(entry) ~= "table" or type(entry.paths) ~= "table" then return false end
+    if type(entry) ~= "table" then return false end
+    if entry.locked then return true end
+    if type(entry.paths) ~= "table" then return false end
     for _, path in ipairs(entry.paths) do
         if PathOn(saved, path) then return true end
     end
@@ -424,14 +469,16 @@ function Core.ActiveLayoutPreset(saved)
         local preset = Core.LAYOUT_PRESETS[presetKey]
         local matches = true
         for _, entry in ipairs(Core.FRAME_LIST) do
-            local want = preset.frames[entry.key] == true
-            for _, path in ipairs(entry.paths) do
-                if PathOn(saved, path) ~= want then
-                    matches = false
-                    break
+            if not entry.locked then
+                local want = preset.frames[entry.key] == true
+                for _, path in ipairs(entry.paths) do
+                    if PathOn(saved, path) ~= want then
+                        matches = false
+                        break
+                    end
                 end
+                if not matches then break end
             end
-            if not matches then break end
         end
         if matches then return presetKey end
     end
@@ -444,13 +491,63 @@ function Core.PresetChanges(presetKey)
     if not preset then return nil end
     local changes = {}
     for _, entry in ipairs(Core.FRAME_LIST) do
-        local value = preset.frames[entry.key] == true
-        for _, path in ipairs(entry.paths) do
-            changes[#changes + 1] = { path = path, value = value }
+        if not entry.locked then
+            local value = preset.frames[entry.key] == true
+            for _, path in ipairs(entry.paths) do
+                changes[#changes + 1] = { path = path, value = value }
+            end
         end
     end
     for _, change in ipairs(preset.extra or {}) do
         changes[#changes + 1] = { path = change.path, value = change.value }
     end
     return changes
+end
+
+-- where popout can go, return left and top
+function Core.PopoutPlace(edges, width, height, screenWidth, screenHeight, gap)
+    local rightRoom, leftRoom = screenWidth - edges.right - gap, edges.left - gap
+    local right = rightRoom >= width or (leftRoom < width and rightRoom >= leftRoom)
+    local left = right and edges.right + gap or edges.left - gap - width
+    left = math.max(0, math.min(screenWidth - width, left))
+    local top = math.max(height, math.min(screenHeight, edges.top))
+    return left, top
+end
+
+local PLATE_STYLE = { modern = 0, block = 2, healthFocus = 3, castFocus = 4, classic = 6 }
+local PLATE_SCALES = { { 0.75, 0.8 }, { 1, 1 }, { 1.25, 1.25 }, { 1.4, 1.4 }, { 1.6, 1.6 } }
+Core.PLATE_FALLBACK_WIDTH, Core.PLATE_FALLBACK_HEIGHT = 190, 45
+
+function Core.SamplePlate(style, size)
+    style = style or PLATE_STYLE.modern
+    local classic = style == PLATE_STYLE.classic
+    local scale = PLATE_SCALES[size] or PLATE_SCALES[2]
+    local across, up = scale[1], scale[2]
+    if classic then across = up end
+    local cast
+    if classic then
+        cast = 10
+    elseif style == PLATE_STYLE.castFocus or style == PLATE_STYLE.block then
+        cast = 16
+    else
+        cast = 6
+    end
+    if not (classic or style == PLATE_STYLE.block or style == PLATE_STYLE.castFocus) then cast = cast + 10 end
+    local health
+    if classic then
+        health = 10
+    elseif style == PLATE_STYLE.modern or style == PLATE_STYLE.block or style == PLATE_STYLE.healthFocus then
+        health = 20
+    else
+        health = 13
+    end
+    return {
+        barLeft = (12 + (classic and 3.5 or 0)) * across,
+        barRight = (12 + (classic and 20.75 or 0)) * across,
+        barBottom = (cast + (classic and 4 or 2)) * up,
+        barHeight = health * up,
+        nameInside = style == PLATE_STYLE.modern or style == PLATE_STYLE.block,
+        nameGap = (classic and 4 or 2) * up,
+        fontHeight = (classic and 10 or 14) * up,
+    }
 end

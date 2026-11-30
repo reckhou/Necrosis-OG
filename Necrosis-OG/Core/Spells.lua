@@ -84,7 +84,7 @@ for _, key in ipairs(Core.AMPLIFY_LIST) do
     for _, id in ipairs(Core.SPELLS[key]) do Core.AMPLIFY_IDS[id] = true end
 end
 
-Core.PLAIN_CURSE_KEYS = { "curseOfWeakness", "curseOfTongues", "curseOfExhaustion", "curseOfElements", "curseOfRecklessness" }
+Core.PLAIN_CURSE_KEYS = { "curseOfElements", "curseOfWeakness", "curseOfTongues", "curseOfExhaustion", "curseOfRecklessness" }
 Core.BANE_KEYS = { "baneOfAgony", "baneOfDoom" }
 
 -- set of all rank ids of spells by keys
@@ -189,7 +189,7 @@ end
 Core.DEMONIC_BRAND_TALENT = 1293695
 
 Core.SEARING_PAIN = 5676
-Core.DEMONIC_BRAND_SECONDS = 6
+Core.DEMONIC_BRAND_SECONDS = 10
 Core.ENEMY_SLOTS = {
     { key = "bane", keys = Core.BANE_KEYS },
     { key = "curse", keys = Core.PLAIN_CURSE_KEYS },

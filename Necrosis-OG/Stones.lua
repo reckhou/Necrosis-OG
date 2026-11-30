@@ -195,6 +195,22 @@ function Stones.TargetIsNotPlayer()
     return Plain(UnitExists, "target") == true and Plain(UnitIsPlayer, "target") == false
 end
 
+function Stones.SoulstoneCreate(createId)
+    local name = createId and ns.Game.SpellName(createId)
+    if not name then return nil end
+    return { name = name, bestId = Core.SoulstoneOfCreate(createId) }
+end
+
+-- use the stone, or create one when no stone
+function Stones.UseOrCreateMacro(createId, selfOnly)
+    local create = Stones.SoulstoneCreate(createId)
+    if not create then
+        return selfOnly and STONES.soulstone.selfMacro or STONES.soulstone.useMacro
+    end
+    return Core.SoulstoneShortcutMacro(Stones.List("soulstone"), held.soulstone and held.soulstone.id, nil,
+        selfOnly and "me" or "friend", create)
+end
+
 -- use macro of stone for current target
 function Stones.UseMacro(kind)
     local stone = STONES[kind]

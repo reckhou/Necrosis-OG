@@ -2,10 +2,15 @@
 
 **One classic sphere. Rebuilt from scratch for World of Warcraft: Forever.**
 
-Old-school **Necrosis** soul, brand-new HD polish. Install it, pick a preset, and start casting — no two-hour config seminar required.
+**Old-school Necrosis soul, brand-new HD polish. Install it, pick a preset, and start casting — no two-hour config seminar required.**
 
-- **Set up in a minute:** Pick the **Minimal**, **Lite**, or **Full** preset, hit **Start Demo** to see it in action, move the sphere where you like, and click **Lock**. No extra configuration required — only the essential options are kept if you want a bit more customisation.
-- **10 Languages:** English, Deutsch, Français, Español (España), Español (Latinoamérica), Português (Brasil), Русский, 한국어, 简体中文, 繁體中文.
+---
+
+Hey fellow Warlocks,
+
+I rolled my first WoW character as a Warlock two decades ago, and vanilla Necrosis was always part of the experience. Even back then there were a few things I wished worked better, so I built **Necrosis OG** — a ground-up remake of vanilla-era **Necrosis**, made exclusively for **WoW: Forever**.
+
+If you miss that timeless look and want a modern refresh — or you are tired of installing a "lightweight" add-on only to be greeted by a wall of checkboxes — this one is for you.
 
 ---
 
@@ -14,6 +19,7 @@ Old-school **Necrosis** soul, brand-new HD polish. Install it, pick a preset, an
 - **Looks Classic, Moves Like Magic:** All 8 iconic sphere skins and button rings remastered in crisp HD, with tons of visual polish under the hood.
 - **Ready Out of the Box (Not 10,000 Checkboxes):** Starts clean and ready for play on **Lite**, with **3 one-click presets** (`Full`, `Lite`, `Minimal`) and a streamlined settings window — spend your evening on your adventure, not hunting through nested option trees.
 - **Built Exclusively for WoW: Forever:** Zero bundled libraries, zero companion add-ons, and every feature is remade for the latest game.
+- **10 Languages:** English, Deutsch, Français, Español (España), Español (Latinoamérica), Português (Brasil), Русский, 한국어, 简体中文, 繁體中文.
 
 ---
 
@@ -32,7 +38,7 @@ Old-school **Necrosis** soul, brand-new HD polish. Install it, pick a preset, an
 ### Combat Intelligence
 - **Smart Rotation & Action-Bar Glows:** Highlights your next missing DoT spell or curse, times **Wrack** and **Shadow Trance** refreshes, tracks **Demonic Brand**, and skips immune **Siphon Life** targets. Works with mainstream action bars such as **Blizzard, Bartender4, Dominos, ElvUI, and EllesmereUI**.
 - **Debuff Trackers:** Portraits, coloured health bars, live threat, plus optional target and nameplate strips for missing DoTs.
-- **Control on Focus & Procs:** One-click **Banish, Seduction, Fear, curses, and Death Coil** on Focus without swapping targets, break warnings, and classic voice alerts for **Nightfall, Decimation, Amplify Curse, and Fear Immunity**.
+- **Control on Focus & Procs:** One-click **Banish, Seduction, Fear, curses, and Death Coil** on Focus without swapping targets, break warnings, and alerts for **Nightfall, Decimation, Amplify Curse, and Fear Immunity**.
 
 ---
 
@@ -48,6 +54,10 @@ Old-school **Necrosis** soul, brand-new HD polish. Install it, pick a preset, an
 - Click **Unlock** to drag frames and switch between **Full**, **Lite**, and **Minimal**; click **Lock** when done.
 - Click **Start Demo** to preview every bar, timer, orb, and glow out of combat.
 - Set keys under **Options > Key Bindings > AddOns > Necrosis OG**, or type `/nog summon` for the Summon Queue.
+
+## Community
+
+Questions or feedback? [Join the Discord server](https://discord.gg/5rdUVj5c7A).
 
 ## Credits
 

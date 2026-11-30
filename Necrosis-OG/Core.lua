@@ -24,7 +24,7 @@ local Core = {}
 ns.Core = Core
 
 Core.DEFAULTS = {
-    version = 35,
+    version = 37,
     locked = false,
     soundsOn = true,
     tooltips = true,
@@ -32,7 +32,7 @@ Core.DEFAULTS = {
     font = "friz",
     textSize = 100,
     language = "auto",
-    windowScale = 110,
+    windowScale = 120,
     barTexture = "blizzard",
     sphere = {
         point = "CENTER", relativePoint = "CENTER", x = 149.33, y = -84.67,
@@ -90,8 +90,8 @@ Core.DEFAULTS = {
         multiOn = false,
         trackOff = {},
         trackOrder = {},
-        targetReminder = { on = false, scale = 120, opacity = 65, x = 210, y = 48 },
-        plateReminder = { on = false, scale = 100, opacity = 50, x = 0, y = -10 },
+        targetReminder = { on = false, scale = 130, opacity = 60, x = 210, y = 48 },
+        plateReminder = { on = false, scale = 150, opacity = 60, x = 3, y = 7 },
         barHighlight = { on = true },
         wrackHelper = { on = true },
         focusOff = {},
@@ -100,7 +100,7 @@ Core.DEFAULTS = {
     },
     alerts = {
         antiFearOn = true,
-        sounds = { antiFear = true, shadowTrance = true, decimation = true, amplifyCurse = true, unendingBreath = true,
+        sounds = { antiFear = true, shadowTrance = true, decimation = true, unendingBreath = true,
             soulstone = true },
         shadowTranceOn = true, decimationOn = true, amplifyCurseOn = true,
         glows = { on = true, shadowTrance = true, decimation = true },
@@ -137,6 +137,7 @@ Core.FIRST_RUN = {
         curses = {},
     },
     trackOff = { "curse", "immolate" },
+    trackOrder = { "demonicBrand", "curse", "bane", "corruption", "siphonLife", "immolate" },
 }
 
 local function copy(value)
@@ -174,6 +175,8 @@ function Core.ApplyDefaults(saved, defaults)
     return saved
 end
 
+local STEPS_2026_11_21 = { scale = 10, buttonSize = 0.1, distance = 0.1 }
+
 local function RoundField(table_, key, step)
     if type(table_) == "table" and Core.IsNumber(table_[key]) then table_[key] = Core.RoundToStep(table_[key], step) end
 end
@@ -196,7 +199,7 @@ Core.MIGRATIONS = {
     [32] = function(saved)
         local sphere = saved.sphere
         if type(sphere) == "table" and Core.IsNumber(sphere.scale) then
-            sphere.scale = Core.RoundToStep(sphere.scale / Core.SPHERE_FACTOR, Core.SCALE_STEP)
+            sphere.scale = Core.RoundToStep(sphere.scale / Core.SPHERE_FACTOR, STEPS_2026_11_21.scale)
         end
     end,
     [31] = function(saved)
@@ -227,17 +230,18 @@ Core.MIGRATIONS = {
     end,
     -- 25 -> 26: size sliders have new step, so round saved values
     [25] = function(saved)
-        RoundField(saved.sphere, "scale", Core.SCALE_STEP)
-        RoundField(saved.sphere, "buttonSize", Core.BUTTON_SIZE_STEP)
-        RoundField(saved.sphere, "distance", Core.DISTANCE_STEP)
+        local size = STEPS_2026_11_21.scale
+        RoundField(saved.sphere, "scale", size)
+        RoundField(saved.sphere, "buttonSize", STEPS_2026_11_21.buttonSize)
+        RoundField(saved.sphere, "distance", STEPS_2026_11_21.distance)
         if type(saved.timers) == "table" then
-            RoundField(saved.timers.scales, "focus", Core.SCALE_STEP)
-            RoundField(saved.timers.scales, "multi", Core.SCALE_STEP)
-            RoundField(saved.timers.targetReminder, "scale", Core.SCALE_STEP)
-            RoundField(saved.timers.plateReminder, "scale", Core.SCALE_STEP)
+            RoundField(saved.timers.scales, "focus", size)
+            RoundField(saved.timers.scales, "multi", size)
+            RoundField(saved.timers.targetReminder, "scale", size)
+            RoundField(saved.timers.plateReminder, "scale", size)
         end
-        RoundField(saved.reminderBar, "scale", Core.SCALE_STEP)
-        RoundField(saved.procBar, "scale", Core.SCALE_STEP)
+        RoundField(saved.reminderBar, "scale", size)
+        RoundField(saved.procBar, "scale", size)
     end,
     [28] = function(saved)
         local summon = saved.summon
@@ -277,7 +281,25 @@ Core.MIGRATIONS = {
     [26] = function(saved)
         if type(saved.speech) == "table" then Core.DropOldSpeechDefaults(saved.speech.sets) end
     end,
+    [35] = function(saved)
+        local sounds = type(saved.alerts) == "table" and saved.alerts.sounds
+        if type(sounds) == "table" then sounds.amplifyCurse = nil end
+    end,
+    [36] = function(saved)
+        local alerts, timers = saved.alerts, saved.timers
+        local glows = type(alerts) == "table" and alerts.glows
+        if type(glows) ~= "table" or glows.on ~= false then return end
+        local helper = type(timers) == "table" and timers.barHighlight
+        if type(helper) == "table" and helper.on == false then return end
+        glows.on, glows.shadowTrance, glows.decimation = true, false, false
+        alerts.sacrificeOn, alerts.healthFunnelOn = false, false
+    end,
 }
+
+-- rotation glow need action bar glows on too
+function Core.RotationOn(saved)
+    return saved.alerts.glows.on ~= false and saved.timers.barHighlight.on ~= false
+end
 
 -- bring old saved table to the newest version, run before ApplyDefaults
 function Core.Migrate(saved)
@@ -293,7 +315,6 @@ end
 Core.SOUND_LIST = {
     { title = "SETTINGS_TAB_ALERTS", entries = {
         { "alerts.sounds.shadowTrance", nil, "shadowTrance" },
-        { "alerts.sounds.amplifyCurse", nil, "amplifyCurse" },
         { "alerts.sounds.decimation", nil, "decimation" },
         { "alerts.sounds.antiFear", nil, "antiFear" },
     } },
@@ -315,6 +336,7 @@ function Core.NewSettings()
         for _, key in ipairs(keys) do db.buttons.menuOff[menu][key] = true end
     end
     for _, key in ipairs(Core.FIRST_RUN.trackOff) do db.timers.trackOff[key] = true end
+    db.timers.trackOrder = copy(Core.FIRST_RUN.trackOrder)
     db.welcomed = false
     return db
 end
@@ -515,7 +537,7 @@ Core.SOUL_SHARD_ITEM = 6265
 Core.HEARTHSTONE_ITEM = 6948
 Core.SPHERE_SIZE = 58
 Core.SPHERE_FACTOR = 1.5
-Core.SCALE_MIN, Core.SCALE_MAX, Core.SCALE_STEP = 50, 200, 10
+Core.SCALE_MIN, Core.SCALE_MAX, Core.SCALE_STEP = 50, 200, 1
 Core.SHARD_COUNT_MAX = 32
 
 local function isNumber(value) return type(value) == "number" and value == value end

@@ -778,7 +778,8 @@ table.insert(ns.onSphere, function()
     end
 end)
 
-table.insert(ns.onRecall, function()
+table.insert(ns.onRecall, function(key)
+    if key ~= nil then return end
     local saved, default = Saved(), Core.DEFAULTS.summon
     saved.x, saved.y = default.x, default.y
     if frame and not InCombat() then ApplyPlace() end

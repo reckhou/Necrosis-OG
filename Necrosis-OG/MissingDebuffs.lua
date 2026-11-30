@@ -28,6 +28,8 @@ local nativeRequired = false
 local wrackChannel = false
 local targetSiphonImmune = false
 local demoSet
+local sample
+local plateMetrics
 local TARGET_SIZE, PLATE_SIZE = 18, 14
 
 local function Knows(id) return Game.Plain(C_SpellBook.IsSpellKnown, id) == true end
@@ -341,10 +343,169 @@ local function ApplyLook(strip, base)
     end
 end
 
+local SAMPLE_ICONS = 3
+
+local function Positive(value) return Core.IsNumber(value) and value > 0 end
+
+local function ReadPlate(base)
+    local width = Game.Plain(base.GetWidth, base)
+    local height = Game.Plain(base.GetHeight, base)
+    local scale = Game.Plain(base.GetEffectiveScale, base)
+    if Positive(width) and Positive(height) and Positive(scale) then
+        return { width = width, height = height, scale = scale }
+    end
+end
+
+local function RememberPlate(unit, base)
+    if Game.Plain(UnitCanAttack, "player", unit) == true then plateMetrics = ReadPlate(base) or plateMetrics end
+end
+
+local function CVarNumber(name)
+    return C_CVar and tonumber(Game.Plain(C_CVar.GetCVar, name)) or nil
+end
+
+local function PlateMetrics()
+    for unit, strip in pairs(byUnit) do
+        if unit ~= "target" and strip.base and Game.Plain(UnitCanAttack, "player", unit) == true
+            and Game.Plain(UnitIsUnit, unit, "target") ~= true then
+            local now = ReadPlate(strip.base)
+            if now then return now end
+        end
+    end
+    if plateMetrics then return plateMetrics end
+    local width, height
+    if C_NamePlate.GetNamePlateSize then
+        local ok, w, h = pcall(C_NamePlate.GetNamePlateSize)
+        if ok and not Game.IsSecret(w) and not Game.IsSecret(h) and Positive(w) and Positive(h) then
+            width, height = w, h
+        end
+    end
+    local scale = UIParent:GetEffectiveScale()
+    for _, name in ipairs({ "nameplateGlobalScale", "nameplateScale" }) do
+        local value = CVarNumber(name)
+        if Positive(value) then scale = scale * value end
+    end
+    return { width = width or Core.PLATE_FALLBACK_WIDTH, height = height or Core.PLATE_FALLBACK_HEIGHT, scale = scale }
+end
+
+local function DrawPlate(plate)
+    local look = Core.SamplePlate(CVarNumber("nameplateStyle"), CVarNumber("nameplateSize"))
+    plate.bar:ClearAllPoints()
+    plate.bar:SetPoint("BOTTOMLEFT", plate, "BOTTOMLEFT", look.barLeft, look.barBottom)
+    plate.bar:SetPoint("BOTTOMRIGHT", plate, "BOTTOMRIGHT", -look.barRight, look.barBottom)
+    plate.bar:SetHeight(look.barHeight)
+    plate.name:ClearAllPoints()
+    if look.nameInside then
+        plate.name:SetPoint("LEFT", plate.bar, "LEFT", 4, 0)
+    else
+        plate.name:SetPoint("BOTTOM", plate.bar, "TOP", 0, look.nameGap)
+    end
+    plate.name:SetTextHeight(look.fontHeight)
+end
+
+local function StopSampleDrag()
+    local strip = sample and sample.strip
+    if not (strip and strip.dragging) then return end
+    strip:StopMovingOrSizing()
+    strip.dragging = false
+    local x, y = strip:GetCenter()
+    local cx, bottom = sample:GetCenter(), sample:GetBottom()
+    local _, dx, dy = ns.Align.Finish()
+    if Core.IsNumber(x) and Core.IsNumber(y) and Core.IsNumber(cx) and Core.IsNumber(bottom) then
+        local toPlate = UIParent:GetEffectiveScale() / sample:GetEffectiveScale()
+        local default = Core.DEFAULTS.timers.plateReminder.y
+        ns.SetSetting("timers.plateReminder.x", Core.ClampPlateOffset(x * strip.scale - cx + (dx or 0) * toPlate))
+        ns.SetSetting("timers.plateReminder.y",
+            Core.ClampPlateOffset(y * strip.scale - bottom + (dy or 0) * toPlate, default))
+        if ns.SettingsWindow then ns.SettingsWindow.RefreshControls() end
+    end
+    PositionPlate(strip, sample)
+end
+
+-- sample nameplate for set up when unlocked
+local function CreateSample()
+    local plate = CreateFrame("Frame", "NecrosisOGSamplePlate", UIParent)
+    plate:SetFrameStrata("MEDIUM")
+    plate:SetMovable(true)
+    plate:SetClampedToScreen(true)
+    plate:EnableMouse(true)
+    plate:RegisterForDrag("LeftButton")
+    plate:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    plate:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    plate:SetPoint("TOP", UIParent, "TOP", -120, -140)
+
+    local bar = CreateFrame("Frame", nil, plate)
+    local edge = bar:CreateTexture(nil, "BACKGROUND")
+    edge:SetPoint("TOPLEFT", bar, "TOPLEFT", -1, 1)
+    edge:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 1, -1)
+    edge:SetColorTexture(0, 0, 0, 0.85)
+    local fill = bar:CreateTexture(nil, "ARTWORK")
+    fill:SetAllPoints()
+    fill:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-BarFill")
+    fill:SetVertexColor(0.85, 0.12, 0.1)
+    plate.bar = bar
+    plate.name = bar:CreateFontString(nil, "OVERLAY", "SystemFont_NamePlate")
+    plate.name:SetText(ns.Text.SAMPLE_PLATE_NAME)
+
+    local strip = NewStrip(plate, PLATE_SIZE)
+    strip.base = plate
+    plate.strip = strip
+    strip:SetFrameLevel(plate:GetFrameLevel() + 5)
+    strip:SetMovable(true)
+    strip:EnableMouse(true)
+    strip:RegisterForDrag("LeftButton")
+    strip:SetScript("OnDragStart", function(self)
+        if not ns.placing then return end
+        self:StartMoving()
+        self.dragging = true
+        ns.Align.Start(self, self, { plate.bar })
+    end)
+    strip:SetScript("OnDragStop", StopSampleDrag)
+    strip.shade = strip:CreateTexture(nil, "BACKGROUND")
+    strip.shade:SetAllPoints()
+    strip.shade:SetColorTexture(0.45, 0.15, 0.55, 0.35)
+    ns.Align.Clickable(strip, "plateReminder", plate)
+    ns.Align.Clickable(plate, "plateReminder", plate)
+    ns.Align.Lift(plate)
+    plate:Hide()
+    return plate
+end
+
+local function HideSample()
+    if not sample then return end
+    StopSampleDrag()
+    sample:Hide()
+end
+
+local function RefreshSample()
+    if not (ns.placing and not Game.InCombat() and ns.db.timers.plateReminder.on ~= false) then return HideSample() end
+    sample = sample or CreateSample()
+    if not sample:IsShown() then
+        local metrics = PlateMetrics()
+        sample:SetSize(metrics.width, metrics.height)
+        sample:SetScale(metrics.scale / UIParent:GetEffectiveScale())
+        sample:ClearAllPoints()
+        sample:SetPoint("TOP", UIParent, "TOP", -120, -140)
+        DrawPlate(sample)
+    end
+    local strip = sample.strip
+    if not strip.dragging then ApplyLook(strip, sample) end
+    local textures = {}
+    for _, family in ipairs(Core.EnemySlotsKnown(KnowsFamily, true, ns.db.timers.trackOff, ns.db.timers.trackOrder)) do
+        if #textures < SAMPLE_ICONS then
+            textures[#textures + 1] = Game.Plain(C_Spell.GetSpellTexture, Core.SPELLS[family.keys[1]][1])
+        end
+    end
+    PlaceIcons(strip, textures)
+    strip:Show()
+    sample:Show()
+end
+
 local function StopDrag(strip)
     if not strip.dragging then return end
     strip:StopMovingOrSizing()
     strip.dragging = false
+    ns.Align.Finish()
     local x, y = strip:GetCenter()
     local cx, cy = UIParent:GetCenter()
     if not (Core.IsNumber(x) and Core.IsNumber(y) and Core.IsNumber(cx) and Core.IsNumber(cy)) then return end
@@ -370,6 +531,8 @@ end
 local function CreateTarget()
     local strip = NewStrip(UIParent, TARGET_SIZE)
     byUnit.target = strip
+    ns.Align.Add(strip)
+    ns.Align.Lift(strip)
     strip:SetFrameStrata("MEDIUM")
     strip:SetMovable(true)
     strip:SetClampedToScreen(true)
@@ -378,6 +541,7 @@ local function CreateTarget()
         if strip.placing then
             strip:StartMoving()
             strip.dragging = true
+            ns.Align.Start(strip)
         end
     end
     local function EndDrag() StopDrag(strip) end
@@ -394,6 +558,8 @@ local function CreateTarget()
     strip.handle:RegisterForDrag("LeftButton")
     strip.handle:SetScript("OnDragStart", StartDrag)
     strip.handle:SetScript("OnDragStop", EndDrag)
+    ns.Align.Clickable(strip, "targetReminder", strip)
+    ns.Align.Clickable(strip.handle, "targetReminder", strip, nil, strip)
     strip.handle:EnableMouse(false)
     strip.handle:Hide()
     ApplyLook(strip)
@@ -402,15 +568,54 @@ local function CreateTarget()
     table.insert(ns.onPlacing, function()
         UpdatePlacement()
         Refresh("target")
+        RefreshSample()
     end)
-    table.insert(ns.onRecall, function()
+    table.insert(ns.onRecall, function(key)
         local defaults = Core.DEFAULTS.timers
-        local target, plate = ns.db.timers.targetReminder, ns.db.timers.plateReminder
-        target.x, target.y = defaults.targetReminder.x, defaults.targetReminder.y
-        PositionTarget()
-        plate.x, plate.y = defaults.plateReminder.x, defaults.plateReminder.y
-        for _, other in pairs(byBase) do PositionPlate(other, other.base) end
+        if key == nil or key == "targetReminder" then
+            local target = ns.db.timers.targetReminder
+            target.x, target.y = defaults.targetReminder.x, defaults.targetReminder.y
+            PositionTarget()
+        end
+        if key == nil or key == "plateReminder" then
+            local plate = ns.db.timers.plateReminder
+            plate.x, plate.y = defaults.plateReminder.x, defaults.plateReminder.y
+            for _, other in pairs(byBase) do PositionPlate(other, other.base) end
+            if sample then PositionPlate(sample.strip, sample) end
+        end
     end)
+end
+
+local function RegisterPopouts()
+    if not ns.FramePopout then return end
+    local function Register(key, title, anchor)
+        ns.FramePopout.Register(key, {
+            title = title,
+            anchor = anchor,
+            reset = function() ns.Fire(ns.onRecall, key) end,
+            build = function(rows)
+                local function Of() return ns.db.timers[key] end
+                rows:Slider(ns.Text.SET_SIZE, Core.SCALE_MIN, Core.SCALE_MAX, Core.SCALE_STEP,
+                    function() return Core.ClampScale(Of().scale) end,
+                    function(value) ns.SetSetting("timers." .. key .. ".scale", Core.ClampScale(value)) end, "percent")
+                rows:Slider(ns.Text.SET_BAR_OPACITY, Core.OPACITY_MIN, Core.OPACITY_MAX, Core.OPACITY_STEP,
+                    function() return Core.ClampOpacity(Of().opacity) end,
+                    function(value) ns.SetSetting("timers." .. key .. ".opacity", Core.ClampOpacity(value)) end,
+                    "percent")
+                if key ~= "plateReminder" then return end
+                local function Offset(text, axis)
+                    local default = Core.DEFAULTS.timers.plateReminder[axis]
+                    rows:Slider(text, Core.PLATE_OFFSET_MIN, Core.PLATE_OFFSET_MAX, Core.PLATE_OFFSET_STEP,
+                        function() return Core.ClampPlateOffset(Of()[axis], default) end,
+                        function(value) ns.SetSetting("timers.plateReminder." .. axis, Core.ClampPlateOffset(value)) end)
+                end
+                Offset(ns.Text.SET_MENU_SHIFT_X, "x")
+                Offset(ns.Text.SET_MENU_SHIFT_Y, "y")
+            end,
+        })
+    end
+    Register("targetReminder", "SET_MISSING_TARGET", byUnit.target)
+    Register("plateReminder", "SET_MISSING_PLATE", function() return sample end)
 end
 
 local casts = {}
@@ -470,6 +675,7 @@ local function AttachPlate(unit, base)
         Detach(strip.unit)
     end
     strip.unit, byUnit[unit] = unit, strip
+    RememberPlate(unit, base)
     Recall(unit, strip)
     ApplyLook(strip, base)
 end
@@ -486,6 +692,7 @@ local function RefreshAll()
         end
         Refresh(unit, true)
     end
+    RefreshSample()
 end
 
 local function SyncFrames()
@@ -504,6 +711,7 @@ end
 table.insert(ns.onSphere, function()
     if C_AddOns and C_AddOns.LoadAddOn then pcall(C_AddOns.LoadAddOn, "Blizzard_AuraContainer") end
     CreateTarget()
+    RegisterPopouts()
     ReadSpellbook()
     local events = CreateFrame("Frame")
     for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "NAME_PLATE_UNIT_ADDED",
@@ -547,6 +755,7 @@ table.insert(ns.onSphere, function()
                 for _, group in pairs(byUnit) do group.flashing = {} end
             end
             RefreshAll()
+            if event == "PLAYER_REGEN_DISABLED" then HideSample() end
         elseif not Game.IsSecret(unit) and type(unit) == "string" then
             if event == "NAME_PLATE_UNIT_REMOVED" then
                 Detach(unit)

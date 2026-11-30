@@ -26,15 +26,14 @@ local Bars = ns.Bars
 local ProcAlerts = {}
 ns.ProcAlerts = ProcAlerts
 
-local WARNING_SOUND = 8959
 local CHECK_EVERY = 0.2
 
 local PROCS = {
     { key = "shadowTrance", spells = "shadowBolt", icons = { Core.SHADOW_TRANCE_ID, Core.SPELLS.shadowBolt[1] },
         sound = "ShadowTrance", glows = true, buff = Core.PROC_BUFFS.shadowTrance },
     { key = "decimation", spells = "soulFire", icons = { Core.SPELLS.soulFire[1] }, glows = true,
-        buff = Core.PROC_BUFFS.decimation },
-    { key = "amplifyCurse", spells = "amplifyCurse", icons = { Core.SPELLS.amplifyCurse[1] } },
+        kit = { "ALARM_CLOCK_WARNING_3", 12889 }, buff = Core.PROC_BUFFS.decimation },
+    { key = "amplifyCurse", spells = "amplifyCurse", icons = { Core.SPELLS.amplifyCurse[1] }, mute = true },
     { key = "antiFear", picture = "AntiFearImmune-01", ring = "AntiFearImmune", sound = "Fear" },
 }
 ProcAlerts.PROCS = PROCS
@@ -80,11 +79,11 @@ local function CastTime(spellID)
 end
 
 local function PlayAlertSound(proc)
-    if not ns.SoundsOn() or ns.db.alerts.sounds[proc.key] == false then return end
+    if proc.mute or not ns.SoundsOn() or ns.db.alerts.sounds[proc.key] == false then return end
     if proc.sound then
         if type(PlaySoundFile) == "function" then pcall(PlaySoundFile, Core.SoundPath(proc.sound), "Master") end
-    elseif type(PlaySound) == "function" then
-        pcall(PlaySound, type(SOUNDKIT) == "table" and SOUNDKIT.RAID_WARNING or WARNING_SOUND)
+    elseif proc.kit and type(PlaySound) == "function" then
+        pcall(PlaySound, type(SOUNDKIT) == "table" and SOUNDKIT[proc.kit[1]] or proc.kit[2])
     end
 end
 

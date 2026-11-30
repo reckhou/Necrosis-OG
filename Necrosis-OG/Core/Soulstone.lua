@@ -76,6 +76,13 @@ function Core.SoulstoneCandidates(members, isRaid)
     return list
 end
 
+function Core.SoulstoneOfCreate(createId)
+    for rank, id in ipairs(Core.SPELLS.createSoulstone) do
+        if id == createId then return Core.SOULSTONES[rank] end
+    end
+    return nil
+end
+
 function Core.SoulstoneFooters(listed, previous, current)
     local before, now
     if previous and not Core.ListsPlayer(listed, previous) then before = previous end
@@ -85,12 +92,16 @@ function Core.SoulstoneFooters(listed, previous, current)
     return before, now
 end
 
--- macro text of one row
-function Core.SoulstoneShortcutMacro(items, firstId, name, how)
+-- macro text of one row or button
+function Core.SoulstoneShortcutMacro(items, firstId, name, how, create)
     local text = ""
     local unit = "[@target,help,nodead] "
     if how == "self" then
         text = "/target player"
+        unit = "[@player] "
+    elseif how == "friend" then
+        unit = "[@target,help,nodead][@player] "
+    elseif how == "me" then
         unit = "[@player] "
     elseif how ~= "target" then
         if type(name) ~= "string" or name == "" then return nil end
@@ -98,14 +109,17 @@ function Core.SoulstoneShortcutMacro(items, firstId, name, how)
     end
     local order, seen = {}, {}
     if firstId then order[1], seen[firstId] = firstId, true end
+    local best = create and create.bestId
+    if best and not seen[best] then order[#order + 1], seen[best] = best, true end
     for i = #items, 1, -1 do
         if not seen[items[i]] then order[#order + 1], seen[items[i]] = items[i], true end
     end
     for _, id in ipairs(order) do
         local longer = (text == "" and "" or text .. "\n") .. "/use " .. unit .. "item:" .. id
-        if #longer > Core.MACRO_LIMIT then break end
+        if #longer > Core.MACRO_LIMIT - (create and #("\n/cast " .. create.name) or 0) then break end
         text = longer
     end
+    if create then text = text .. "\n/cast " .. create.name end
     return text
 end
 
@@ -116,7 +130,9 @@ function Core.SoulstoneMismatchWarning(inGroup, previous, castTarget, fromShortc
 end
 
 Core.SOULSTONE_SHORTCUT_CLICK = [[
-    if button ~= "RightButton" or IsModifierKeyDown() or not self:GetAttribute("ssShortcut") then return end
+    if button ~= "LeftButton" or IsModifierKeyDown() then return end
+    local mode = self:GetAttribute("ssShortcut")
+    if not mode or (mode == "group" and not PlayerInGroup()) then return end
     local frame = self:GetFrameRef("shortcut")
     if frame:IsShown() then
         frame:Hide()

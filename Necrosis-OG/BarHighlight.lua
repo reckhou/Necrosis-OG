@@ -61,6 +61,7 @@ local textImmune = false
 local immuneGuids = {}
 local siphonCastAt = -100
 local siphonSkipped = false
+local earlyPlace
 local demoSet
 
 local function Knows(id) return Plain(C_SpellBook.IsSpellKnown, id) == true end
@@ -96,7 +97,7 @@ end
 
 local function HelperOn()
     local timers = ns.db.timers
-    return wrackKnown and timers.barHighlight.on ~= false and timers.wrackHelper.on ~= false
+    return wrackKnown and Core.RotationOn(ns.db) and timers.wrackHelper.on ~= false
 end
 
 local function UpdateReadability()
@@ -200,16 +201,18 @@ local function Play(glow)
     if loop and not loop:IsPlaying() then loop:Play() end
 end
 
-local function Place(glow, native)
+local function Place(glow, native, early)
+    early = native and early or false
     local shift = native and ShiftOf(glow) or 0
-    if glow.native == native and glow.shift == shift then return end
+    if glow.native == native and glow.shift == shift and glow.early == early then return end
     glow.alert:ClearAllPoints()
-    if native and #glow.chain > 0 then
-        glow.alert:SetPoint("CENTER", glow.chain[#glow.chain], "TOPRIGHT", shift, 0)
+    local links = #glow.chain - (early and 1 or 0)
+    if native and links > 0 then
+        glow.alert:SetPoint("CENTER", glow.chain[links], "TOPRIGHT", shift, 0)
     else
         glow.alert:SetPoint("CENTER", glow.clip, "CENTER", 0, 0)
     end
-    glow.native, glow.shift = native, shift
+    glow.native, glow.shift, glow.early = native, shift, early
 end
 
 local function Watch(glow, on)
@@ -240,12 +243,12 @@ local function IsOn(family)
     return false
 end
 
-local function NextPlace()
+local function NextPlace(early)
     for place, family in ipairs(families) do
         if not Skipped(place) then
             local on = IsOn(family)
             if on == nil then return nil end
-            if not on then return place end
+            if not on or place == early then return place end
         end
     end
     return nil
@@ -280,6 +283,35 @@ local function SoonPlace(native, now)
         if left and left > 0 then
             local lead = Core.FlashLead(family.key, spellKey)
             if lead > 0 and left <= Core.AddLatency(lead, latency) then return place end
+        end
+    end
+    return nil
+end
+
+local function CastTime(family, spellKey)
+    local id = family.brand
+    if not id then
+        local spell = family.spells[1]
+        for _, each in ipairs(family.spells) do
+            if each.key == spellKey then spell = each end
+        end
+        id = spell and Core.HighestKnown(spell.ranks, Knows)
+    end
+    local info = id and Plain(C_Spell.GetSpellInfo, id)
+    local ms = type(info) == "table" and info.castTime
+    if type(ms) ~= "number" or IsSecret(ms) then return 0 end
+    return ms / 1000
+end
+
+local function EarlyPlace(native, now)
+    if demoSet or HelperOn() then return nil end
+    local latency = Game.Latency()
+    for place, family in ipairs(families) do
+        local left, spellKey
+        if not Skipped(place) then left, spellKey = TimeLeft(family, native, now) end
+        if left and left > 0 then
+            local cast = CastTime(family, spellKey)
+            if cast > 0 and left <= Core.AddLatency(cast, latency) then return place end
         end
     end
     return nil
@@ -366,7 +398,7 @@ local function DemoNextPlace()
 end
 
 local function TargetOk()
-    if ns.db.timers.barHighlight.on == false then return false end
+    if not Core.RotationOn(ns.db) then return false end
     if demoSet then return true end
     return Plain(UnitCanAttack, "player", "target") == true
         and Plain(UnitIsDeadOrGhost, "target") == false
@@ -404,10 +436,20 @@ local function RefreshRotation()
     BarHighlight.choice = choice
 end
 
+local function Tick()
+    if HelperOn() then
+        RefreshRotation()
+    elseif TargetOk() and EarlyPlace(Game.InCombat() or nativeRequired, Now()) ~= earlyPlace then
+        BarHighlight.Redraw()
+    end
+end
+
 local function UpdateTicker()
-    local wanted = not demoSet and HelperOn() and TargetOk() and #rotShown > 0
+    local glowing = shown
+    if HelperOn() then glowing = rotShown end
+    local wanted = not demoSet and TargetOk() and #glowing > 0
     if wanted and not rotationTicker and C_Timer and C_Timer.NewTicker then
-        rotationTicker = C_Timer.NewTicker(0.1, RefreshRotation)
+        rotationTicker = C_Timer.NewTicker(0.1, Tick)
     elseif not wanted and rotationTicker then
         rotationTicker:Cancel()
         rotationTicker = nil
@@ -448,8 +490,10 @@ local function Refresh(resync)
     local target = TargetOk()
     local native = not demoSet and (Game.InCombat() or nativeRequired)
     local nextPlace
+    earlyPlace = nil
     if target then
-        if demoSet then nextPlace = DemoNextPlace() elseif not native then nextPlace = NextPlace() end
+        earlyPlace = EarlyPlace(native, Now())
+        if demoSet then nextPlace = DemoNextPlace() elseif not native then nextPlace = NextPlace(earlyPlace) end
     end
     local wrackChannel = not demoSet and channelling and HelperOn()
     if ns.MissingDebuffs then ns.MissingDebuffs.SetWrackChannel(wrackChannel) end
@@ -458,9 +502,9 @@ local function Refresh(resync)
         if not target then
             Stop(glow)
         elseif native then
-            Place(glow, true)
+            Place(glow, true, glow.place == earlyPlace)
             if not glow.watching or resync then Watch(glow, true) end
-            local blocked = hold or Skipped(glow.place)
+            local blocked = hold or Skipped(glow.place) or (earlyPlace ~= nil and glow.place > earlyPlace)
             glow.alert:Show()
             glow.clip:SetShown(not blocked)
             if not blocked then Play(glow) end
@@ -639,7 +683,7 @@ table.insert(ns.onSphere, function()
             if OnTargetCombat(second, school) then Refresh() end
         elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
             OnCast(spellID)
-            RefreshRotation()
+            Tick()
         elseif event == "UNIT_SPELLCAST_CHANNEL_START" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
             local wrack = type(spellID) == "number" and not IsSecret(spellID) and WRACK_IDS[spellID] == true
             local now = event == "UNIT_SPELLCAST_CHANNEL_START" and wrack

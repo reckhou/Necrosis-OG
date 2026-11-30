@@ -307,10 +307,18 @@ local function CreateList(key, title, width, height, guarded)
     frame:SetClampedToScreen(true)
     frame:RegisterForDrag("LeftButton")
     list.startDrag = function()
-        if not ns.db.locked and not (guarded and InCombat()) then frame:StartMoving() end
+        if not ns.db.locked and not (guarded and InCombat()) then
+            frame:StartMoving()
+            list.dragging = true
+            ns.Align.Start(frame)
+        end
     end
     list.stopDrag = function()
         frame:StopMovingOrSizing()
+        if list.dragging then
+            list.dragging = false
+            ns.Align.Finish()
+        end
         SavePlace(list)
     end
     frame:SetScript("OnDragStart", list.startDrag)
@@ -320,6 +328,9 @@ local function CreateList(key, title, width, height, guarded)
     frame.shade:SetColorTexture(0.45, 0.15, 0.55, 0.35)
     frame.title = ns.Media.DragLabel(frame, frame, title)
     list.frame = frame
+    ns.Align.Clickable(frame, key, frame)
+    ns.Align.Add(frame)
+    ns.Align.Lift(frame)
     lists[key] = list
     ApplyPlace(list)
     return list
@@ -584,6 +595,10 @@ local function UpdateFocus()
     list.frame:EnableMouse(placing and not ns.db.locked)
     list.handle:SetShown(placing)
     list.handle:EnableMouse(placing and not ns.db.locked)
+    if list.overlay then
+        list.overlay:SetShown(placing)
+        list.overlay:EnableMouse(placing and not ns.db.locked)
+    end
     list.frame:SetShown(enabled)
 end
 
@@ -861,6 +876,7 @@ local function DragsList(row, list, on)
         row:RegisterForDrag("LeftButton")
         row:SetScript("OnDragStart", list.startDrag)
         row:SetScript("OnDragStop", list.stopDrag)
+        ns.Align.Clickable(row, list.key, list.frame)
     end
     if row.dragOn ~= on then
         row.dragOn = on
@@ -1156,6 +1172,7 @@ local WARNING_HEIGHT = 12
 local function CreateWarnings(list)
     local frame = CreateFrame("Frame", nil, UIParent)
     frame:SetFrameStrata("MEDIUM")
+    ns.Align.Lift(frame)
     frame.lines = {}
     for i, warning in ipairs(WARNINGS) do
         local line = frame:CreateFontString(nil, "OVERLAY", ns.Media.Font("GameFontNormalSmall"))
@@ -1376,9 +1393,19 @@ local function CreateFocusList()
     handle:SetScript("OnDragStop", list.stopDrag)
     handle.title = ns.Media.DragLabel(handle, list.frame, Text.TIMER_LIST_FOCUS)
     handle.title:SetScale(1 / Scale(list.key))
+    ns.Align.Clickable(handle, "focus", list.frame, nil, list.frame)
     handle:Hide()
     list.handle = handle
     list.frame.title:Hide()
+    local overlay = CreateFrame("Frame", nil, list.frame)
+    overlay:SetAllPoints(list.frame)
+    overlay:SetFrameLevel(list.frame:GetFrameLevel() + 20)
+    overlay:RegisterForDrag("LeftButton")
+    overlay:SetScript("OnDragStart", list.startDrag)
+    overlay:SetScript("OnDragStop", list.stopDrag)
+    ns.Align.Clickable(overlay, "focus", list.frame, nil, list.frame)
+    overlay:Hide()
+    list.overlay = overlay
     list.items = {}
     for _, def in ipairs(Core.FOCUS_ICONS) do
         local item = NewFocusIcon(header, def)
@@ -1432,6 +1459,39 @@ end
 
 function Debuffs.Latency() return latency end
 
+local function ScaleRow(rows, key)
+    rows:Slider(Text.SET_SIZE, Core.SCALE_MIN, Core.SCALE_MAX, Core.SCALE_STEP,
+        function() return Core.TimerScale(ns.db.timers, key) end,
+        function(value) ns.Timers.SetScale(key, value) end, "percent")
+end
+
+local function RegisterPopouts()
+    if not ns.FramePopout then return end
+    ns.FramePopout.Register("multi", {
+        title = "SET_DEBUFF_TRACKER",
+        anchor = lists.multi.frame,
+        reset = function() ns.Fire(ns.onRecall, "multi") end,
+        info = function(tooltip)
+            ns.Tips.Line(tooltip, Text.TIP_TRACKER_NAMEPLATES)
+            ns.Tips.Line(tooltip, " ")
+            ns.Tips.Line(tooltip, Text.TIP_CONTROL_TIMERS)
+        end,
+        build = function(rows)
+            ScaleRow(rows, "multi")
+            rows:Dropdown(Text.SET_TIMER_GROWS,
+                { { "up", Text.SET_DIRECTION_UP }, { "down", Text.SET_DIRECTION_DOWN } },
+                function() return ns.db.timers.grow.multi == "down" and "down" or "up" end,
+                function(value) ns.SetSetting("timers.grow.multi", value) end)
+        end,
+    })
+    ns.FramePopout.Register("focus", {
+        title = "SET_FOCUS_ON",
+        anchor = lists.focus.frame,
+        reset = function() ns.Fire(ns.onRecall, "focus") end,
+        build = function(rows) ScaleRow(rows, "focus") end,
+    })
+end
+
 local function Create()
     if created then return end
     if InCombat() then
@@ -1449,6 +1509,7 @@ local function Create()
     multi.lines = {}
     for i = 1, Core.MULTI_LINES do multi.lines[i] = NewLine(multi) end
     CreateWarnings(multi)
+    RegisterPopouts()
     Arrange()
     Update()
     SyncNameplateSettings()
@@ -1720,10 +1781,12 @@ function Debuffs.Rescale(key, old)
     UpdateWarnings(InCombat())
 end
 
-table.insert(ns.onRecall, function()
+table.insert(ns.onRecall, function(which)
     for key, list in pairs(lists) do
-        ns.db.timers[key] = Core.Copy(Core.DEFAULTS.timers[key])
-        ApplyPlace(list)
+        if which == nil or which == key then
+            ns.db.timers[key] = Core.Copy(Core.DEFAULTS.timers[key])
+            ApplyPlace(list)
+        end
     end
 end)
 

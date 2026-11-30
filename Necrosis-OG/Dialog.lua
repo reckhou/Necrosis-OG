@@ -45,7 +45,7 @@ function Dialog.New(opts)
         secure and "SecureHandlerStateTemplate, BackdropTemplate" or "BackdropTemplate")
     frame:SetWidth(DIALOG_INNER + DIALOG_PAD * 2)
     frame:SetPoint("CENTER", UIParent, "CENTER", 0, 160)
-    frame:SetFrameStrata("DIALOG")
+    frame:SetFrameStrata("FULLSCREEN_DIALOG")
     frame:SetClampedToScreen(true)
     frame:EnableMouse(true)
     if frame.SetBackdrop then frame:SetBackdrop(DIALOG_BACKDROP) end

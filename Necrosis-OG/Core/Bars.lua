@@ -25,7 +25,22 @@ local Clamp = Core.ClampValue
 
 Core.BAR_SPACING_MIN, Core.BAR_SPACING_MAX, Core.BAR_SPACING_STEP = 0, 40, 1
 
-Core.OPACITY_MIN, Core.OPACITY_MAX, Core.OPACITY_STEP = 20, 100, 5
+Core.PLACING_REMINDERS = 4
+
+function Core.PlacingReminders(keys, ready, needed, least)
+    least = least or Core.PLACING_REMINDERS
+    local on, count = {}, 0
+    for _, key in ipairs(keys) do
+        if ready[key] and needed[key] then on[key], count = true, count + 1 end
+    end
+    for _, key in ipairs(keys) do
+        if count >= least then break end
+        if ready[key] and not on[key] then on[key], count = true, count + 1 end
+    end
+    return on
+end
+
+Core.OPACITY_MIN, Core.OPACITY_MAX, Core.OPACITY_STEP = 20, 100, 1
 
 function Core.ClampOpacity(value)
     return Clamp(value, Core.OPACITY_MIN, Core.OPACITY_MAX, Core.OPACITY_STEP, Core.OPACITY_MAX)

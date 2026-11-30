@@ -183,6 +183,7 @@ local function Create()
         local preset = Core.LAYOUT_PRESETS[key]
         local button = Button(page, Text[preset.label], presetWidth, function() ApplyPreset(key) end)
         button:SetPoint("TOPLEFT", page, "TOPLEFT", (i - 1) * (presetWidth + PRESET_GAP), 0)
+        ns.SettingsWindow.TintSelector(button, i)
         card.presets[key] = button
     end
     card.presetDesc = Line(page)
@@ -308,13 +309,7 @@ function Welcome.Refresh()
     local saved = db()
     local locked = saved.locked
     local active = Core.ActiveLayoutPreset(saved)
-    for key, button in pairs(card.presets) do
-        if active == key then
-            if button.LockHighlight then button:LockHighlight() end
-        else
-            if button.UnlockHighlight then button:UnlockHighlight() end
-        end
-    end
+    for key, button in pairs(card.presets) do button:SetSelected(active == key) end
     card.presetDesc:SetText(Text[PRESET_DESC[active] or "WELCOME_PRESET_CUSTOM"])
     card.spherePicture.texture:SetTexture(Core.ShardTexture(saved.skin, SAMPLE_SHARDS))
     for part, spell in pairs(LITE_SPELLS) do
@@ -334,6 +329,7 @@ function Welcome.Refresh()
         end
     end
     card.lockButton:SetText(locked and Text.LOCK_BUTTON_UNLOCK or Text.LOCK_BUTTON_LOCK)
+    card.lockButton:SetEnabled(not ns.editMode)
     card.demoButton:SetText(ns.demoData and Text.SET_DEMO_STOP or Text.SET_DEMO_START)
     card.demoButton:SetEnabled(not InCombat())
     Layout(active)
@@ -353,6 +349,7 @@ function Welcome.Show(fromSettings)
 end
 
 table.insert(ns.onDemoData, function() Welcome.Refresh() end)
+table.insert(ns.onEditMode, function() Welcome.Refresh() end)
 table.insert(ns.onPlacing, function() Welcome.Refresh() end)
 local watchedPaths = {}
 for _, entry in ipairs(Core.FRAME_LIST) do

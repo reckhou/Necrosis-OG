@@ -41,8 +41,6 @@ local SLIDER_STEP_BTN = 16
 local SLIDER_STEP_GAP = 2
 local RIGHT_COLUMN = 150
 local SLIDER_RIGHT = 165
-local DEBUFFS_BOTTOM_INSET = 24
-local SCROLL_BAR_X = 4
 local GREY_FONT, RED_FONT = { 0.5, 0.5, 0.5 }, { 1, 0.25, 0.25 }
 local DRAG_PURPLE = { 0xFF / 255, 0x50 / 255, 0xFF / 255 }
 local DRAG_TEXT = { 0xF4 / 255, 0xE6 / 255, 0xFF / 255 }
@@ -524,6 +522,13 @@ local function Section(page, shown)
     return section
 end
 
+Window.Slider, Window.Check, Window.PushButton, Window.Section = Slider, Check, PushButton, Section
+Window.RefreshControls = RefreshAll
+
+function Window.Watch(fn)
+    controls[#controls + 1] = { Refresh = fn }
+end
+
 function Window.MoveSpell(key, from, to)
     ns.SetSetting("buttons.menuOrder." .. key, Core.MoveInOrder(MENU_LISTS[key], ns.db.buttons.menuOrder[key], from, to))
     RefreshAll()
@@ -544,8 +549,6 @@ local function DIRECTIONS()
     return { { "up", Text.SET_DIRECTION_UP }, { "down", Text.SET_DIRECTION_DOWN },
         { "left", Text.SET_DIRECTION_LEFT }, { "right", Text.SET_DIRECTION_RIGHT } }
 end
-
-local function GROWTH() return { { "up", Text.SET_DIRECTION_UP }, { "down", Text.SET_DIRECTION_DOWN } } end
 
 -- one lock for all movable things
 local function SetLocked(on)
@@ -609,6 +612,14 @@ end
 
 local function Heading(page, text, y, maxWidth)
     return Label(page, Core.Gradient(text, Core.GRADIENT_HEADING), 0, y, "GameFontNormal", maxWidth)
+end
+
+Window.Heading = Heading
+
+local LIST_HELP_ROW = 16
+
+local function ListHelp(parent, y)
+    return Label(parent, Text.SET_ORDER_HELP, 0, y, "GameFontDisableSmall")
 end
 
 local function GreyLabel(label, on)
@@ -680,32 +691,37 @@ end
 
 local shardLimitSlider
 
+function Window.OpenEditFrames()
+    if ns.db.locked then
+        Window.SetLocked(false)
+    else
+        ns.UnlockPanel.Show()
+    end
+end
+
+local POINTER_HEIGHT = 48
+
+-- grey line and button, go to edit frames
+local function FramePointer(page)
+    local line = Label(page, Text.SET_LOOK_POINTER, 0, 0, "GameFontDisableSmall", false)
+    line:SetWidth(PAGE_WIDTH)
+    PushButton(page, 0, -16, Text.UNLOCK_HEADING, function() Window.OpenEditFrames() end, 130)
+end
+
 function Window.RefreshShardLimit()
     if shardLimitSlider and frame:IsShown() then shardLimitSlider:Refresh() end
 end
 
 local function SpherePage(page)
-    Heading(page, Text.UNLOCK_LOOK, 0)
-    Slider(page, 5, -24, Text.SET_SPHERE_SCALE, Core.SCALE_MIN, Core.SCALE_MAX, Core.SCALE_STEP,
-        function() return Core.ClampSphereScale(db().sphere.scale) end, function(value) ns.Sphere.SetScale(value) end, "percent")
-    local skins = {}
-    for i, skin in ipairs(Core.SKIN_LIST) do skins[i] = { skin, Text["SET_SKIN_" .. string.upper(skin)] } end
-    Dropdown(page, RIGHT_COLUMN, -12, Text.SET_SKIN, skins,
-        function() return Core.SkinOrDefault(db().skin) end, function(value) ns.SetSetting("skin", value) end, 138)
-
-    Heading(page, Text.SET_BUTTON_SHARDS, -58)
-    Check(page, 0, -74, Text.SET_SHOW_COUNT, function() return db().sphere.showCount end,
-        function(on) ns.SetSetting("sphere.showCount", on) end, SLIDER_RIGHT - 30)
-    local lowShards = Section(page, function() return db().sphere.showCount == true end)
-    Slider(lowShards, SLIDER_RIGHT, -82, Text.SET_LOW_SHARDS, 0, Core.SHARD_COUNT_MAX, 1,
-        function() return Core.ClampThreshold(db().sphere.lowShards) end,
-        function(value) ns.SetSetting("sphere.lowShards", value) end)
+    FramePointer(page)
+    local top = -POINTER_HEIGHT
+    Heading(page, Text.SET_BUTTON_SHARDS, top)
     local low, high = ns.Shards.LimitBounds()
-    Check(page, 0, -116, Text.SET_AUTO_DESTROY_SHARDS, function() return db().buttons.autoDestroy end,
+    Check(page, 0, top - 16, Text.SET_AUTO_DESTROY_SHARDS, function() return db().buttons.autoDestroy end,
         function(on) ns.SetSetting("buttons.autoDestroy", on) end, 110)
-    shardLimitSlider = Slider(page, SLIDER_RIGHT, -128, Text.SET_SHARD_LIMIT, low, high, 1,
+    shardLimitSlider = Slider(page, SLIDER_RIGHT, top - 28, Text.SET_SHARD_LIMIT, low, high, 1,
         ns.Shards.Limit, ns.Shards.SetLimit, nil, { bounds = ns.Shards.LimitBounds })
-    local orbs = GreyedBy(Check(page, 0, -145, Text.SET_SOUL_ORBS_ANIMATION,
+    local orbs = GreyedBy(Check(page, 0, top - 45, Text.SET_SOUL_ORBS_ANIMATION,
         function() return db().sphere.soulOrbsAnimation end,
         function(on) ns.SetSetting("sphere.soulOrbsAnimation", on) end, 116),
         function() return db().animation.on ~= false end)
@@ -713,11 +729,7 @@ local function SpherePage(page)
         ns.Tips.Line(tooltip, Text.TIP_ORBS_GAIN)
     end)
 
-    Heading(page, Text.SET_SPHERE_THREAT, -182)
-    Check(page, 0, -198, Text.SET_SHOW_THREAT, function() return db().sphere.showThreat end,
-        function(on) ns.SetSetting("sphere.showThreat", on) end)
-
-    local clicks = Heading(page, Text.SET_SPHERE_CLICKS, -236)
+    local clicks = Heading(page, Text.SET_SPHERE_CLICKS, top - 88)
     InfoIcon(page, clicks, Text.SET_SPHERE_CLICKS, function(tooltip)
         ns.Tips.Line(tooltip, Text.TIP_SPHERE_CLICKS)
     end)
@@ -732,63 +744,17 @@ local function SpherePage(page)
     end
     for i, click in ipairs(Core.SPHERE_CLICKS) do
         local column, row = (i - 1) % 2, math.floor((i - 1) / 2)
-        Dropdown(page, column * RIGHT_COLUMN, -255 - row * 46, Text[click.text], ClickChoices,
+        Dropdown(page, column * RIGHT_COLUMN, top - 107 - row * 46, Text[click.text], ClickChoices,
             function() return Core.SphereClick(click.key, db().sphere.clicks[click.key]) end, function(value)
                 ns.SetSetting("sphere.clicks." .. click.key, value)
             end, 138)
     end
 end
 
-function Window.PageScroll(page, name, top, height)
-    local scroll = CreateFrame("ScrollFrame", name, page, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", page, "TOPLEFT", 0, top)
-    scroll:SetSize(PAGE_WIDTH, (height or PAGE_HEIGHT) + top)
-    if scroll.ScrollBar then
-        scroll.ScrollBar:ClearAllPoints()
-        scroll.ScrollBar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", SCROLL_BAR_X, -16)
-        scroll.ScrollBar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", SCROLL_BAR_X, 16)
-    end
-    return scroll
-end
-
-local function ScrollContent(page, height, contentHeight)
-    local scroll = Window.PageScroll(page, nil, 0, height - DEBUFFS_BOTTOM_INSET)
-    local content = CreateFrame("Frame", nil, scroll)
-    content:SetSize(PAGE_WIDTH, contentHeight or height)
-    scroll:SetScrollChild(content)
-    return content
-end
-
-local function ButtonsPage(panel)
-    -- page scroll now, the list was go out of the panel
-    local listTop = -266
-    local page = ScrollContent(panel, PAGE_HEIGHT + SETTINGS_EXTRA_HEIGHT,
-        -listTop + #Core.BUTTON_SLOTS * ROW_HEIGHT)
-    Dropdown(page, 0, 0, Text.SET_BUTTONS_LAYOUT,
-        { { false, Text.SET_BUTTONS_LAYOUT_RING }, { true, Text.SET_BUTTONS_LAYOUT_FREE } },
-        function() return db().buttons.free end, ns.Buttons.SetFree, 138)
-
-    Slider(page, SLIDER_RIGHT, -17, Text.SET_SIZE, Core.BUTTON_SIZE_MIN, Core.BUTTON_SIZE_MAX, Core.BUTTON_SIZE_STEP,
-        function() return Core.ClampButtonSize(db().sphere.buttonSize) end, function(value)
-            ns.SetSetting("sphere.buttonSize", value)
-        end, "times", { wheel = false })
-
-    local ring = Section(page, function() return not db().buttons.free end)
-    local function RingSlider(x, y, text, low, high, step, key, clamp, kind)
-        Slider(ring, x, y, text, low, high, step, function() return clamp(db().sphere[key]) end, function(value)
-            ns.SetSetting("sphere." .. key, value)
-        end, kind, { snap = Core.DEFAULTS.sphere[key], wheel = false })
-    end
-    RingSlider(5, -61, Text.SET_ROTATION, Core.ROTATION_MIN, Core.ROTATION_MAX, Core.ROTATION_STEP, "rotation",
-        Core.ClampRotation)
-    RingSlider(SLIDER_RIGHT, -61, Text.SET_SPACING, Core.SPACING_MIN, Core.SPACING_MAX, Core.SPACING_STEP, "spacing",
-        Core.ClampSpacing, "times")
-    RingSlider(5, -108, Text.SET_DISTANCE, Core.DISTANCE_MIN, Core.DISTANCE_MAX, Core.DISTANCE_STEP, "distance",
-        Core.ClampDistance, "times")
-    local free = Section(page, function() return db().buttons.free end)
-    PushButton(free, 4, -54, Text.SET_BUTTONS_RESET, ns.Buttons.ResetPlaces, 138)
-
-    local autoHide = Heading(page, Text.SET_AUTO_HIDE, -140)
+local function ButtonsPage(page)
+    FramePointer(page)
+    local top = -POINTER_HEIGHT
+    local autoHide = Heading(page, Text.SET_AUTO_HIDE, top)
     InfoIcon(page, autoHide, Text.SET_AUTO_HIDE, function(tooltip)
         ns.Tips.Line(tooltip, string.format(Text.TIP_AUTO_HIDE, Core.AUTO_HIDE.delay))
         ns.Tips.Line(tooltip, Text.TIP_AUTO_HIDE_BACK)
@@ -799,7 +765,7 @@ local function ButtonsPage(panel)
         return { { false, Text.SET_AUTO_HIDE_SHOW }, { true, Text.SET_AUTO_HIDE_HIDE } }
     end
     local function When(x, text, key)
-        Dropdown(page, x, -156, text, Choices, function() return db().sphere.autoHide[key] == true end,
+        Dropdown(page, x, top - 16, text, Choices, function() return db().sphere.autoHide[key] == true end,
             function(hide) ns.SetSetting("sphere.autoHide." .. key, hide) end, 138)
     end
     When(0, Text.SET_AUTO_HIDE_IN_COMBAT, "hideInCombat")
@@ -807,7 +773,7 @@ local function ButtonsPage(panel)
     local function AnyAutoHide()
         return db().sphere.autoHide.hideInCombat == true or db().sphere.autoHide.hideOutOfCombat == true
     end
-    GreyedBy(Slider(page, 5, -213, Text.SET_AUTO_HIDE_FADED,
+    GreyedBy(Slider(page, 5, top - 73, Text.SET_AUTO_HIDE_FADED,
         Core.FADED_ALPHA_MIN * 100, Core.FADED_ALPHA_MAX * 100, Core.FADED_ALPHA_STEP * 100,
         function()
             return math.floor(Core.ClampFadedAlpha(db().sphere.autoHide.fadedAlpha, db().buttons.free) * 100 + 0.5)
@@ -815,21 +781,66 @@ local function ButtonsPage(panel)
         function(value)
             ns.SetSetting("sphere.autoHide.fadedAlpha", Core.ClampFadedAlpha(value / 100, db().buttons.free))
         end,
-        "percent", { wheel = false, bounds = function()
+        "percent", { bounds = function()
             return Core.FadedAlphaMin(db().buttons.free) * 100, Core.FADED_ALPHA_MAX * 100
         end }), AnyAutoHide)
 
-    OrderList(page, 0, listTop, PAGE_WIDTH - 10, #Core.BUTTON_SLOTS * ROW_HEIGHT, RingSource())
-    local listHeading = Heading(page, Text.SETTINGS_TAB_BUTTONS, -246)
-    InfoIcon(page, listHeading, Text.SETTINGS_TAB_BUTTONS, function(tooltip)
-        if db().buttons.free then
-            ns.Tips.Line(tooltip, Text.TIP_BUTTONS_FREE)
-        ns.Tips.Line(tooltip, " ")
-            ns.Tips.Line(tooltip, Text.SET_BUTTONS_SWITCH)
-        else
-            ns.Tips.Line(tooltip, Text.SET_ORDER_HELP)
-        end
+    OrderList(page, 0, top - 126 - LIST_HELP_ROW, PAGE_WIDTH - 10, #Core.BUTTON_SLOTS * ROW_HEIGHT, RingSource())
+    local listHeading = Heading(page, Text.SETTINGS_TAB_BUTTONS, top - 106)
+    local freeInfo = InfoIcon(page, listHeading, Text.SETTINGS_TAB_BUTTONS, function(tooltip)
+        ns.Tips.Line(tooltip, Text.TIP_BUTTONS_FREE)
     end)
+    local help = ListHelp(page, top - 125)
+    controls[#controls + 1] = { Refresh = function()
+        local free = db().buttons.free == true
+        freeInfo:SetShown(free)
+        help:SetText(free and Text.SET_BUTTONS_SWITCH or Text.SET_ORDER_HELP)
+        Fit(help, PAGE_WIDTH)
+    end }
+end
+
+-- colour of the three select buttons, left to right
+local SELECTOR_COLOURS = {
+    { 0.58, 0.51, 0.79, class = "WARLOCK" },
+    { 0.39, 0.89, 0.08 },
+    { 1.00, 0.36, 0.82 },
+}
+local SHINE_IDLE, SHINE_SELECTED = 0.12, 1
+local BUTTON_ART = "Interface\\Buttons\\UI-Panel-Button-Up"
+
+function Window.TintSelector(button, place)
+    local colour = SELECTOR_COLOURS[place]
+    if not colour then return end
+    local r, g, b = colour[1], colour[2], colour[3]
+    local class = colour.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[colour.class]
+    if class then r, g, b = class.r, class.g, class.b end
+    local shine = {}
+    for _, art in ipairs({ button.Left or false, button.Middle or false, button.Right or false }) do
+        if art then
+            art:SetDesaturated(true)
+            art:SetVertexColor(r, g, b)
+            local copy = button:CreateTexture(nil, "BORDER")
+            copy:SetAllPoints(art)
+            copy:SetTexture(BUTTON_ART)
+            if art.GetTexCoord then copy:SetTexCoord(art:GetTexCoord()) end
+            copy:SetDesaturated(true)
+            copy:SetVertexColor(r, g, b)
+            copy:SetBlendMode("ADD")
+            copy:SetAlpha(SHINE_IDLE)
+            shine[#shine + 1] = copy
+        end
+    end
+    local highlight = button.GetHighlightTexture and button:GetHighlightTexture()
+    if highlight then
+        highlight:SetDesaturated(true)
+        highlight:SetVertexColor(r, g, b)
+    end
+    -- Selected: the shine in full and the highlight held on.
+    function button:SetSelected(on)
+        for _, copy in ipairs(shine) do copy:SetAlpha(on and SHINE_SELECTED or SHINE_IDLE) end
+        if on then self:LockHighlight() else self:UnlockHighlight() end
+    end
+    button.shine = shine
 end
 
 local function MenusPage(page)
@@ -842,9 +853,8 @@ local function MenusPage(page)
         local button = PushButton(page, (i - 1) * 98, -29, Text[menu.titleKey], function()
             selectedMenu = key
         end, selectorWidth)
-        function button:Refresh()
-            if selectedMenu == key then self:LockHighlight() else self:UnlockHighlight() end
-        end
+        Window.TintSelector(button, i)
+        function button:Refresh() self:SetSelected(selectedMenu == key) end
         controls[#controls + 1] = button
     end
     Dropdown(page, 0, -67, Text.SET_MENU_DIRECTION, DIRECTIONS,
@@ -861,21 +871,17 @@ local function MenusPage(page)
     end
     ShiftSlider(100, Text.SET_MENU_SHIFT_X, 1)
     ShiftSlider(198, Text.SET_MENU_SHIFT_Y, 2)
-    local spells = Heading(page, Text.SET_MENU_SPELLS, -129)
-    InfoIcon(page, spells, Text.SET_MENU_SPELLS, function(tooltip)
-        ns.Tips.Line(tooltip, Text.SET_ORDER_HELP)
-    end)
-    OrderList(page, 0, -151, PAGE_WIDTH - 10, PAGE_HEIGHT + SETTINGS_EXTRA_HEIGHT - 151, MenuSource())
+    Heading(page, Text.SET_MENU_SPELLS, -129)
+    ListHelp(page, -148)
+    OrderList(page, 0, -151 - LIST_HELP_ROW, PAGE_WIDTH - 10,
+        PAGE_HEIGHT + SETTINGS_EXTRA_HEIGHT - 151 - LIST_HELP_ROW, MenuSource())
 end
 
-local SHOW_X = 200
+local SWITCH_X = 200
 local HEAD_TOP = -8
 local HEAD_ROW = 28
 local SECTION_SPACE = 8
-local SLIDER_TOP = -14
-local SECTION_ROW = 46
-local TRACK_TOP = -2
-local TRACK_HEIGHT = 22 - TRACK_TOP + #Core.ENEMY_SLOTS * ROW_HEIGHT
+local TRACK_HEIGHT = 24 + #Core.ENEMY_SLOTS * ROW_HEIGHT
 
 local function FamilyKnown(id) return ns.Buttons.IsKnown(id) or Plain(IsPlayerSpell, id) == true end
 
@@ -888,7 +894,7 @@ local function FamilyName(slot)
 end
 
 local function FamilyIcon(slot)
-    for _, key in ipairs(slot.keys) do
+    for _, key in ipairs(slot.key == "curse" and {} or slot.keys) do
         local id = Core.HighestKnown(Core.SPELLS[key], ns.Buttons.IsKnown)
         if id then return Plain(C_Spell.GetSpellTexture, id) end
     end
@@ -922,9 +928,12 @@ end
 
 local function NewSection(content, title, on, path, bodyHeight, switchLabel)
     local section = CreateFrame("Frame", nil, content)
-    section:SetWidth(PAGE_WIDTH)
-    section.heading = Heading(section, title, HEAD_TOP, SHOW_X - 4)
-    Check(section, SHOW_X, HEAD_TOP + 7, switchLabel or Text.SET_SHOW, on, function(value) ns.SetSetting(path, value) end, 60)
+    section:SetSize(PAGE_WIDTH, HEAD_ROW + bodyHeight)
+    section.heading = Heading(section, title, HEAD_TOP, path and SWITCH_X - 4 or nil)
+    if path then
+        local set = type(path) == "function" and path or function(value) ns.SetSetting(path, value) end
+        Check(section, SWITCH_X, HEAD_TOP + 7, switchLabel or Text.SET_SHOW, on, set, 60)
+    end
     local body = CreateFrame("Frame", nil, section)
     body:SetPoint("TOPLEFT", section, "TOPLEFT", 0, -HEAD_ROW)
     body:SetSize(PAGE_WIDTH, bodyHeight)
@@ -932,64 +941,30 @@ local function NewSection(content, title, on, path, bodyHeight, switchLabel)
     return section
 end
 
-local function ControlsPage(page)
-    local timers = function() return db().timers end
-    local focus = NewSection(page, Text.SET_FOCUS_ON, function() return timers().focusOn ~= false end,
-        "timers.focusOn", 98)
-    focus:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
-    InfoIcon(focus, focus.heading, Text.SET_FOCUS_ON, function(tooltip)
-        ns.Tips.Line(tooltip, Text.TIP_CONTROL_FOCUS)
-    end)
-    Slider(focus.body, 5, SLIDER_TOP, Text.SET_SIZE, Core.SCALE_MIN, Core.SCALE_MAX, Core.SCALE_STEP,
-        function() return Core.TimerScale(timers(), "focus") end,
-        function(value) ns.Timers.SetScale("focus", value) end, "percent")
-    for i, key in ipairs(Core.FOCUS_SWITCHES) do
-        local name = KeyName(key)
-        if key == "fear" then name = string.format(Text.SET_FOCUS_FEAR, name) end
-        Check(focus.body, ((i - 1) % 2) * RIGHT_COLUMN, -42 - math.floor((i - 1) / 2) * 26, name,
-            function() return timers().focusOff[key] ~= true end,
-            function(on) ns.SetSetting("timers.focusOff." .. key, (not on) or nil) end, 118,
-            Core.SPELLS[key][1])
+-- off section show only heading, other one move up
+local function Collapsing(page, top, sections)
+    local layout = {}
+    function layout:Refresh()
+        local y = top
+        for _, section in ipairs(sections) do
+            local on = section.on() == true
+            section.body:SetShown(on)
+            local height = HEAD_ROW + (on and section.bodyHeight or 0)
+            section:ClearAllPoints()
+            section:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -y)
+            section:SetHeight(height)
+            y = y + height + SECTION_SPACE
+        end
     end
-
-    local control = NewSection(page, Text.SET_CONTROL_ON, function() return timers().controlOn ~= false end,
-        "timers.controlOn", 0)
-    control:SetPoint("TOPLEFT", focus, "BOTTOMLEFT", 0, -SECTION_SPACE)
-    control:SetHeight(HEAD_ROW)
-    control.body:Hide()
-    InfoIcon(control, control.heading, Text.SET_CONTROL_ON, function(tooltip)
-        ns.Tips.Line(tooltip, Text.TIP_CONTROL_TIMERS)
-    end)
-    controls[#controls + 1] = { Refresh = function()
-        local on = focus.on()
-        focus.body:SetShown(on)
-        focus:SetHeight(HEAD_ROW + (on and focus.bodyHeight or 0))
-    end }
+    controls[#controls + 1] = layout
+    layout:Refresh()
 end
 
-local function OffsetSliders(body, y, low, high, get, set)
-    Slider(body, 5, y, Text.SET_MENU_SHIFT_X, low, high, 1, function() return get("x") end,
-        function(value) set("x", value) end, nil, { snap = 0 })
-    Slider(body, SLIDER_RIGHT, y, Text.SET_MENU_SHIFT_Y, low, high, 1, function() return get("y") end,
-        function(value) set("y", value) end, nil, { snap = 0 })
-end
+local function RotationShown() return Core.RotationOn(db()) end
 
-local function ReminderSection(content, title, saved, clamp, low, high)
-    local look = function() return db().timers[saved] end
-    local section = NewSection(content, title, function() return look().on ~= false end, "timers." .. saved .. ".on",
-        -SLIDER_TOP + (clamp and SECTION_ROW or 0) + 30)
-    local body = section.body
-    Slider(body, 5, SLIDER_TOP, Text.SET_SIZE, Core.SCALE_MIN, Core.SCALE_MAX, Core.SCALE_STEP,
-        function() return Core.ClampScale(look().scale) end,
-        function(value) ns.SetSetting("timers." .. saved .. ".scale", Core.ClampScale(value)) end, "percent")
-    Slider(body, SLIDER_RIGHT, SLIDER_TOP, Text.SET_BAR_OPACITY, Core.OPACITY_MIN, Core.OPACITY_MAX, Core.OPACITY_STEP,
-        function() return Core.ClampOpacity(look().opacity) end,
-        function(value) ns.SetSetting("timers." .. saved .. ".opacity", Core.ClampOpacity(value)) end, "percent")
-    if not clamp then return section end
-    local defaults = Core.DEFAULTS.timers[saved]
-    OffsetSliders(body, SLIDER_TOP - SECTION_ROW, low, high, function(key) return clamp(look()[key], defaults[key]) end,
-        function(key, value) ns.SetSetting("timers." .. saved .. "." .. key, clamp(value)) end)
-    return section
+local function SetRotation(on)
+    if on and db().alerts.glows.on == false then ns.SetSetting("alerts.glows.on", true) end
+    ns.SetSetting("timers.barHighlight.on", on)
 end
 
 -- wrack switch and help below the glow switch
@@ -1040,6 +1015,26 @@ local function WrackRotationOption(body, glowOn)
         widened = true
     end)
     return box, info
+end
+
+local function ControlsPage(page)
+    local timers = function() return db().timers end
+    FramePointer(page)
+    local rows = math.ceil(#Core.FOCUS_SWITCHES / 2)
+    local focus = NewSection(page, Text.SET_FOCUS_ON, function() return timers().focusOn == true end,
+        "timers.focusOn", rows * 26 + 4)
+    InfoIcon(focus, focus.heading, Text.SET_FOCUS_ON, function(tooltip)
+        ns.Tips.Line(tooltip, Text.TIP_CONTROL_FOCUS)
+    end)
+    for i, key in ipairs(Core.FOCUS_SWITCHES) do
+        local name = KeyName(key)
+        if key == "fear" then name = string.format(Text.SET_FOCUS_FEAR, name) end
+        Check(focus.body, ((i - 1) % 2) * RIGHT_COLUMN, -2 - math.floor((i - 1) / 2) * 26, name,
+            function() return timers().focusOff[key] ~= true end,
+            function(on) ns.SetSetting("timers.focusOff." .. key, (not on) or nil) end, 118,
+            Core.SPELLS[key][1])
+    end
+    Collapsing(page, POINTER_HEIGHT, { focus })
 end
 
 local ALERT_TALENTS = {
@@ -1119,7 +1114,7 @@ local function GeneralPage(page)
     Dropdown(page, RIGHT_COLUMN, -121, Text.SET_WINDOW_SIZE, windowSizes,
         function() return Core.WindowScaleOrDefault(db().windowScale) end,
         function(value) ns.SetSetting("windowScale", value) end, 138)
-    local soundsTop, footerGap, footerHeight, bottomMargin = -168, 10, 38, 25
+    local soundsTop, footerGap, footerHeight, bottomMargin = -168, 10, 62, 25
     local rowHeight, groupGap = 24, 16
     local height = 0
     for _, group in ipairs(Core.SOUND_LIST) do
@@ -1173,7 +1168,10 @@ local function GeneralPage(page)
         refreshDemo(self)
         self:SetText(ns.demoData and Text.SET_DEMO_STOP or Text.SET_DEMO_START)
     end
-    PushButton(other, RIGHT_COLUMN, -16, Text.SET_RESET_ALL, function() Window.ConfirmReset() end, 138)
+    PushButton(other, RIGHT_COLUMN, -40, Text.SET_RESET_ALL, function() Window.ConfirmReset() end, 138)
+    PushButton(other, RIGHT_COLUMN, -16, Text.NEWS_TITLE, function() ns.WhatsNew.Show(true) end, 138,
+        function() return ns.WhatsNew and ns.WhatsNew.Available() end)
+    PushButton(other, 4, -40, Text.UNLOCK_HEADING, function() Window.OpenEditFrames() end, 138)
     controls[#controls + 1] = { Refresh = function()
         local on = ns.SoundsOn()
         sounds.body:SetShown(on)
@@ -1182,69 +1180,23 @@ local function GeneralPage(page)
 end
 
 local function DebuffsPage(page)
-    local timers = function() return db().timers end
-    local content = ScrollContent(page, PAGE_HEIGHT + SETTINGS_EXTRA_HEIGHT)
-
-    local track = CreateFrame("Frame", nil, content)
-    track:SetSize(PAGE_WIDTH, TRACK_HEIGHT)
-    track:SetPoint("TOPLEFT", content, "TOPLEFT", 0, 0)
-    local trackHeading = Heading(track, Text.SET_TRACK, TRACK_TOP)
+    FramePointer(page)
+    local track = CreateFrame("Frame", nil, page)
+    track:SetSize(PAGE_WIDTH, TRACK_HEIGHT + LIST_HELP_ROW)
+    track:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -POINTER_HEIGHT)
+    local trackHeading = Heading(track, Text.SET_TRACK, 0)
     InfoIcon(track, trackHeading, Text.SET_TRACK, function(tooltip)
         ns.Tips.Line(tooltip, Text.TIP_TRACK_DISPLAYS)
-        ns.Tips.Line(tooltip, " ")
-        ns.Tips.Note(tooltip, Text.SET_ORDER_HELP)
     end)
-    OrderList(track, 0, TRACK_TOP - 22, PAGE_WIDTH - 10, #Core.ENEMY_SLOTS * ROW_HEIGHT, FamilySource())
-
-    local multi = NewSection(content, Text.SET_DEBUFF_TRACKER, function() return timers().multiOn ~= false end,
-        "timers.multiOn", -SLIDER_TOP + 30)
-    InfoIcon(multi, multi.heading, Text.SET_DEBUFF_TRACKER, function(tooltip)
-        ns.Tips.Line(tooltip, Text.TIP_TRACKER_NAMEPLATES)
-    end)
-    Slider(multi.body, 5, SLIDER_TOP, Text.SET_SIZE, Core.SCALE_MIN, Core.SCALE_MAX, Core.SCALE_STEP,
-        function() return Core.TimerScale(timers(), "multi") end, function(value) ns.Timers.SetScale("multi", value) end,
-        "percent")
-    Dropdown(multi.body, RIGHT_COLUMN, 0, Text.SET_TIMER_GROWS, GROWTH,
-        function() return timers().grow.multi == "down" and "down" or "up" end, function(value)
-            ns.SetSetting("timers.grow.multi", value)
-        end, 105)
-
-    local missing = CreateFrame("Frame", nil, content)
-    missing:SetWidth(PAGE_WIDTH)
-    Heading(missing, Text.SET_MISSING_DEBUFFS, 0)
-    local target = ReminderSection(missing, Text.SET_MISSING_ON_TARGET, "targetReminder")
-    local plate = ReminderSection(missing, Text.SET_MISSING_ON_NAMEPLATES, "plateReminder", Core.ClampPlateOffset,
-        Core.PLATE_OFFSET_MIN, Core.PLATE_OFFSET_MAX)
-
-    local function Place(section, parent, y)
-        local on = section.on()
-        section.body:SetShown(on)
-        local height = HEAD_ROW + (on and section.bodyHeight or 0)
-        section:ClearAllPoints()
-        section:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -y)
-        section:SetHeight(height)
-        return y + height
-    end
-    local layout = {}
-    function layout:Refresh()
-        local y = Place(multi, content, TRACK_HEIGHT + SECTION_SPACE) + SECTION_SPACE
-        missing:ClearAllPoints()
-        missing:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
-        local plateTop = Place(target, missing, 20) + SECTION_SPACE
-        local height = Place(plate, missing, plateTop)
-        missing:SetHeight(height)
-        content:SetHeight(y + height + SECTION_SPACE)
-    end
-    controls[#controls + 1] = layout
+    ListHelp(track, -19)
+    OrderList(track, 0, -22 - LIST_HELP_ROW, PAGE_WIDTH - 10, #Core.ENEMY_SLOTS * ROW_HEIGHT, FamilySource())
 end
 
 local DEBUFFS_PAGE_INDEX = 7
 
 local function RotationPage(page)
     local timers = function() return db().timers end
-    local helper = NewSection(page, Text.SET_BAR_HIGHLIGHT, function() return timers().barHighlight.on ~= false end,
-        "timers.barHighlight.on", 70)
-    helper:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
+    local helper = NewSection(page, Text.SET_BAR_HIGHLIGHT, RotationShown, SetRotation, 70)
     InfoIcon(helper, helper.heading, Text.SET_BAR_HIGHLIGHT, function(tooltip)
         ns.Tips.Line(tooltip, string.format(Text.TIP_ROTATION_ORDER,
             Core.TipHeading(Text.SET_TRACK) .. "|cffffffff",
@@ -1252,61 +1204,42 @@ local function RotationPage(page)
         ns.Tips.Line(tooltip, " ")
         ns.Tips.Line(tooltip, Text.TIP_ROTATION_GLOW)
     end)
-    local wrackBox, wrackInfo = WrackRotationOption(helper.body, helper.on)
+    local wrackBox, wrackInfo = WrackRotationOption(helper.body, RotationShown)
     PushButton(helper.body, 4, -40, Text.SET_EDIT_ORDER, function()
         Window.ShowPage(DEBUFFS_PAGE_INDEX)
     end, 138)
-    local layout = {}
-    function layout:Refresh()
-        local on = helper.on() == true
-        helper.body:SetShown(on)
-        helper:SetHeight(HEAD_ROW + (on and helper.bodyHeight or 0))
-    end
-    controls[#controls + 1] = layout
     table.insert(ns.onSpellsChanged, function()
         wrackBox:Refresh()
         ns.Tips.Redraw(wrackInfo)
     end)
-end
-
--- size, spacing and opacity of bar
-local function BarSliders(page, y, saved)
-    Slider(page, 5, y - 46, Text.SET_BAR_OPACITY, Core.OPACITY_MIN, Core.OPACITY_MAX, Core.OPACITY_STEP,
-        function() return Core.ClampOpacity(db()[saved].opacity) end, function(value)
-            ns.SetSetting(saved .. ".opacity", Core.ClampOpacity(value))
-        end, "percent")
-    Slider(page, 5, y, Text.SET_BAR_SIZE, Core.SCALE_MIN, Core.SCALE_MAX, Core.SCALE_STEP,
-        function() return Core.ClampScale(db()[saved].scale) end, function(value)
-            ns.SetSetting(saved .. ".scale", Core.ClampScale(value))
-        end, "percent")
-    Slider(page, SLIDER_RIGHT, y, Text.SET_SPACING, Core.BAR_SPACING_MIN, Core.BAR_SPACING_MAX, Core.BAR_SPACING_STEP,
-        function() return Core.ClampBarSpacing(db()[saved].spacing) end, function(value)
-            ns.SetSetting(saved .. ".spacing", Core.ClampBarSpacing(value))
-        end)
+    Collapsing(page, 0, { helper })
 end
 
 local ALERT_ROW = 26
 
 local function AlertsPage(tab)
     tab:SetScript("OnHide", function() ns.ProcAlerts.StopPreview() end)
+    FramePointer(tab)
 
-    local testAlertsY = -96 - math.ceil(#Core.ALERT_KEYS / 2) * ALERT_ROW
+    local testAlertsY = -math.ceil(#Core.ALERT_KEYS / 2) * ALERT_ROW
     local alertBar = NewSection(tab, Text.SET_PROC_BAR, function() return db().procBar.on ~= false end,
         "procBar.on", -testAlertsY + ALERT_ROW)
-    BarSliders(alertBar.body, SLIDER_TOP, "procBar")
     for i, key in ipairs(Core.ALERT_KEYS) do
         local column, row = (i - 1) % 2, math.floor((i - 1) / 2)
         local field = key .. "On"
-        AlertSwitch(alertBar.body, column * RIGHT_COLUMN, -96 - row * ALERT_ROW, key, "alerts." .. field,
+        AlertSwitch(alertBar.body, column * RIGHT_COLUMN, -row * ALERT_ROW, key, "alerts." .. field,
             function() return db().alerts[field] ~= false end)
     end
     PushButton(alertBar.body, RIGHT_COLUMN, testAlertsY, Text.SET_TEST_ALERTS,
-        function() ns.ProcAlerts.TestAlerts() end, 130, function() return not InCombat() and not ns.demoData end)
+        function() ns.ProcAlerts.TestAlerts() end, 130,
+        function() return not InCombat() and not ns.demoData and db().procBar.on ~= false end)
 
     local glows = NewSection(tab, Text.SET_ACTION_BAR_GLOWS, function() return db().alerts.glows.on ~= false end,
-        "alerts.glows.on", 156)
+        "alerts.glows.on", 182)
+    Check(glows.body, 0, 0, Text.SETTINGS_TAB_ROTATION, function() return db().timers.barHighlight.on ~= false end,
+        SetRotation, 118, Core.SPELLS.lifeTap[1])
     for i, key in ipairs({ "shadowTrance", "decimation" }) do
-        AlertSwitch(glows.body, (i - 1) * RIGHT_COLUMN, 0, key, "alerts.glows." .. key,
+        AlertSwitch(glows.body, (i - 1) * RIGHT_COLUMN, -26, key, "alerts.glows." .. key,
             function() return db().alerts.glows[key] ~= false end)
     end
     local thresholds = {}
@@ -1325,50 +1258,32 @@ local function AlertsPage(tab)
             function() return Core.SacrificeThresholdOrDefault(db().alerts[setting], Core.DEFAULTS.alerts[setting]) end,
             function(value) ns.SetSetting("alerts." .. setting, value) end, PAGE_WIDTH - 210), on)
     end
-    healthRow("sacrifice", Text.SET_SACRIFICE_GLOW, Text.SET_SACRIFICE_HEALTH, -28)
+    healthRow("sacrifice", Text.SET_SACRIFICE_GLOW, Text.SET_SACRIFICE_HEALTH, -54)
     healthRow("healthFunnel", SpellName(Core.SPELLS.healthFunnel[1]) or Text.SET_HEALTH_FUNNEL_GLOW,
-        Text.SET_HEALTH_FUNNEL_HEALTH, -79)
-    PushButton(glows.body, RIGHT_COLUMN, -130, Text.SET_TEST_GLOWS,
-        function() ns.ProcAlerts.TestGlows() end, 130, function() return not InCombat() and not ns.demoData end)
-
-    local layout = {}
-    function layout:Refresh()
-        local y = 0
-        for _, section in ipairs({ alertBar, glows }) do
-            local on = section.on() == true
-            section.body:SetShown(on)
-            local height = HEAD_ROW + (on and section.bodyHeight or 0)
-            section:ClearAllPoints()
-            section:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, -y)
-            section:SetHeight(height)
-            y = y + height + SECTION_SPACE
-        end
-    end
-    controls[#controls + 1] = layout
+        Text.SET_HEALTH_FUNNEL_HEALTH, -105)
+    PushButton(glows.body, RIGHT_COLUMN, -156, Text.SET_TEST_GLOWS,
+        function() ns.ProcAlerts.TestGlows() end, 130,
+        function() return not InCombat() and not ns.demoData and db().alerts.glows.on ~= false end)
+    Collapsing(tab, POINTER_HEIGHT, { alertBar, glows })
 end
 
 local function RemindersPage(tab)
-    local bar = NewSection(tab, Text.SET_REMINDER_BAR, function() return db().reminderBar.on ~= false end,
-        "reminderBar.on", 126)
-    bar:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, 0)
-    BarSliders(bar.body, SLIDER_TOP, "reminderBar")
-    Check(bar.body, 0, -94, Text.SET_SAFE_NARROW, function() return db().reminderBar.hideInCities end,
-        function(on) ns.SetSetting("reminderBar.hideInCities", on) end)
-
-    local reminders = CreateFrame("Frame", nil, tab)
-    reminders:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -SECTION_SPACE)
-    reminders:SetSize(PAGE_WIDTH, 190)
-    local heading = Heading(reminders, Text.SETTINGS_TAB_REMINDERS, 0)
-    InfoIcon(reminders, heading, Text.SETTINGS_TAB_REMINDERS, function(tooltip)
+    FramePointer(tab)
+    local section = NewSection(tab, Text.SETTINGS_TAB_REMINDERS, function() return db().reminderBar.on ~= false end,
+        "reminderBar.on", 199)
+    InfoIcon(section, section.heading, Text.SETTINGS_TAB_REMINDERS, function(tooltip)
         ns.Tips.Line(tooltip, string.format(Text.TIP_REMINDER_SNOOZE, Core.REMINDER_DISMISS_SECONDS / 60))
     end)
+    local reminders = section.body
+    Check(reminders, 0, 0, Text.SET_SAFE_NARROW, function() return db().reminderBar.hideInCities end,
+        function(on) ns.SetSetting("reminderBar.hideInCities", on) end)
     local keys = { "armour", "unendingBreath", "demon", "healthstone", "soulstone", "weaponStone",
         "sacrifice", "soulLink" }
     for i, key in ipairs(keys) do
         local def = Core.CONTROL_BUTTONS[key]
         local id = Core.SPELLS[def.spells[#def.spells]][1]
         local name = def.label and Text[def.label] or SpellName(id) or key
-        local x, y = ((i - 1) % 2) * RIGHT_COLUMN, -17 - math.floor((i - 1) / 2) * 26
+        local x, y = ((i - 1) % 2) * RIGHT_COLUMN, -26 - math.floor((i - 1) / 2) * 26
         local box = Check(reminders, x, y, name, function() return db().controlButtons[key].on ~= false end,
             function(on) ns.SetSetting("controlButtons." .. key .. ".on", on) end, 98)
         local icon = box:CreateTexture(nil, "ARTWORK")
@@ -1392,19 +1307,14 @@ local function RemindersPage(tab)
     local presets = Section(reminders, function() return db().controlButtons.sacrifice.on ~= false end)
     for i, field in ipairs({ "preferred", "keep" }) do
         local label = field == "preferred" and Text.SET_SACRIFICE_PREFERRED or Text.SET_SACRIFICE_KEEP
-        GreyedBy(Dropdown(presets, (i - 1) * RIGHT_COLUMN, -125, label, choices,
+        GreyedBy(Dropdown(presets, (i - 1) * RIGHT_COLUMN, -134, label, choices,
             function() return db().controlButtons.sacrifice[field] end,
             function(key) ns.SetSetting("controlButtons.sacrifice." .. field, key) end, 136),
             function() return ns.Buttons.IsKnown(Core.SPELLS.demonicSacrifice[1])
                 and (field == "preferred" or ns.Buttons.IsKnown(Core.SPELLS.demonicPact[1])) end)
     end
-    controls[#controls + 1] = { Refresh = function()
-        local on = bar.on()
-        bar.body:SetShown(on)
-        reminders:SetShown(on)
-        bar:SetHeight(HEAD_ROW + (on and bar.bodyHeight or 0))
-    end }
     table.insert(ns.onSpellsChanged, function() Window.Refresh() end)
+    Collapsing(tab, POINTER_HEIGHT, { section })
 end
 
 -- tall box for emote or line text
@@ -1680,6 +1590,7 @@ local function LockTooltip(tooltip)
     local locked = db().locked
     ns.Tips.Title(tooltip, locked and Text.LOCK_LOCKED or Text.LOCK_UNLOCKED)
     ns.Tips.Line(tooltip, locked and Text.LOCK_TIP_LOCKED or Text.LOCK_TIP_UNLOCKED)
+    if ns.editMode then return ns.Tips.Note(tooltip, Text.LOCK_EDIT_MODE_NOTE) end
     ns.Tips.Click(tooltip, "any", locked and Text.ACT_UNLOCK or Text.ACT_LOCK)
 end
 
@@ -1696,6 +1607,7 @@ CreateLockButton = function()
     ns.Tips.Attach(button, LockTooltip, "ANCHOR_RIGHT", true)
     function button:Refresh()
         self:SetText(db().locked and Text.LOCK_BUTTON_UNLOCK or Text.LOCK_BUTTON_LOCK)
+        self:SetEnabled(not ns.editMode)
     end
     controls[#controls + 1] = button
     return button
@@ -1724,8 +1636,8 @@ function Window.ClassicFrame(window, titleText, secure, extraHeight)
     extraHeight = extraHeight or 0
     Window.TrackScale(window, secure)
     window:SetSize(WIDTH, HEIGHT + extraHeight)
-    window:SetFrameStrata("DIALOG")
-    window:SetToplevel(true)
+    window:SetFrameStrata("FULLSCREEN_DIALOG")
+    window:HookScript("OnShow", function(self) self:Raise() end)
     window:SetMovable(true)
     window:SetClampedToScreen(true)
     window:EnableMouse(true)
@@ -1899,6 +1811,7 @@ function Window.Refresh()
 end
 
 function Window.SetLocked(on) Changed(SetLocked)(on) end
+table.insert(ns.onEditMode, function() Window.Refresh() end)
 
 -- small page in game options with button open the window
 local function RegisterGameOptions()

@@ -1,0 +1,236 @@
+-- Necrosis OG: a Warlock add-on for World of Warcraft: Forever.
+-- Copyright (C) 2026 reckhou
+-- A remake of Necrosis LdC (Infernal, Lomig and Nyx).
+-- Original sphere skins by Eliah. Includes high-resolution artwork from
+-- Necrosis Classic, with thanks to kricklen, and to urnati for the artwork
+-- update in 7.2.
+--
+-- This program is free software. You can redistribute it and modify it
+-- under the terms of the GNU General Public License as published by the
+-- Free Software Foundation, either version 2 of the License or any later version.
+--
+-- This program is distributed in the hope that it will be useful, but WITHOUT ANY
+-- WARRANTY, including the implied warranties of MERCHANTABILITY and FITNESS FOR
+-- A PARTICULAR PURPOSE. See the GNU General Public License for details.
+--
+-- You should have received a copy of the GNU General Public License with this
+-- program. If you did not, see <https://www.gnu.org/licenses/>.
+--
+-- SPDX-License-Identifier: GPL-2.0-or-later
+
+-- what's new window after update
+local _, ns = ...
+local Core, Window, Text, release = ns.Core, ns.SettingsWindow, ns.Text, ns.ReleaseNotes
+local News = {}
+ns.WhatsNew = News
+
+local card, invite, scroll
+local pending, fromSettings, viewingInvite, restoreLayout = false, false, false, false
+local draft = release.version == "unreleased"
+
+local function Account()
+    if type(NecrosisOGNewsDB) ~= "table" then NecrosisOGNewsDB = {} end
+    return NecrosisOGNewsDB
+end
+
+local function MarkSeen()
+    local account = Account()
+    if draft then
+        account.draftSeen = true
+    elseif Core.NewerRelease(release.version, account.seen) then
+        account.seen = release.version
+    end
+end
+
+function News.Available()
+    return (draft or release.version == ns.Version()) and #release.highlights > 0
+end
+
+local function General()
+    Window.Open()
+    Window.ShowPage(1)
+end
+
+local function Closed()
+    if viewingInvite or not UIParent:IsShown() then return end
+    if fromSettings then
+        fromSettings = false
+        General()
+    elseif restoreLayout and ns.placing then
+        ns.UnlockPanel.Show()
+    end
+    restoreLayout = false
+end
+
+-- small box with discord link for copy
+local function ShowInvite()
+    if not invite then
+        invite = ns.Dialog.New({ name = "NecrosisOGDiscordInvite", title = Text.NEWS_DISCORD })
+        invite.yes:Hide()
+        invite.no:ClearAllPoints()
+        invite.no:SetPoint("BOTTOM", invite.frame, "BOTTOM", 0, 14)
+        invite.no:SetText(Text.NEWS_CLOSE)
+        invite.no:SetScript("OnClick", function() invite.frame:Hide() end)
+        invite.text:SetText(IsMacClient and IsMacClient() and Text.NEWS_COPY_MAC or Text.NEWS_COPY)
+        invite.Fit()
+        invite.frame:SetHeight(invite.frame:GetHeight() + 34)
+        local box = CreateFrame("EditBox", nil, invite.frame, "InputBoxTemplate")
+        box:SetAutoFocus(false)
+        box:SetSize(310, 24)
+        box:SetPoint("TOP", invite.text, "BOTTOM", 0, -5)
+        box:SetScript("OnEscapePressed", function() invite.frame:Hide() end)
+        box:SetScript("OnTextChanged", function(self, userInput)
+            if userInput then self:SetText(release.discord); self:HighlightText() end
+        end)
+        invite.box = box
+        invite.frame:HookScript("OnHide", function()
+            if not UIParent:IsShown() then return end
+            box:ClearFocus()
+            viewingInvite = false
+            card:Show()
+        end)
+    end
+    viewingInvite = true
+    invite.frame:ClearAllPoints()
+    local x, y = card:GetCenter()
+    local scale = card:GetEffectiveScale() / invite.frame:GetEffectiveScale()
+    invite.frame:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x * scale, y * scale)
+    card:Hide()
+    invite.frame:Show()
+    invite.box:SetText(release.discord)
+    invite.box:SetFocus()
+    invite.box:HighlightText()
+end
+
+local function Create()
+    card = CreateFrame("Frame", "NecrosisOGWhatsNew", UIParent)
+    local title, heading = Window.ClassicFrame(card, Text.SETTINGS_TITLE)
+    heading:SetText(Text.NEWS_TITLE)
+    local version = card:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    version:SetPoint("LEFT", title, "RIGHT", 4, 0)
+    version:SetTextColor(99 / 255, 227 / 255, 20 / 255)
+    version:SetText(Text.SETTINGS_VERSION:format(ns.Version()))
+    card:SetScript("OnDragStop", card.StopMovingOrSizing)
+    local page = Window.NewPage(card)
+    local leftInset, rightInset = 2, 4
+    local width = Window.PAGE_WIDTH - leftInset - rightInset
+    scroll = CreateFrame("ScrollFrame", nil, page, "UIPanelScrollFrameTemplate")
+    scroll.scrollBarHideable = true
+    scroll:SetPoint("TOPLEFT", page, "TOPLEFT", leftInset, 0)
+    scroll:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -rightInset, 48)
+    local body = CreateFrame("Frame", nil, scroll)
+    body:SetSize(width, 1)
+    scroll:SetScrollChild(body)
+    local y = 0
+    local function Line(words, font, gap)
+        local line = body:CreateFontString(nil, "ARTWORK", font)
+        line:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -y)
+        line:SetWidth(width)
+        line:SetJustifyH("LEFT")
+        line:SetText(words)
+        y = y + line:GetStringHeight() + gap
+    end
+    if release.intro and Text[release.intro]:find("%S") then
+        local intro = body:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        intro:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -y)
+        intro:SetWidth(width)
+        intro:SetJustifyH("LEFT")
+        intro:SetSpacing(1.5)
+        intro:SetTextColor(0x87 / 255, 0xff / 255, 0xb5 / 255)
+        intro:SetText(Text[release.intro])
+        y = y + intro:GetStringHeight() + 14
+    end
+    local function Rows(rows)
+        for _, row in ipairs(rows) do
+            Line(Core.Gradient(Text[row[1]], Core.GRADIENT_HEADING), "GameFontNormal", 2)
+            Line(Text[row[2]], "GameFontHighlightSmall", 9)
+        end
+    end
+    if #release.fixes > 0 then
+        Line(Core.Gradient(string.format(Text.NEWS_FIXES, release.version), Core.GRADIENT_HEADING), "GameFontNormalLarge", 6)
+        Rows(release.fixes)
+        Line(Core.Gradient(string.format(Text.NEWS_HIGHLIGHTS, release.featureVersion), Core.GRADIENT_HEADING), "GameFontNormalLarge", 6)
+    end
+    Rows(release.highlights)
+    body:SetHeight(math.max(1, y))
+    local function Button(words, x, w, click)
+        local button = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
+        button:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", x, 14)
+        button:SetSize(w, 24)
+        button:SetText(words)
+        button:SetScript("OnClick", click)
+        ns.Sounds.Button(button)
+        return button
+    end
+    Button(Text.SET_OPEN, 0, 100, function() fromSettings = true; card:Hide() end)
+    local colour = RAID_CLASS_COLORS and RAID_CLASS_COLORS.WARLOCK or { r = 0.58, g = 0.51, b = 0.79 }
+    local logo = string.format("|T%s:16:16:0:0:64:64:0:64:0:64:%d:%d:%d|t ", Core.UiTexture("Discord"),
+        math.floor(colour.r * 255 + 0.5), math.floor(colour.g * 255 + 0.5), math.floor(colour.b * 255 + 0.5))
+    Button(logo .. Text.NEWS_DISCORD, 104, 115, ShowInvite)
+    Button(Text.NEWS_CLOSE, 223, 67, function() card:Hide() end)
+    table.insert(UISpecialFrames, card:GetName())
+    card:Hide()
+    card:SetScript("OnHide", Closed)
+    ns.Sounds.Window(card)
+end
+
+function News.IsActive()
+    return viewingInvite or (card and card:IsShown())
+end
+
+-- open the card and mark it seen
+function News.Show(manual)
+    if not News.Available() then return end
+    if not card then Create() end
+    pending = false
+    fromSettings = manual == true
+    if fromSettings then Window.Close() end
+    local layout = ns.UnlockPanel.Frame()
+    restoreLayout = layout and layout:IsShown()
+    ns.UnlockPanel.HideForWelcome()
+    local place = ns.db.settingsWindow
+    card:ClearAllPoints()
+    card:SetPoint(place.point, UIParent, place.relativePoint, place.x, place.y)
+    card:Show()
+    card:Raise()
+    scroll:SetVerticalScroll(0)
+    MarkSeen()
+end
+
+local function Busy(module)
+    local frame = module and module.Frame and module.Frame()
+    return frame and frame:IsShown()
+end
+
+local function DialogOpen()
+    for _, name in ipairs(UISpecialFrames) do
+        if name:match("^NecrosisOG") and name ~= "NecrosisOGUnlockFrame" then
+            local frame = _G[name]
+            if frame and frame:IsShown() then return true end
+        end
+    end
+    return false
+end
+
+-- wait when player is busy, then show
+local function TryShow()
+    if not pending then return end
+    if ns.Game.InCombat() or not UIParent:IsShown() or ns.Welcome.IsActive()
+        or ns.editMode or Busy(Window) or Busy(ns.FramePopout) or Busy(ns.SoulstoneShortcut)
+        or Busy(ns.SummonQueue) or DialogOpen() then
+        C_Timer.After(1, TryShow)
+    else
+        News.Show()
+    end
+end
+
+table.insert(ns.onSphere, function()
+    if not News.Available() then return end
+    local account = Account()
+    if ns.newCharacter then
+        if not Core.NewerRelease(account.seen, nil) then MarkSeen() end
+        return
+    end
+    pending = (draft and not account.draftSeen) or (not draft and Core.NewerRelease(release.version, account.seen))
+    if pending then C_Timer.After(1, TryShow) end
+end)

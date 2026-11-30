@@ -12,9 +12,11 @@
 ## Notes-zhCN: 一个经典球体。术士的必备工具。
 ## Category: Class
 ## IconTexture: Interface\AddOns\Necrosis-OG\Media\UI\AddonIcon
-## Version: 2.1.0
+## Version: 2.2.0
 ## X-License: GPL-2.0-or-later
+## X-Discord-Icon: Discord glyph from Font Awesome Free (https://fontawesome.com/icons/discord), rasterised under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 ## X-Website: https://github.com/reckhou/Necrosis-OG
+## SavedVariables: NecrosisOGNewsDB
 ## SavedVariablesPerCharacter: NecrosisOGDB
 ## OptionalDeps: Bartender4, Dominos, ElvUI, EllesmereUIActionBars, EUIStandaloneActionBars
 ## AddonCompartmentFunc: NecrosisOG_OnAddonCompartmentClick
@@ -72,6 +74,7 @@ Dialog.lua
 Necrosis-OG.lua
 Presses.lua
 Media.lua
+Align.lua
 Demo.lua
 Rings.lua
 Durations.lua
@@ -101,4 +104,8 @@ Speech.lua
 SummonQueue.lua
 Settings.lua
 Welcome.lua
+ReleaseNotes.lua
+WhatsNew.lua
 UnlockPanel.lua
+FramePopout.lua
+EditMode.lua

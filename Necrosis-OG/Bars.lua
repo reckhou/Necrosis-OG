@@ -198,6 +198,7 @@ local function DragStart(bar)
     end
     bar.dragging = true
     bar.frame:StartMoving()
+    ns.Align.Start(bar.frame, bar.outline)
 end
 
 -- save center of bar in screen pixel
@@ -205,12 +206,42 @@ local function DragStop(bar)
     if not bar.dragging then return end
     bar.dragging = false
     bar.frame:StopMovingOrSizing()
+    ns.Align.Finish()
     if bar.frame.SetUserPlaced then pcall(bar.frame.SetUserPlaced, bar.frame, false) end
     local x, y = bar.frame:GetCenter()
     if type(x) ~= "number" or type(y) ~= "number" then return end
     local saved = Saved(bar)
     saved.point, saved.relativePoint, saved.x, saved.y = "CENTER", "BOTTOMLEFT", x, y
     ApplyPlace(bar)
+end
+
+local POPOUTS = {
+    reminderBar = { key = "reminderBar", title = "SET_REMINDER_BAR" },
+    procBar = { key = "alertBar", title = "SET_PROC_BAR" },
+}
+
+local function BuildPopout(rows, saved)
+    local function Of() return ns.db[saved] end
+    rows:Slider(Text.SET_BAR_SIZE, Core.SCALE_MIN, Core.SCALE_MAX, Core.SCALE_STEP,
+        function() return Core.ClampScale(Of().scale) end,
+        function(value) ns.SetSetting(saved .. ".scale", Core.ClampScale(value)) end, "percent")
+    rows:Slider(Text.SET_SPACING, Core.BAR_SPACING_MIN, Core.BAR_SPACING_MAX, Core.BAR_SPACING_STEP,
+        function() return Core.ClampBarSpacing(Of().spacing) end,
+        function(value) ns.SetSetting(saved .. ".spacing", Core.ClampBarSpacing(value)) end)
+    rows:Slider(Text.SET_BAR_OPACITY, Core.OPACITY_MIN, Core.OPACITY_MAX, Core.OPACITY_STEP,
+        function() return Core.ClampOpacity(Of().opacity) end,
+        function(value) ns.SetSetting(saved .. ".opacity", Core.ClampOpacity(value)) end, "percent")
+end
+
+local function RegisterPopout(bar)
+    local popout = POPOUTS[bar.spec.saved]
+    if not (popout and ns.FramePopout) then return end
+    ns.FramePopout.Register(popout.key, {
+        title = popout.title,
+        anchor = bar.outline,
+        reset = function() ns.Fire(ns.onRecall, popout.key) end,
+        build = function(rows) BuildPopout(rows, bar.spec.saved) end,
+    })
 end
 
 local function NewOutline(bar)
@@ -230,7 +261,10 @@ local function NewOutline(bar)
     outline:RegisterForDrag("LeftButton")
     outline:SetScript("OnDragStart", function() DragStart(bar) end)
     outline:SetScript("OnDragStop", function() DragStop(bar) end)
+    if POPOUTS[bar.spec.saved] then ns.Align.Clickable(outline, POPOUTS[bar.spec.saved].key, outline) end
     outline:Hide()
+    ns.Align.Add(outline)
+    ns.Align.Lift(outline)
     return outline
 end
 
@@ -250,6 +284,8 @@ function Bars.New(spec)
     frame:SetClampedToScreen(true)
     bar.frame = frame
     bar.outline = NewOutline(bar)
+    ns.Align.Lift(frame)
+    RegisterPopout(bar)
     bars[#bars + 1] = bar
     return bar
 end
@@ -295,12 +331,22 @@ function Bars.ApplyOpacity(saved)
     end
 end
 
+local function FitOutline(bar)
+    local count = 0
+    for _, item in ipairs(bar.items) do
+        if item.ready and item.wanted then count = count + 1 end
+    end
+    local scale = bar.iconScale or 1
+    bar.outline:SetSize(math.max(count, 1) * bar.step * scale, Core.BUTTON_SIZE * scale)
+end
+
 function Bars.Apply(bar)
     Bars.ApplyOpacity(bar.spec.saved)
     if bar.spec.secure and InCombat() then return false end
     bar.laidOutFor = nil
     local saved = Saved(bar)
     local scale = Core.BarIconScale(saved.scale)
+    bar.iconScale = scale
     bar.step = Core.BarStep(saved.scale, saved.spacing)
     for _, item in ipairs(bar.items) do
         item.button:SetScale(scale)
@@ -309,7 +355,7 @@ function Bars.Apply(bar)
     ApplyPlace(bar)
     local width, height = #bar.items * bar.step * scale, Core.BUTTON_SIZE * scale
     bar.frame:SetSize(width, height)
-    bar.outline:SetSize(width, height)
+    FitOutline(bar)
     if bar.spec.secure then
         bar.frame:SetAttribute("count", #bar.items)
         bar.frame:SetAttribute("step", bar.step)
@@ -352,6 +398,7 @@ function Bars.Layout(bar)
             item.button:Show()
         end
     end
+    FitOutline(bar)
     Bars.Sync(bar)
     return true
 end
@@ -369,11 +416,14 @@ table.insert(ns.onPlacing, function()
     for _, bar in ipairs(bars) do UpdateOutline(bar) end
 end)
 
-table.insert(ns.onRecall, function()
+table.insert(ns.onRecall, function(key)
     for _, bar in ipairs(bars) do
-        local saved, default = Saved(bar), Core.DEFAULTS[bar.spec.saved]
-        saved.point, saved.relativePoint, saved.x, saved.y = default.point, default.relativePoint, default.x, default.y
-        if not (bar.spec.secure and InCombat()) then ApplyPlace(bar) end
+        local popout = POPOUTS[bar.spec.saved]
+        if key == nil or (popout and popout.key == key) then
+            local saved, default = Saved(bar), Core.DEFAULTS[bar.spec.saved]
+            saved.point, saved.relativePoint, saved.x, saved.y = default.point, default.relativePoint, default.x, default.y
+            if not (bar.spec.secure and InCombat()) then ApplyPlace(bar) end
+        end
     end
 end)
 
