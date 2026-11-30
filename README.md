@@ -33,7 +33,7 @@ If you miss that timeless look and want a modern refresh — or you are tired of
 ### Warlock Utilities
 - **Smart Reminders & Safety:** Animated Reminder Bar (auto-hidden based on context), **Demonic Sacrifice Guard** before overwriting your buff, low-health glows for **Voidwalker Sacrifice** and **Health Funnel**, and up to 100 customisable speech presets per spell.
 - **Summon Queue:** Catches requests from party, raid, or whispers, tracks incoming summons, and lets you summon in one click. Keeps an **Away** list if you need to summon the whole raid group.
-- **Soulstone Shortcut:** Right-click the Soulstone button in a group to pick healers or tanks fast, with a gentle warning if you target someone unexpected.
+- **Soulstone Shortcut:** In a group with a Soulstone in your bags, left-click the Soulstone button to pick healers or tanks fast, with a gentle warning if you target someone unexpected.
 
 ### Combat Intelligence
 - **Smart Rotation & Action-Bar Glows:** Highlights your next missing DoT spell or curse, times **Wrack** and **Shadow Trance** refreshes, tracks **Demonic Brand**, and skips immune **Siphon Life** targets. Works with mainstream action bars such as **Blizzard, Bartender4, Dominos, ElvUI, and EllesmereUI**.
