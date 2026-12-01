@@ -543,6 +543,10 @@ local function SetStoneActions(kind)
         type2 = createId and "spell" or false, spell2 = createId or false,
     }
     if kind == "healthstone" then
+        local name = createId and SpellName(createId)
+        if not usable and name then
+            actions.macrotext1 = Core.BoundMacro(Stones.List(kind), false, nil, "/cast [nocombat] " .. name)
+        end
     elseif STONES[kind].onWeapon then
         actions["shift-type1"], actions["shift-macrotext1"] = actions.type1, actions.macrotext1
         actions["shift-type2"], actions["shift-spell2"] = actions.type2, actions.spell2
@@ -561,16 +565,17 @@ local function SetStoneActions(kind)
     Buttons.SetActions(button, actions)
 end
 
+local function StoneName(kind)
+    local name = held[kind] and C_Item and Plain(C_Item.GetItemNameByID, held[kind].id)
+    return name or SpellName(stoneButtons[kind].createId or Core.SPELLS[STONES[kind].create][1]) or ""
+end
+
 local function StoneTooltip(kind)
     return function(tooltip)
         local button = stoneButtons[kind]
-        if held[kind] and tooltip.SetItemByID then
-            tooltip:SetItemByID(held[kind].id)
-        else
-            Buttons.SpellTooltip(tooltip, button.createId, Core.SPELLS[STONES[kind].create][1])
-        end
+        Tips.Title(tooltip, StoneName(kind))
         if kind == "healthstone" then
-            Tips.Click(tooltip, "left", Text.ACT_USE_OR_TRADE)
+            Tips.Click(tooltip, "left", InCombat() and Text.ACT_USE or Text.ACT_USE_CREATE_OR_TRADE)
             Tips.Click(tooltip, "right", Text.ACT_CREATE)
             Tips.Note(tooltip, Text.TIP_TRADE_OUT_OF_COMBAT)
         elseif STONES[kind].onWeapon then
@@ -601,7 +606,8 @@ local ERROR_SOUND = 847
 
 local function WarnNoStone(kind, mouse)
     if mouse ~= "LeftButton" or IsUsable(kind) then return end
-    if kind == "soulstone" and stoneButtons.soulstone.createId then return end
+    local createId = stoneButtons[kind].createId
+    if createId and (kind == "soulstone" or (kind == "healthstone" and not InCombat())) then return end
     if IsModifierKeyDown() and not (STONES[kind].onWeapon and IsShiftKeyDown()) then return end
     if type(UIErrorsFrame.SuppressMessagesThisFrame) == "function" then UIErrorsFrame:SuppressMessagesThisFrame() end
     ns.Banner(Text[STONES[kind].noStone], 1.0, 0.1, 0.1)
@@ -1039,7 +1045,7 @@ table.insert(ns.onSpellsChanged, function()
     end
 end)
 
--- put focus macro on cursor
+-- pick up focus macro
 function Buttons.PickupFocusMacro(key)
     if not (Core.FOCUS_MACROS[key] or Core.STONE_MACROS[key] or Core.CURSE_MACROS[key] or Core.PET_MACROS[key])
         or not macrosReady or InCombat() or not MacrosAvailable() then return false end

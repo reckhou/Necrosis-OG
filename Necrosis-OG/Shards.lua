@@ -95,7 +95,7 @@ local function ReadBags()
     return bags, capacity
 end
 
--- put back anything on cursor
+-- put back anything mouse still hold
 local function EmptyCursor()
     if CursorHasItem() then ClearCursor() end
 end

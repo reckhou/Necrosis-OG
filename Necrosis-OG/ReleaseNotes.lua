@@ -23,10 +23,14 @@ local _, ns = ...
 local Core = ns.Core
 
 ns.ReleaseNotes = {
-    version = "2.2.0",
+    version = "2.2.1",
     featureVersion = "2.2.0",
     intro = "NEWS_INTRO",
-    fixes = {},
+    fixes = {
+        { "NEWS_FIX_DECIMATION", "NEWS_FIX_DECIMATION_BODY" },
+        { "NEWS_FIX_HEALTHSTONE", "NEWS_FIX_HEALTHSTONE_BODY" },
+        { "NEWS_FIX_DEATH_COIL", "NEWS_FIX_DEATH_COIL_BODY" },
+    },
     highlights = {
         { "NEWS_EDIT", "NEWS_EDIT_BODY" },
         { "NEWS_ALIGN", "NEWS_ALIGN_BODY" },

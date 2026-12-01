@@ -26,16 +26,17 @@ local Bindings = {}
 ns.Bindings = Bindings
 
 local entries = {
-    { key = "fear", spell = "fear", macro = true },
     { key = "banish", spell = "banish", macro = true },
-    { key = "sacrifice", spell = "sacrifice", macro = true },
-    { key = "seduction", spell = "seduction", macro = true },
     { key = "enslaveDemon", spell = "enslaveDemon", macro = true },
-    { key = "curseOfWeakness", spell = "curseOfWeakness", macro = true },
-    { key = "baneOfAgony", spell = "baneOfAgony", macro = true },
-    { key = "curseOfExhaustion", spell = "curseOfExhaustion", macro = true },
+    { key = "fear", spell = "fear", macro = true },
+    { key = "deathCoil", spell = "deathCoil", macro = true },
+    { key = "seduction", spell = "seduction", macro = true },
+    { key = "sacrifice", spell = "sacrifice", macro = true },
     { key = "healthstone", label = "BIND_HEALTHSTONE" },
     { key = "hearthstone", label = "ACT_HEARTHSTONE" },
+    { key = "baneOfAgony", spell = "baneOfAgony", macro = true },
+    { key = "curseOfWeakness", spell = "curseOfWeakness", macro = true },
+    { key = "curseOfExhaustion", spell = "curseOfExhaustion", macro = true },
     { key = "soulstone", label = "BIND_SOULSTONE" },
     { key = "mount", label = "BIND_MOUNT" },
     { key = "lifeTap", spell = "lifeTap" },

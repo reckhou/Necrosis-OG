@@ -574,8 +574,7 @@ local function InfoIcon(page, after, title, describe)
 end
 
 Window.InfoIcon = InfoIcon
-
-local MACRO_GAP = 28
+local MACRO_GAP = 26
 
 -- icon to drag on action bar
 local function MacroIcon(page, x, y, key)
@@ -874,7 +873,7 @@ local function MenusPage(page)
     Heading(page, Text.SET_MENU_SPELLS, -129)
     ListHelp(page, -148)
     OrderList(page, 0, -151 - LIST_HELP_ROW, PAGE_WIDTH - 10,
-        PAGE_HEIGHT + SETTINGS_EXTRA_HEIGHT - 151 - LIST_HELP_ROW, MenuSource())
+        PAGE_HEIGHT + SETTINGS_EXTRA_HEIGHT - 151 - LIST_HELP_ROW - 25, MenuSource())
 end
 
 local SWITCH_X = 200
@@ -1042,7 +1041,7 @@ local ALERT_TALENTS = {
     decimation = 440870,
     amplifyCurse = Core.SPELLS.amplifyCurse[1],
 }
-
+local ALERT_SPELLS = { decimation = Core.SPELLS.soulFire }
 local ALERT_ICONS = {
     shadowTrance = Core.SHADOW_TRANCE_ID,
     antiFear = Core.SPELLS.fear[1],
@@ -1051,9 +1050,12 @@ local ALERT_ICONS = {
 local function AlertSwitch(page, x, y, key, path, get)
     local talent = ALERT_TALENTS[key]
     local icon = ALERT_ICONS[key] or talent
-    local box = Check(page, x, y, ns.AlertName(key), get, function(on) ns.SetSetting(path, on) end, 118, icon)
+    local spells = ALERT_SPELLS[key]
+    local function SpellLearned() return not spells or Core.HighestKnown(spells, ns.Buttons.IsKnown) ~= nil end
+    local box = Check(page, x, y, ns.AlertName(key), function() return SpellLearned() and get() end,
+        function(on) ns.SetSetting(path, on) end, 118, icon)
     if talent then
-        GreyedBy(box, function() return FamilyKnown(talent) end)
+        GreyedBy(box, function() return SpellLearned() and FamilyKnown(talent) end)
         table.insert(ns.onSpellsChanged, function() box:Refresh() end)
     end
     return box
@@ -1077,7 +1079,7 @@ local function GeneralPage(page)
     end)
     local petIcons = {}
     for i, key in ipairs(Core.MACRO_ROW) do
-        local icon = MacroIcon(page, 4 + MACRO_GAP * (i - 1), -20, key)
+        local icon = MacroIcon(page, 2 + MACRO_GAP * (i - 1), -20, key)
         if Core.PET_SPELLS[key] then petIcons[#petIcons + 1] = icon end
     end
     table.insert(ns.onSpellsChanged, function()

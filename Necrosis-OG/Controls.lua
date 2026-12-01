@@ -144,6 +144,19 @@ local function DemonPicture(item, demonKey)
     end
 end
 
+local BADGE_SIZE, BADGE_INSET = 18, 4
+
+local function SacrificeBadge(face)
+    local badge = CreateFrame("Frame", nil, face)
+    badge:SetSize(BADGE_SIZE, BADGE_SIZE)
+    badge:SetPoint("CENTER", face, "TOPLEFT", BADGE_INSET, -BADGE_INSET)
+    badge:SetFrameLevel(face:GetFrameLevel() + 4)
+    badge.icon = badge:CreateTexture(nil, "ARTWORK")
+    Buttons.DressRing(badge, Core.MENU_ICON_INSET * BADGE_SIZE / Core.MENU_ITEM_SIZE, "Ring")
+    badge:Hide()
+    return badge
+end
+
 local function Create(key, header)
     local def = Core.CONTROL_BUTTONS[key]
     local button = Buttons.NewSecureButton(NAMES[key], bar.frame, Core.BUTTON_SIZE)
@@ -204,6 +217,7 @@ local function Create(key, header)
             if use then ns.Stones.NoteApplied(use) end
         end
     elseif def.missing == "demon" then
+        button.badge = SacrificeBadge(item.face)
         ns.Menus.AttachDemonPicker(button, header)
         button:HookScript("OnAttributeChanged", function(_, name, value)
             if name == "againart" and type(value) == "string" then
@@ -285,6 +299,7 @@ local function RememberSacrifice(aura)
     local demon = Core.SacrificeToRemember(aura, ns.db.buttons.lastDemon,
         function(key) return Buttons.IsKnown(Core.SPELLS[key][1]) end)
     if not demon then return end
+    ns.db.buttons.sacrificeOwed = true
     ns.db.buttons.lastSacrificed = demon
     local petNow, petBefore = PetHistory()
     if petNow and petBefore and Core.SameDemon(petNow, demon) and not Core.SameDemon(petBefore, demon) then
@@ -358,6 +373,21 @@ local function DemonMissing()
         sacrificed = sacrificed == true, pact = pact }
     if buttons.demon then buttons.demon.state = state end
     return Core.NoDemonAlert(state)
+end
+
+local sacrificeDue = false
+
+local function SacrificeDue()
+    if castInFight.sacrifice then
+        sacrificeDue = false
+        return false
+    end
+    local on = SacrificeOn()
+    if on == nil then return sacrificeDue end
+    if on == false and PetOut() == true then ns.db.buttons.sacrificeOwed = false end
+    sacrificeDue = on == false and Buttons.IsKnown(Core.SPELLS.demonicSacrifice[1])
+        and (ToSacrifice() ~= nil or ns.db.buttons.sacrificeOwed == true)
+    return sacrificeDue
 end
 
 local UpdateShown
@@ -646,6 +676,8 @@ function UpdateShown()
         button.faded = not want
         button:SetAlpha(want and 1 or 0)
     end
+    local due = SacrificeDue()
+    buttons.demon.badge:SetShown(Buttons.DemoMode() or due)
     if not combat then Bars.Layout(bar) end
     for _, key in ipairs(Core.CONTROL_BUTTON_KEYS) do
         Bars.SetFaded(buttons[key].item, combat and not wanted[key])
@@ -764,6 +796,7 @@ local function Refresh()
                 and (Core.SacrificedDemon(armedSacrifice) or "unknown")
             button:SetAttribute("avoidDemon", avoid or nil)
             button.demonKey = spell
+            button.badge.icon:SetTexture(Plain(C_Spell.GetSpellTexture, Core.SPELLS.demonicSacrifice[1]))
             button.guiding = ToSacrifice() ~= nil or (PactLearned() and Preferred("keep") ~= nil)
         end
         local actions = def.missing == "enchant" and WeaponStoneActions(button, id, kind)

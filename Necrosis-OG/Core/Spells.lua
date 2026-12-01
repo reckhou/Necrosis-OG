@@ -290,9 +290,9 @@ function Core.EnemySlotSpellKey(slotKey, spellID)
     return nil
 end
 
-Core.FOCUS_MACRO_KEYS = { "fear", "banish", "enslaveDemon", "seduction" }
-Core.FOCUS_MACROS = { fear = "NOG Fear", banish = "NOG Banish", enslaveDemon = "NOG Subjugate", seduction = "NOG Seduction" }
-
+Core.FOCUS_MACRO_KEYS = { "fear", "banish", "enslaveDemon", "seduction", "deathCoil" }
+Core.FOCUS_MACROS = { fear = "NOG Fear", banish = "NOG Banish", enslaveDemon = "NOG Subjugate", seduction = "NOG Seduction",
+    deathCoil = "NOG Death Coil" }
 Core.STONE_MACRO_KEYS = { "healthstone", "hearthstone" }
 Core.STONE_MACROS = { healthstone = "NOG Healthstone", hearthstone = "NOG Hearthstone" }
 Core.STONE_MACRO_SPELLS = { healthstone = "createHealthstone" }
@@ -302,11 +302,8 @@ Core.CURSE_MACROS = { curseOfWeakness = "NOG Weakness", baneOfAgony = "NOG Agony
 
 Core.PET_MACRO_KEYS = { "sacrifice" }
 Core.PET_MACROS = { sacrifice = "NOG Sacrifice" }
-
-Core.MACRO_ROW = { "fear", "banish", "sacrifice", "seduction", "enslaveDemon" }
-for _, key in ipairs(Core.CURSE_MACRO_KEYS) do Core.MACRO_ROW[#Core.MACRO_ROW + 1] = key end
-Core.MACRO_ROW[#Core.MACRO_ROW + 1] = "healthstone"
-Core.MACRO_ROW[#Core.MACRO_ROW + 1] = "hearthstone"
+Core.MACRO_ROW = { "banish", "enslaveDemon", "fear", "deathCoil", "seduction", "sacrifice", "healthstone", "hearthstone",
+    "baneOfAgony", "curseOfWeakness", "curseOfExhaustion" }
 
 -- find the macro key from the macro name
 function Core.MacroKeyOfName(name)

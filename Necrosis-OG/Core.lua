@@ -51,6 +51,7 @@ Core.DEFAULTS = {
     buttons = {
         weaponStone = "",
         lastSacrificed = "",
+        sacrificeOwed = false,
         lastDemon = "",
         lastKept = "",
         petNow = "",

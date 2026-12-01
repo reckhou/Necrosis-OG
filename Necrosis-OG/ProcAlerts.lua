@@ -31,7 +31,7 @@ local CHECK_EVERY = 0.2
 local PROCS = {
     { key = "shadowTrance", spells = "shadowBolt", icons = { Core.SHADOW_TRANCE_ID, Core.SPELLS.shadowBolt[1] },
         sound = "ShadowTrance", glows = true, buff = Core.PROC_BUFFS.shadowTrance },
-    { key = "decimation", spells = "soulFire", icons = { Core.SPELLS.soulFire[1] }, glows = true,
+    { key = "decimation", spells = "soulFire", needsSpell = true, icons = { Core.SPELLS.soulFire[1] }, glows = true,
         kit = { "ALARM_CLOCK_WARNING_3", 12889 }, buff = Core.PROC_BUFFS.decimation },
     { key = "amplifyCurse", spells = "amplifyCurse", icons = { Core.SPELLS.amplifyCurse[1] }, mute = true },
     { key = "antiFear", picture = "AntiFearImmune-01", ring = "AntiFearImmune", sound = "Fear" },
@@ -147,11 +147,16 @@ local function StartProcTime(proc)
     ShowTime(proc.key, GetTime(), ns.db.alerts.lengths[proc.key] or Core.PROC_LENGTH_GUESS[proc.key])
 end
 
+local function Usable(key)
+    local proc = BY_KEY[key]
+    return not proc.needsSpell or ns.demoData == true or Known(proc.spells) ~= nil
+end
+
 -- if icon can show on alert bar
-local function IconOn(key) return ns.db.alerts[key .. "On"] ~= false and ns.db.procBar.on ~= false end
+local function IconOn(key) return Usable(key) and ns.db.alerts[key .. "On"] ~= false and ns.db.procBar.on ~= false end
 
 local function GlowOn(key)
-    return BY_KEY[key] ~= nil and BY_KEY[key].glows == true
+    return BY_KEY[key] ~= nil and BY_KEY[key].glows == true and Usable(key)
         and ns.db.alerts.glows.on ~= false and ns.db.alerts.glows[key] ~= false
 end
 
@@ -300,7 +305,7 @@ function ProcAlerts.Check(silent)
         local fireTime = fire and CastTime(fire)
         if fireTime ~= nil then
             if not usual[fire] or fireTime > usual[fire] then usual[fire] = fireTime end
-            SetActive(BY_KEY.decimation, fireTime > 0 and fireTime < usual[fire] * Core.DECIMATION_RATIO, silent)
+            SetActive(BY_KEY.decimation, fireTime > 0 and fireTime <= usual[fire] * Core.DECIMATION_RATIO, silent)
         end
     end
 end
@@ -396,6 +401,7 @@ local function Create()
     table.insert(ns.onSpellsChanged, function()
         for key in pairs(knownRank) do knownRank[key] = nil end
         UpdateReading()
+        RefreshAll()
     end)
 end
 

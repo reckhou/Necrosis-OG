@@ -123,14 +123,12 @@ function Core.ClampAnimSpeed(value)
 end
 
 Core.ALERT_BLINK = 0.4
-
-Core.DECIMATION_RATIO = 0.75
+Core.DECIMATION_RATIO = 0.81
 
 Core.ALERT_TIME_SIZE = 15
-Core.PROC_BUFFS = { shadowTrance = { 17941 }, decimation = { 63165, 63167 } }
+Core.PROC_BUFFS = { shadowTrance = { 17941 }, decimation = { 440873 } }
 
-Core.PROC_LENGTH_GUESS = { shadowTrance = 10 }
-
+Core.PROC_LENGTH_GUESS = { shadowTrance = 10, decimation = 10 }
 Core.FEAR_SPELLS = { fear = true, howlOfTerror = true, deathCoil = true }
 
 Core.FEAR_IMMUNE_TYPES = { [6] = true, [9] = true }
