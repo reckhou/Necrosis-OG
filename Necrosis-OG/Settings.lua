@@ -1066,6 +1066,7 @@ local SOUND_SPELLS = {
     SET_SOUND_DEMON = Core.SPELLS.enslaveDemon[1],
     SET_SOUND_SOULSTONE = Core.SPELLS.createSoulstone[1],
     SET_SOUND_BREATH = Core.SPELLS.unendingBreath[1],
+    SET_SOUND_IMP_SPEECH = Core.SPELLS.imp[1],
 }
 
 local function GeneralPage(page)
@@ -1299,7 +1300,7 @@ local function RemindersPage(tab)
         end
     end
     local function choices()
-        local list = { { "", Text.SET_DEMON_AUTOMATIC } }
+        local list = { { "off", Text.SET_DEMON_OFF }, { "", Text.SET_DEMON_AUTOMATIC } }
         for _, key in ipairs(Core.DEMON_SUMMON_KEYS) do
             local id = Core.HighestKnown(Core.SPELLS[key], ns.Buttons.IsKnown)
             if id then list[#list + 1] = { key, Text["SET_DEMON_" .. string.upper(key)] } end
@@ -1801,6 +1802,7 @@ end
 
 function Window.Open()
     if not frame then Create() end
+    if ns.WhatsNew and ns.WhatsNew.Hide then ns.WhatsNew.Hide() end
     frame:Show()
 end
 

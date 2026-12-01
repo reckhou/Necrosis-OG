@@ -89,6 +89,7 @@ events:SetScript("OnEvent", function(self, event, name)
         ns.db = NecrosisOGDB
         ns.ApplyLanguage()
         ns.Fire(ns.onLoad, ns.db)
+        if ns.Sounds and ns.Sounds.ApplyMutes then ns.Sounds.ApplyMutes() end
     end
 end)
 
@@ -209,6 +210,10 @@ function ns.OnSetting(prefix, fn)
     end
     settingListeners[#settingListeners + 1] = { prefix = prefix, fn = fn }
 end
+
+ns.OnSetting("sounds", function()
+    if ns.Sounds and ns.Sounds.ApplyMutes then ns.Sounds.ApplyMutes() end
+end)
 
 -- write value to path in saved table then run listeners
 function ns.SetSetting(path, value)

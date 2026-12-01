@@ -267,6 +267,7 @@ local function SacrificeOn() return BuffOn(Core.CONTROL_BUTTONS.sacrifice) end
 local function PactLearned() return Buttons.IsKnown(Core.SPELLS.demonicPact[1]) end
 
 function Controls.SacrificeInfo(key)
+    if Saved("sacrifice").keep == "off" then return nil, false end
     local _, aura = SacrificeOn()
     if not aura then return end
     return SpellName(aura) or SpellName(Core.SPELLS.demonicSacrifice[1]), Core.SacrificeRisk(key, aura, PactLearned())
@@ -347,6 +348,7 @@ local function PetOut()
 end
 
 function Controls.SacrificeReplaceInfo()
+    if Saved("sacrifice").preferred == "off" then return nil, false end
     local _, aura = SacrificeOn()
     if not aura or PetOut() == false then return end
     return SpellName(aura) or SpellName(Core.SPELLS.demonicSacrifice[1]),

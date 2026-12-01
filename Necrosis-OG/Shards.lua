@@ -111,9 +111,8 @@ local function Extras()
     return Core.ShardsToDestroy(loose, Count(), Limit(capacity))
 end
 
-local armed = false
+local armed = 0
 local lastCombatEnd
-local lastDelete
 local countTicker
 local swipeEnd
 local holdUntil
@@ -135,7 +134,6 @@ function Shards.DestroyOne()
     end
     pcall(DeleteCursorItem)
     EmptyCursor()
-    lastDelete = GetTime()
     return place
 end
 
@@ -143,8 +141,8 @@ local function Since(moment) return moment and GetTime() - moment or nil end
 
 -- sec left to count down and full length, or nil
 local function CountdownLeft()
-    if not AutoOn() or not armed or InCombat() then return nil end
-    local left, total = Core.ShardWaitLeft(Since(lastCombatEnd), Since(lastDelete))
+    if not AutoOn() or armed == 0 or InCombat() then return nil end
+    local left, total = Core.ShardWaitLeft(Since(lastCombatEnd), armed)
     if holdUntil and holdUntil - GetTime() > left then left, total = holdUntil - GetTime(), Core.SHARD_LIMIT_HOLD end
     if left > 0 then return left, total end
 end
@@ -165,7 +163,7 @@ function Shards.UpdateCountdown()
         swipeEnd = nil
         button.cooldown:SetCooldown(0, 0)
     end
-    button.ready:SetShown((left == nil or left <= Core.SHARD_READY_LEAD + 0.01) and AutoOn() and armed and not InCombat())
+    button.ready:SetShown((left == nil or left <= Core.SHARD_READY_LEAD + 0.01) and AutoOn() and armed > 0 and not InCombat())
     if left then
         button.countText:SetText(tostring(math.ceil(left)))
         button.countText:Show()
@@ -194,17 +192,20 @@ end
 -- after a press, destroy one shard if allowed
 local function OnPress(source)
     if PressOnButton(source) then return end
-    if not armed or not AutoOn() or InCombat() then return end
+    if armed == 0 or not AutoOn() or InCombat() then return end
     if holdUntil and GetTime() < holdUntil then return end
-    if not Core.ShardAutoAllowed(false, Since(lastCombatEnd), Since(lastDelete)) then return end
+    if not Core.ShardAutoAllowed(false, Since(lastCombatEnd), armed) then return end
     if PlayerBusy() then return end
-    if Shards.DestroyOne() then Shards.UpdateCountdown() end
+    if Shards.DestroyOne() then
+        Shards.Arm()
+        Shards.UpdateCountdown()
+    end
 end
 
 ns.Presses.OnPress(OnPress)
 
 function Shards.Arm()
-    armed = AutoOn() and #Extras() > 0
+    armed = AutoOn() and #Extras() or 0
 end
 
 -- set limit from settings page

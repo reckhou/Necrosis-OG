@@ -102,3 +102,21 @@ function Sounds.Dialog(frame) Watch(frame, "ask", "cancel", true) end
 
 -- next time the frame close with no sound
 function Sounds.Hush(frame) frame.nogHushed = true end
+
+local muted = {}
+
+function Sounds.ApplyMutes()
+    local files = ns.Core and ns.Core.MINION_SOUND_FILES
+    local saved = ns.db and ns.db.sounds
+    if type(files) ~= "table" or type(saved) ~= "table" then return end
+    for key, ids in pairs(files) do
+        local mute = saved[key] == false
+        if mute and not muted[key] and type(MuteSoundFile) == "function" then
+            for _, id in ipairs(ids) do pcall(MuteSoundFile, id) end
+            muted[key] = true
+        elseif not mute and muted[key] and type(UnmuteSoundFile) == "function" then
+            for _, id in ipairs(ids) do pcall(UnmuteSoundFile, id) end
+            muted[key] = nil
+        end
+    end
+end

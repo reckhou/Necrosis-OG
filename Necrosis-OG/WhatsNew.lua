@@ -104,6 +104,8 @@ end
 
 local function Create()
     card = CreateFrame("Frame", "NecrosisOGWhatsNew", UIParent)
+    card:SetFrameStrata("FULLSCREEN_DIALOG")
+    card:SetFrameLevel(20)
     local title, heading = Window.ClassicFrame(card, Text.SETTINGS_TITLE)
     heading:SetText(Text.NEWS_TITLE)
     local version = card:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
@@ -178,13 +180,18 @@ function News.IsActive()
     return viewingInvite or (card and card:IsShown())
 end
 
+function News.Hide()
+    fromSettings = false
+    if card and card:IsShown() then card:Hide() end
+end
+
 -- open the card and mark it seen
 function News.Show(manual)
     if not News.Available() then return end
     if not card then Create() end
     pending = false
     fromSettings = manual == true
-    if fromSettings then Window.Close() end
+    Window.Close()
     local layout = ns.UnlockPanel.Frame()
     restoreLayout = layout and layout:IsShown()
     ns.UnlockPanel.HideForWelcome()

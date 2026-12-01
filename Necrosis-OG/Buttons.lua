@@ -550,7 +550,7 @@ local function SetStoneActions(kind)
     elseif STONES[kind].onWeapon then
         actions["shift-type1"], actions["shift-macrotext1"] = actions.type1, actions.macrotext1
         actions["shift-type2"], actions["shift-spell2"] = actions.type2, actions.spell2
-        actions.askReplace = (held[kind] ~= nil and Stones.MainHandEnchanted()) or false
+        actions.askReplace = (not ns.db.buttons.skipReplaceEnchant and held[kind] ~= nil and Stones.MainHandEnchanted()) or false
         Buttons.SetActions(Buttons.replaceButtons[kind], { type1 = actions.type1, macrotext1 = actions.macrotext1 })
     elseif kind == "soulstone" then
         local ritual = Core.HighestKnown(Core.SPELLS.ritualOfSummoning, Buttons.IsKnown)
@@ -582,7 +582,7 @@ local function StoneTooltip(kind)
             Tips.Click(tooltip, "left", Text.ACT_PUT_ON)
             Tips.Click(tooltip, "right", Text.ACT_CREATE)
             Tips.Note(tooltip, Text.TIP_WEAPON_STONE_SHIFT)
-            Tips.Note(tooltip, Text.TIP_REPLACE_ASKS)
+            if not ns.db.buttons.skipReplaceEnchant then Tips.Note(tooltip, Text.TIP_REPLACE_ASKS) end
         else
             local listing = ns.SoulstoneShortcut ~= nil and ns.SoulstoneShortcut.Listing(button:GetAttribute("ssShortcut"))
             Tips.Click(tooltip, "left", listing and Text.ACT_SOULSTONE_TARGET
@@ -729,10 +729,15 @@ local summonDialog, summonText, confirmSummon, summonBox
 
 local function CreateSummonDialog()
     summonBox = ns.Dialog.New({ name = "NecrosisOGConfirmSummon", title = Text.CONFIRM_SUMMON_TITLE, secure = true,
-        yesName = "NecrosisOGConfirmSummonYes", noName = "NecrosisOGConfirmSummonNo" })
+        yesName = "NecrosisOGConfirmSummonYes", noName = "NecrosisOGConfirmSummonNo",
+        checkName = "NecrosisOGConfirmSummonCheck", checkText = Text.CONFIRM_DONOTSHOW })
     summonDialog, summonText, confirmSummon = summonBox.frame, summonBox.text, summonBox.yes
     confirmSummon:SetScript("PreClick", function()
         if ns.Speech and confirmSummon.subject then ns.Speech.Speak(confirmSummon.subject) end
+        if summonBox.check and summonBox.check:GetChecked() then
+            local field = confirmSummon.sacrificing and "preferred" or "keep"
+            ns.SetSetting("controlButtons.sacrifice." .. field, "off")
+        end
     end)
     header:WrapScript(confirmSummon, "OnClick", [[ return nil, true ]], AFTER_REPLACE)
     summonBox.no:SetText(Text.STONE_REPLACE_NO)
@@ -759,6 +764,9 @@ function Buttons.ConfirmRiskySummon(button, mouse)
         confirmSummon:SetAttribute(attr .. "1", button:GetAttribute(attr .. index))
     end
     confirmSummon.subject = not sacrificing and key or nil
+    confirmSummon.sacrificing = sacrificing
+    if summonBox.check then summonBox.check:SetChecked(false) end
+    if summonBox.UpdateCheck then summonBox.UpdateCheck() end
     summonBox.SetTitle(sacrificing and Text.CONFIRM_SACRIFICE_TITLE or Text.CONFIRM_SUMMON_TITLE)
     confirmSummon:SetText(sacrificing and Text.SACRIFICE_ANYWAY or Text.SUMMON_ANYWAY)
     if sacrificing then
@@ -776,15 +784,25 @@ end
 local function CreateReplaceDialog(kind)
     local suffix = kind == "firestone" and "" or "Spellstone"
     local box = ns.Dialog.New({ name = "NecrosisOGReplaceEnchant" .. suffix, title = Text.CONFIRM_REPLACE_TITLE, secure = true,
-        yesName = "NecrosisOGReplaceEnchantYes" .. suffix, noName = "NecrosisOGReplaceEnchantNo" .. suffix })
+        yesName = "NecrosisOGReplaceEnchantYes" .. suffix, noName = "NecrosisOGReplaceEnchantNo" .. suffix,
+        checkName = "NecrosisOGReplaceEnchantCheck" .. suffix, checkText = Text.CONFIRM_DONOTSHOW })
     local dialog = box.frame
     box.text:SetText(string.format(Text.STONE_REPLACE, kind == "spellstone" and Text.SET_BUTTON_SPELLSTONE or Text.SET_BUTTON_FIRESTONE))
     local replace = box.yes
     replace:SetText(Text.STONE_REPLACE_YES)
-    replace:SetScript("PreClick", function() Stones.NoteApplied(kind) end)
+    replace:SetScript("PreClick", function()
+        Stones.NoteApplied(kind)
+        if box.check and box.check:GetChecked() then
+            ns.SetSetting("buttons.skipReplaceEnchant", true)
+        end
+    end)
     header:WrapScript(replace, "OnClick", [[ return nil, true ]], AFTER_REPLACE)
     box.no:SetText(Text.STONE_REPLACE_NO)
     header:WrapScript(box.no, "OnClick", CANCEL_REPLACE)
+    dialog:HookScript("OnShow", function()
+        if box.check then box.check:SetChecked(false) end
+        if box.UpdateCheck then box.UpdateCheck() end
+    end)
     box.Fit()
     Buttons.replaceButtons[kind] = replace
     if kind == "firestone" then Buttons.replaceButton = replace end
@@ -1184,5 +1202,5 @@ function Buttons.SetMenuShift(menu, axis, value)
 end
 
 ns.OnSetting({ "buttons.free", "buttons.places", "buttons.ringOrder", "buttons.menuOrder", "buttons.menuOff",
-    "buttons.menuCloses", "buttons.menuDirection", "buttons.menuOffset", "sphere.clicks", "sphere.buttonSize", "sphere.rotation",
+    "buttons.menuCloses", "buttons.menuDirection", "buttons.menuOffset", "buttons.skipReplaceEnchant", "sphere.clicks", "sphere.buttonSize", "sphere.rotation",
     "sphere.spacing", "sphere.distance", "controlButtons", "reminderBar.on", "reminderBar.scale", "reminderBar.spacing" }, function() Buttons.Refresh() end)

@@ -29,26 +29,22 @@ Core.SHARD_PULSE, Core.SHARD_PULSE_DIM = 2, 0.15
 
 Core.SHARD_LIMIT_HOLD = 5
 
-Core.SHARD_COMBAT_WAIT = 15
-Core.SHARD_DESTROY_GAP = 3
+Core.SHARD_COMBAT_WAIT = 10
 Core.SHARD_COUNT_EVERY = 0.25
 
 Core.SHARD_READY_LEAD = 0.05
 
-function Core.ShardWaitLeft(secondsSinceCombat, secondsSinceDelete)
-    local left, total = 0, 0
-    if type(secondsSinceCombat) == "number" and Core.SHARD_COMBAT_WAIT - secondsSinceCombat > left then
-        left, total = Core.SHARD_COMBAT_WAIT - secondsSinceCombat, Core.SHARD_COMBAT_WAIT
+function Core.ShardWaitLeft(secondsSinceCombat, extraShards)
+    if type(extraShards) == "number" and extraShards > 1 then return 0, 0 end
+    if type(secondsSinceCombat) == "number" and Core.SHARD_COMBAT_WAIT - secondsSinceCombat > 0 then
+        return Core.SHARD_COMBAT_WAIT - secondsSinceCombat, Core.SHARD_COMBAT_WAIT
     end
-    if type(secondsSinceDelete) == "number" and Core.SHARD_DESTROY_GAP - secondsSinceDelete > left then
-        left, total = Core.SHARD_DESTROY_GAP - secondsSinceDelete, Core.SHARD_DESTROY_GAP
-    end
-    return left, total
+    return 0, 0
 end
 
-function Core.ShardAutoAllowed(inCombat, secondsSinceCombat, secondsSinceDelete)
+function Core.ShardAutoAllowed(inCombat, secondsSinceCombat, extraShards)
     if inCombat then return false end
-    return (Core.ShardWaitLeft(secondsSinceCombat, secondsSinceDelete)) <= 0
+    return (Core.ShardWaitLeft(secondsSinceCombat, extraShards)) <= 0
 end
 
 function Core.ShardLimit(limit, capacity)

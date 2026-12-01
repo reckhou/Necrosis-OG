@@ -23,18 +23,13 @@ local _, ns = ...
 local Core = ns.Core
 
 ns.ReleaseNotes = {
-    version = "2.2.1",
-    featureVersion = "2.2.0",
+    version = "2.3.0",
+    featureVersion = "2.3.0",
     intro = "NEWS_INTRO",
-    fixes = {
-        { "NEWS_FIX_DECIMATION", "NEWS_FIX_DECIMATION_BODY" },
-        { "NEWS_FIX_HEALTHSTONE", "NEWS_FIX_HEALTHSTONE_BODY" },
-        { "NEWS_FIX_DEATH_COIL", "NEWS_FIX_DEATH_COIL_BODY" },
-    },
+    fixes = {},
     highlights = {
-        { "NEWS_EDIT", "NEWS_EDIT_BODY" },
-        { "NEWS_ALIGN", "NEWS_ALIGN_BODY" },
-        { "NEWS_GLOWS", "NEWS_GLOWS_BODY" },
+        { "NEWS_IMP_SPEECH", "NEWS_IMP_SPEECH_BODY" },
+        { "NEWS_SHARDS", "NEWS_SHARDS_BODY" },
     },
     discord = "https://discord.gg/5rdUVj5c7A",
 }

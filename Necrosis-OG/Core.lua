@@ -27,6 +27,7 @@ Core.DEFAULTS = {
     version = 37,
     locked = false,
     soundsOn = true,
+    sounds = { impSpeech = true },
     tooltips = true,
     skin = "Rose",
     font = "friz",
@@ -50,6 +51,7 @@ Core.DEFAULTS = {
     },
     buttons = {
         weaponStone = "",
+        skipReplaceEnchant = false,
         lastSacrificed = "",
         sacrificeOwed = false,
         lastDemon = "",
@@ -327,6 +329,13 @@ Core.SOUND_LIST = {
         { "alerts.sounds.soulstone", "SET_SOUND_SOULSTONE" },
         { "alerts.sounds.unendingBreath", "SET_SOUND_BREATH" },
     } },
+    { title = "SET_SOUND_MINIONS", entries = {
+        { "sounds.impSpeech", "SET_SOUND_IMP_SPEECH" },
+    } },
+}
+
+Core.MINION_SOUND_FILES = {
+    impSpeech = { 552521, 552522, 552523, 552524, 552525, 552526, 552527, 552528, 552529, 552530, 552531, 552532, 552533 },
 }
 
 -- settings for new charactor

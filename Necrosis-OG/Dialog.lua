@@ -27,6 +27,7 @@ ns.Dialog = Dialog
 
 local DIALOG_PAD, DIALOG_TITLE, DIALOG_INNER = 14, 24, 360
 local DIALOG_BUTTON_WIDTH, DIALOG_FOOTER, DIALOG_GAP = 170, 22, 6
+local DIALOG_CHECK_HEIGHT, DIALOG_CHECK_GAP = 22, 6
 local DIALOG_BODY_TOP = DIALOG_PAD + DIALOG_TITLE
 local DIALOG_TEXT_GAP = 12
 local DIALOG_BACKDROP = {
@@ -74,6 +75,29 @@ function Dialog.New(opts)
     rule:SetSize(1, 1)
     rule:SetColorTexture(1, 1, 1, 0.16)
 
+    local check, updateCheck
+    if opts.checkText then
+        check = CreateFrame("CheckButton", opts.checkName, frame, "UICheckButtonTemplate")
+        check:SetSize(DIALOG_CHECK_HEIGHT, DIALOG_CHECK_HEIGHT)
+        check.label = check:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        check.label:SetPoint("LEFT", check, "RIGHT", 2, 0)
+        check.label:SetText(opts.checkText)
+        local labelWidth = check.label.GetStringWidth and check.label:GetStringWidth() or 0
+        check:SetPoint("BOTTOMLEFT", rule, "TOP", -(DIALOG_CHECK_HEIGHT + 2 + labelWidth) / 2, DIALOG_CHECK_GAP)
+        ns.Sounds.Check(check)
+        updateCheck = function()
+            local on = check:GetChecked() == true
+            check:SetAlpha(on and 1 or 0.5)
+            if on then
+                check.label:SetTextColor(99 / 255, 227 / 255, 20 / 255)
+            else
+                check.label:SetTextColor(0.5, 0.5, 0.5)
+            end
+        end
+        check:HookScript("OnClick", updateCheck)
+        updateCheck()
+    end
+
     local function Button(buttonName, x, action)
         local button = CreateFrame("Button", buttonName, frame,
             action and "SecureActionButtonTemplate, UIPanelButtonTemplate" or "UIPanelButtonTemplate")
@@ -87,7 +111,7 @@ function Dialog.New(opts)
         return button
     end
     local half = DIALOG_BUTTON_WIDTH / 2 + DIALOG_GAP / 2
-    local dialog = { frame = frame, title = title, text = text }
+    local dialog = { frame = frame, title = title, text = text, check = check, UpdateCheck = updateCheck }
     dialog.yes = Button(opts.yesName or name .. "Yes", -half, secure or reload)
     dialog.no = Button(opts.noName or name .. "No", half, secure)
     if reload then
@@ -98,7 +122,8 @@ function Dialog.New(opts)
     function dialog.SetTitle(words) title:SetText(Core.Gradient(words, Core.GRADIENT_TITLE)) end
     function dialog.Fit()
         local height = text.GetStringHeight and text:GetStringHeight() or 0
-        frame:SetHeight(DIALOG_BODY_TOP + height + DIALOG_TEXT_GAP + 1 + DIALOG_FOOTER + DIALOG_GAP + DIALOG_PAD)
+        local checkSpace = check and (DIALOG_CHECK_HEIGHT + DIALOG_CHECK_GAP) or 0
+        frame:SetHeight(DIALOG_BODY_TOP + height + DIALOG_TEXT_GAP + checkSpace + 1 + DIALOG_FOOTER + DIALOG_GAP + DIALOG_PAD)
     end
     if opts.title then dialog.SetTitle(opts.title) end
     dialog.Fit()
