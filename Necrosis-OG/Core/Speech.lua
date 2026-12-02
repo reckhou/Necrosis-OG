@@ -35,9 +35,15 @@ end
 
 Core.SPEECH_COOLDOWN = 60
 Core.SPEECH_COOLDOWNS = { ritualOfSummoning = 3, mount = 90 }
+Core.SPEECH_GLOBAL_COOLDOWN = 150
 
 function Core.SpeechCooldown(subject)
     return Core.SPEECH_COOLDOWNS[subject] or Core.SPEECH_COOLDOWN
+end
+
+function Core.SpeechGlobalCooldown(subject)
+    if subject == "ritualOfSummoning" then return 0 end
+    return Core.SPEECH_GLOBAL_COOLDOWN
 end
 
 Core.SPEECH_NEEDS_STILL = { imp = true, voidwalker = true, succubus = true, incubus = true, felhunter = true,

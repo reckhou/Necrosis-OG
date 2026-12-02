@@ -28,6 +28,7 @@ ns.Speech = Speech
 local last = {}
 local queue = {}
 local spokeAt = {}
+local spokeGlobalAt
 local ritualClick, ritualCast
 local RITUAL = "ritualOfSummoning"
 
@@ -118,12 +119,17 @@ local function Announce(subject, targetName)
     local channel = Core.SpeechChannel(ritual and "PARTY" or settings.channel, inGroup, inRaid)
     local source = ritual and RITUAL or "click"
     local now = GetTime()
+    local globalCooldown = Core.SpeechGlobalCooldown(subject)
+    if globalCooldown > 0 and spokeGlobalAt and now - spokeGlobalAt < globalCooldown then
+        return
+    end
     if spokeAt[subject] and now - spokeAt[subject] < Core.SpeechCooldown(subject) then
         return
     end
     local set = NextSet(subject, Core.SpeechSets(subject, settings.sets, Text))
     if not set then return end
     spokeAt[subject] = now
+    if globalCooldown > 0 then spokeGlobalAt = now end
     local names = { player = Plain(UnitName, "player"), target = targetName,
         pet = settings.petNames[subject] }
     local fallback = { player = "", target = Text.SPEECH_NO_TARGET, pet = Text.SPEECH_NO_PET }
@@ -194,6 +200,7 @@ end
 
 function Speech.Reset()
     last, spokeAt, queue = {}, {}, {}
+    spokeGlobalAt = nil
     ritualClick, ritualCast = nil, nil
 end
 

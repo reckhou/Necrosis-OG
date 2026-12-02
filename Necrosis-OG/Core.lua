@@ -47,7 +47,7 @@ Core.DEFAULTS = {
         distance = 1,
         buttonSize = 1.0,
         clicks = { left = "demonSkin", middle = "bags", ctrlLeft = "shadowWard", shiftLeft = "none" },
-        autoHide = { hideInCombat = false, hideOutOfCombat = false, fadedAlpha = 0.3 },
+        autoHide = { hideInCombat = false, hideOutOfCombat = false, fadedAlpha = 0.3, delay = 2 },
     },
     buttons = {
         weaponStone = "",

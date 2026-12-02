@@ -117,13 +117,50 @@ local function RosterZone(unit)
     return nil
 end
 
+local function DistanceYards(unit)
+    if type(UnitDistanceSquared) == "function" then
+        local ok, distSq, checked = pcall(UnitDistanceSquared, unit)
+        if ok and not IsSecret(distSq) and not IsSecret(checked) and checked == true
+            and type(distSq) == "number" and distSq >= 0 then
+            return math.sqrt(distSq)
+        end
+    end
+    if type(UnitPosition) == "function" then
+        local ok1, x1, y1, _, m1 = pcall(UnitPosition, "player")
+        local ok2, x2, y2, _, m2 = pcall(UnitPosition, unit)
+        if ok1 and ok2 and not IsSecret(x1) and not IsSecret(y1) and not IsSecret(m1)
+            and not IsSecret(x2) and not IsSecret(y2) and not IsSecret(m2) then
+            return Core.SummonDistance(x1, y1, m1, x2, y2, m2)
+        end
+    end
+    return nil
+end
+
+local function IsNear(unit, visible)
+    if not visible then return false end
+    local yards = DistanceYards(unit)
+    if yards ~= nil then return yards <= Core.SUMMON_NEAR_YARDS end
+    if not InCombat() then
+        local interact = Plain(CheckInteractDistance, unit, 4)
+        if type(interact) == "boolean" then return interact end
+    end
+    if type(UnitInRange) == "function" then
+        local ok, inRange, checked = pcall(UnitInRange, unit)
+        if ok and not IsSecret(inRange) and not IsSecret(checked) and checked == true
+            and type(inRange) == "boolean" then
+            return inRange
+        end
+    end
+    return true
+end
+
 -- read group member with info for summon
 local function Detail(member)
     local unit = member.unit
     member.guid = Plain(UnitGUID, unit)
     member.online = Plain(UnitIsConnected, unit) ~= false
     member.dead = Plain(UnitIsDeadOrGhost, unit) == true
-    member.visible = Plain(UnitIsVisible, unit) == true
+    member.visible = IsNear(unit, Plain(UnitIsVisible, unit) == true)
     member.phased = Plain(UnitPhaseReason, unit) ~= nil
     member.instance = InstanceOf(unit)
     local zone, dungeon = MapOf(unit)

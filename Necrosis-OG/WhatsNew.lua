@@ -43,7 +43,7 @@ local function MarkSeen()
 end
 
 function News.Available()
-    return (draft or release.version == ns.Version()) and #release.highlights > 0
+    return (draft or release.version == ns.Version() or Core.NewerRelease(ns.Version(), release.version)) and #release.highlights > 0
 end
 
 local function General()
@@ -111,7 +111,7 @@ local function Create()
     local version = card:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     version:SetPoint("LEFT", title, "RIGHT", 4, 0)
     version:SetTextColor(99 / 255, 227 / 255, 20 / 255)
-    version:SetText(Text.SETTINGS_VERSION:format(ns.Version()))
+    version:SetText(Text.SETTINGS_VERSION:format(draft and ns.Version() or release.version))
     card:SetScript("OnDragStop", card.StopMovingOrSizing)
     local page = Window.NewPage(card)
     local leftInset, rightInset = 2, 4

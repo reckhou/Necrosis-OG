@@ -44,10 +44,12 @@ end
 local function Update(dt)
     if #entries == 0 then return end
     local saved = ns.db.sphere.autoHide
+    local delay = Core.ClampAutoHideDelay(saved.delay)
     local speed = ns.AnimationsOn() and ns.AnimationSpeed() or nil
     local state = {
         free = ns.db.buttons.free == true,
         fadedAlpha = saved.fadedAlpha,
+        delay = delay,
         combat = combat,
         hideInCombat = saved.hideInCombat == true,
         hideOutOfCombat = saved.hideOutOfCombat == true,
@@ -69,7 +71,7 @@ local function Update(dt)
         if held then
             entry.idle = 0
         else
-            entry.idle = math.min(Core.AUTO_HIDE.delay, entry.idle + dt)
+            entry.idle = math.min(delay, entry.idle + dt)
         end
         state.idle = entry.idle
         local target = Core.AutoHideTarget(state)
@@ -78,7 +80,7 @@ local function Update(dt)
             entry.alpha = alpha
             entry.frame:SetAlpha(alpha)
         end
-        if alpha ~= target or (not held and entry.idle < Core.AUTO_HIDE.delay) then busy = true end
+        if alpha ~= target or (not held and entry.idle < delay) then busy = true end
     end
     driver:SetScript("OnUpdate", busy and AutoHide.Tick or nil)
 end

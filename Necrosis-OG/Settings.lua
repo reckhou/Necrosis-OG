@@ -170,6 +170,8 @@ local function Slider(page, x, y, text, low, high, step, get, set, kind, opts)
     local function Show(value)
         if kind == "percent" then return string.format(Text.SETTINGS_PERCENT_VALUE, value) end
         if opts and opts.off == value then return Text.SET_MENU_OFF end
+        if opts and opts.zero == value then return Text.SET_AUTO_HIDE_INSTANT end
+        if kind == "seconds" then return string.format(Text.SETTINGS_SECONDS_VALUE, value) end
         if kind == "times" then return string.format(Text.SETTINGS_TIMES_VALUE, value) end
         return tostring(value)
     end
@@ -755,7 +757,14 @@ local function ButtonsPage(page)
     local top = -POINTER_HEIGHT
     local autoHide = Heading(page, Text.SET_AUTO_HIDE, top)
     InfoIcon(page, autoHide, Text.SET_AUTO_HIDE, function(tooltip)
-        ns.Tips.Line(tooltip, string.format(Text.TIP_AUTO_HIDE, Core.AUTO_HIDE.delay))
+        local delay = Core.ClampAutoHideDelay(db().sphere.autoHide.delay)
+        if delay == 0 then
+            ns.Tips.Line(tooltip, Text.TIP_AUTO_HIDE_INSTANT)
+        elseif delay == 1 then
+            ns.Tips.Line(tooltip, Text.TIP_AUTO_HIDE_ONE)
+        else
+            ns.Tips.Line(tooltip, string.format(Text.TIP_AUTO_HIDE, delay))
+        end
         ns.Tips.Line(tooltip, Text.TIP_AUTO_HIDE_BACK)
         ns.Tips.Line(tooltip, " ")
         ns.Tips.Note(tooltip, Text.TIP_AUTO_HIDE_NOTE)
@@ -783,6 +792,11 @@ local function ButtonsPage(page)
         "percent", { bounds = function()
             return Core.FadedAlphaMin(db().buttons.free) * 100, Core.FADED_ALPHA_MAX * 100
         end }), AnyAutoHide)
+    GreyedBy(Slider(page, SLIDER_RIGHT, top - 73, Text.SET_AUTO_HIDE_DELAY,
+        Core.AUTO_HIDE_DELAY_MIN, Core.AUTO_HIDE_DELAY_MAX, Core.AUTO_HIDE_DELAY_STEP,
+        function() return Core.ClampAutoHideDelay(db().sphere.autoHide.delay) end,
+        function(value) ns.SetSetting("sphere.autoHide.delay", Core.ClampAutoHideDelay(value)) end,
+        "seconds", { zero = Core.AUTO_HIDE_DELAY_MIN }), AnyAutoHide)
 
     OrderList(page, 0, top - 126 - LIST_HELP_ROW, PAGE_WIDTH - 10, #Core.BUTTON_SLOTS * ROW_HEIGHT, RingSource())
     local listHeading = Heading(page, Text.SETTINGS_TAB_BUTTONS, top - 106)

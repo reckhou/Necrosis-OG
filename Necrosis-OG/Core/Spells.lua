@@ -500,16 +500,41 @@ function Core.UseMacro(items, onFriend, selfOnly)
     return table.concat(lines, "\n")
 end
 
+local STONE_CREATE_TABLES = {
+    healthstone = { spells = "createHealthstone", items = Core.HEALTHSTONES, improved = true },
+    soulstone = { spells = "createSoulstone", items = Core.SOULSTONES },
+    firestone = { spells = "createFirestone", items = Core.FIRESTONES },
+    spellstone = { spells = "createSpellstone", items = Core.SPELLSTONES },
+}
+
+function Core.StonesOfCreate(kind, createId)
+    local def = STONE_CREATE_TABLES[kind]
+    local ranks = def and Core.SPELLS[def.spells]
+    if not ranks or not createId then return nil end
+    for rank, id in ipairs(ranks) do
+        if id == createId then
+            if not def.improved then return { def.items[rank] } end
+            local imp = #ranks + (rank - 1) * 2
+            return { def.items[rank], def.items[imp + 1], def.items[imp + 2] }
+        end
+    end
+    return nil
+end
+
 Core.MACRO_LIMIT = 255
 
-function Core.BoundMacro(items, onFriend, firstId, createLine, limit, selfOnly)
+function Core.BoundMacro(items, onFriend, firstId, createLine, limit, selfOnly, priorityIds)
     limit = limit or Core.MACRO_LIMIT
     local target = Core.StoneTarget(onFriend, selfOnly)
     local order, seen = {}, {}
-    if firstId then order[1], seen[firstId] = firstId, true end
-    for i = #items, 1, -1 do
-        if not seen[items[i]] then order[#order + 1], seen[items[i]] = items[i], true end
+    local function Put(id)
+        if id and not seen[id] then order[#order + 1], seen[id] = id, true end
     end
+    Put(firstId)
+    if type(priorityIds) == "table" then
+        for _, id in ipairs(priorityIds) do Put(id) end
+    end
+    for i = #items, 1, -1 do Put(items[i]) end
     local lines, length = {}, 0
     local function Add(line)
         local cost = #line + (#lines > 0 and 1 or 0)

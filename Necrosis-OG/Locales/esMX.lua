@@ -25,5 +25,6 @@ local text = {}
 for key, value in pairs(ns.Locales.esES.text) do text[key] = value end
 
 text.CLICK_WHEEL = "Rueda del mouse"
+text.ADDON_INTRODUCTION = "¿Qué onda, brujos?\n\nHace veinte años me hice mi primer personaje en WoW y fue un brujo; el Necrosis de vanilla siempre estuvo ahí conmigo. Desde entonces ya había detalles que quería mejorar, así que armé Necrosis OG: un remake desde cero del Necrosis clásico, pensado exclusivamente para WoW: Forever.\n\nSi extrañas ese estilo clásico pero con un toque moderno —o ya te cansaste de bajar un add-on «ligero» que te recibe con una pared de casillas—, este es para ti."
 
 ns.Locales.esMX = { text = text }

@@ -36,7 +36,9 @@ local creators = {}
 local IsSecret, Plain, InCombat, SpellName = ns.Game.IsSecret, ns.Game.Plain, ns.Game.InCombat, ns.Game.SpellName
 
 function Buttons.IsKnown(spellID)
-    return Plain(C_SpellBook.IsSpellKnown, spellID) == true
+    if Plain(C_SpellBook.IsSpellKnown, spellID) == true then return true end
+    return C_SpellBook.IsSpellKnownOrInSpellBook ~= nil
+        and Plain(C_SpellBook.IsSpellKnownOrInSpellBook, spellID) == true
 end
 
 function Buttons.DemoMode() return ns.demo == true end
@@ -543,9 +545,10 @@ local function SetStoneActions(kind)
         type2 = createId and "spell" or false, spell2 = createId or false,
     }
     if kind == "healthstone" then
-        local name = createId and SpellName(createId)
+        local name = createId and ns.Game.SpellCastName(createId)
         if not usable and name then
-            actions.macrotext1 = Core.BoundMacro(Stones.List(kind), false, nil, "/cast [nocombat] " .. name)
+            actions.macrotext1 = Core.BoundMacro(Stones.List(kind), false, nil, "/cast [nocombat] " .. name,
+                nil, nil, Core.StonesOfCreate(kind, createId))
         end
     elseif STONES[kind].onWeapon then
         actions["shift-type1"], actions["shift-macrotext1"] = actions.type1, actions.macrotext1

@@ -50,7 +50,7 @@ Core.SOULSTONE_REVIVERS = { PRIEST = true, PALADIN = true, SHAMAN = true, DRUID 
 Core.SOULSTONE_ROWS = 20
 
 -- who to show in the list, healer and tank first
-function Core.SoulstoneCandidates(members, isRaid)
+function Core.SoulstoneCandidates(members, isRaid, selfMember)
     local assigned = false
     for _, member in ipairs(members) do
         if member.role == "TANK" or member.role == "HEALER" then assigned = true end
@@ -72,6 +72,9 @@ function Core.SoulstoneCandidates(members, isRaid)
         for _, member in ipairs(group) do
             if #list < Core.SOULSTONE_ROWS then list[#list + 1] = member end
         end
+    end
+    if #list == 0 and selfMember and type(selfMember.name) == "string" and selfMember.name ~= "" then
+        list[1] = selfMember
     end
     return list
 end

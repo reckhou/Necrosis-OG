@@ -56,6 +56,14 @@ function Game.SpellName(id)
     return Plain(C_Spell and C_Spell.GetSpellName, id)
 end
 
+function Game.SpellCastName(id)
+    local name = Game.SpellName(id)
+    if not name then return nil end
+    local sub = Plain(C_Spell and C_Spell.GetSpellSubtext, id)
+    if type(sub) == "string" and sub ~= "" then return name .. "(" .. sub .. ")" end
+    return name
+end
+
 if ns.Core and ns.Core.AddDurationWord then
     ns.Core.AddDurationWord(rawget(_G, "INT_SPELL_DURATION_SEC"), 1)
     ns.Core.AddDurationWord(rawget(_G, "INT_SPELL_DURATION_MIN"), 60)

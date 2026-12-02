@@ -23,6 +23,7 @@ local _, ns = ...
 local Core = ns.Core
 
 Core.SUMMON_HELPERS = 2
+Core.SUMMON_NEAR_YARDS = 28
 Core.SUMMON_ROWS = 20
 Core.SUMMON_OFFER_SECONDS = 120
 Core.SUMMON_TIMEOUT = 600
@@ -238,6 +239,14 @@ function Core.SummonHelpers(members)
         if member.visible == true and member.online ~= false and member.dead ~= true then count = count + 1 end
     end
     return count
+end
+
+function Core.SummonDistance(x1, y1, m1, x2, y2, m2)
+    if type(x1) ~= "number" or type(y1) ~= "number" or type(x2) ~= "number" or type(y2) ~= "number" then
+        return nil
+    end
+    if m1 ~= nil and m2 ~= nil and m1 ~= m2 then return math.huge end
+    return math.sqrt((x1 - x2) ^ 2 + (y1 - y2) ^ 2)
 end
 
 function Core.SummonClock(seconds)

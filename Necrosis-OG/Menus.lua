@@ -53,6 +53,11 @@ local REMINDER_CLICK = [[
     if button ~= "LeftButton" then return nil, true end
 ]] .. MENU_BODY
 
+local CLOSE_WITH_OWNER = [[
+    local menu = self:GetFrameRef("menu")
+    if menu then menu:Hide() end
+]]
+
 local BEFORE_SPELL = [[ return nil, true ]]
 
 local AFTER_SPELL = Core.KEEP_SUMMON .. [[
@@ -527,6 +532,7 @@ local function CreateMenu(key, sphere, header)
     if ns.AutoHide then ns.AutoHide.AddMenu(menu) end
     SecureHandlerSetFrameRef(button, "menu", menu)
     header:WrapScript(button, "OnClick", key == "demons" and GUARD_SUMMON .. TOGGLE_MENU or TOGGLE_MENU)
+    header:WrapScript(button, "OnHide", CLOSE_WITH_OWNER)
 
     local items = {}
     for i, entry in ipairs(def.list) do items[i] = CreateItem(menu, header, entry, key) end
@@ -634,6 +640,7 @@ function Menus.AttachDemonPicker(owner, header)
     menu.faceOwner, menu.faceScale, menu.faceStrata = owner, Core.BUTTON_SCALE / Core.CONTROL_ICON_SCALE, "HIGH"
     SecureHandlerSetFrameRef(owner, "menu", menu)
     header:WrapScript(owner, "OnClick", GUARD_SUMMON .. REMINDER_CLICK, Core.KEEP_SUMMON)
+    header:WrapScript(owner, "OnHide", CLOSE_WITH_OWNER)
     local items = {}
     for _, entry in ipairs(Core.DEMON_MENU) do
         if entry.demon then

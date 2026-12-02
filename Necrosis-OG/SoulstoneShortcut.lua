@@ -355,6 +355,15 @@ local function Place(region, x, y)
     region:SetPoint("TOPLEFT", popout, "TOPLEFT", x, -y)
 end
 
+local function SelfMember()
+    local name = Stones.UnitFullName("player")
+    if not name then return nil end
+    local ok, _, class = pcall(UnitClass, "player")
+    if not ok or IsSecret(class) or type(class) ~= "string" then class = nil end
+    return { name = name, class = class, unit = "player",
+        role = Plain(UnitGroupRolesAssigned, "player") or "NONE" }
+end
+
 -- fill and place the list, only out of combat
 local function Layout()
     if not popout or InCombat() then return false end
@@ -364,14 +373,14 @@ local function Layout()
     else
         members, raid = Stones.Group()
     end
-    local list = Core.SoulstoneCandidates(members, raid)
+    local list = Core.SoulstoneCandidates(members, raid, SelfMember())
     local stride = ROW_HEIGHT + ROW_GAP
     local listed = {}
     for i, row in ipairs(listBox.rows) do
         local member = list[i]
         if member then
             listed[#listed + 1] = member.name
-            Fill(row, member.name, member.class, "name", member.unit, member.role)
+            Fill(row, member.name, member.class, member.unit == "player" and "self" or "name", member.unit, member.role)
             row:SetWidth(SINGLE_WIDTH)
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", listBox.content, "TOPLEFT", 0, -(i - 1) * stride)

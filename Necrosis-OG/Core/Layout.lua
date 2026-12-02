@@ -367,7 +367,13 @@ function Core.CooldownLeft(start, duration, now)
     return math.max(0, start + duration - now)
 end
 
-Core.AUTO_HIDE = { delay = 5, fadeOut = 0.25, fadeIn = 0.1 }
+Core.AUTO_HIDE = { delay = 2, fadeOut = 0.25, fadeIn = 0.1 }
+Core.AUTO_HIDE_DELAY_MIN, Core.AUTO_HIDE_DELAY_MAX, Core.AUTO_HIDE_DELAY_STEP = 0, 5, 1
+
+function Core.ClampAutoHideDelay(value)
+    return Clamp(value, Core.AUTO_HIDE_DELAY_MIN, Core.AUTO_HIDE_DELAY_MAX, Core.AUTO_HIDE_DELAY_STEP,
+        Core.DEFAULTS.sphere.autoHide.delay)
+end
 
 Core.FADED_ALPHA_MIN, Core.FADED_ALPHA_MAX, Core.FADED_ALPHA_STEP = 0, 0.9, 0.01
 Core.FADED_ALPHA_MIN_FREE = 0.1
@@ -390,7 +396,8 @@ function Core.AutoHideHeld(state)
 end
 
 function Core.AutoHideTarget(state)
-    if Core.AutoHideHeld(state) or (state.idle or 0) < Core.AUTO_HIDE.delay then return 1 end
+    local delay = Core.ClampAutoHideDelay(state.delay)
+    if Core.AutoHideHeld(state) or (state.idle or 0) < delay then return 1 end
     return Core.ClampFadedAlpha(state.fadedAlpha, state.free)
 end
 

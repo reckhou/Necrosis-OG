@@ -66,10 +66,11 @@ local function StoneMacro(kind, limit)
     local stone = Stones.Definition(kind)
     local held = Stones.State()
     local id = Core.HighestKnown(Core.SPELLS[stone.create], Buttons.IsKnown)
-    local spell = id and SpellName(id)
+    local spell = id and ns.Game.SpellCastName(id)
     local createLine = not held[kind] and spell and ("/cast " .. spell) or nil
     local selfOnly = stone.onFriend and Stones.TargetIsNotPlayer()
-    return Core.BoundMacro(Stones.List(kind), stone.onFriend, held[kind] and held[kind].id, createLine, limit, selfOnly)
+    return Core.BoundMacro(Stones.List(kind), stone.onFriend, held[kind] and held[kind].id, createLine, limit, selfOnly,
+        Core.StonesOfCreate(kind, id))
 end
 
 Bindings.StoneMacro = StoneMacro

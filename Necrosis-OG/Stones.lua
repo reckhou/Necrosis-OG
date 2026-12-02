@@ -196,7 +196,7 @@ function Stones.TargetIsNotPlayer()
 end
 
 function Stones.SoulstoneCreate(createId)
-    local name = createId and ns.Game.SpellName(createId)
+    local name = createId and ns.Game.SpellCastName(createId)
     if not name then return nil end
     return { name = name, bestId = Core.SoulstoneOfCreate(createId) }
 end
