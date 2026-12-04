@@ -12,7 +12,7 @@
 ## Notes-zhCN: 一个经典球体。术士的必备工具。
 ## Category: Class
 ## IconTexture: Interface\AddOns\Necrosis-OG\Media\UI\AddonIcon
-## Version: 2.4.0
+## Version: 2.5.0
 ## X-License: GPL-2.0-or-later
 ## X-Discord-Icon: Discord glyph from Font Awesome Free (https://fontawesome.com/icons/discord), rasterised under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 ## X-Website: https://github.com/reckhou/Necrosis-OG
@@ -60,6 +60,10 @@ Core\Spells.lua
 Core\Rings.lua
 Core\Layout.lua
 Core\Timers.lua
+SmartRotation\Core\Spells.lua
+SmartRotation\Core\Timers.lua
+SmartRotation\Core\Presets.lua
+SmartRotation\Core\Rotation.lua
 Core\Bars.lua
 Core\Speech.lua
 Core\Demo.lua
@@ -68,6 +72,7 @@ Core\Orbs.lua
 Core\Soulstone.lua
 Core\Summon.lua
 Game.lua
+SmartRotation\Engine\Game.lua
 Tips.lua
 Sounds.lua
 Dialog.lua
@@ -91,6 +96,8 @@ Timers.lua
 Debuffs.lua
 MissingDebuffs.lua
 ActionButtons.lua
+SmartRotation\Engine\ActionButtons.lua
+SmartRotation\Engine\BarHighlight.lua
 BarHighlight.lua
 SacrificeGlow.lua
 Alerts.lua

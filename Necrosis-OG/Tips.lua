@@ -29,6 +29,7 @@ local LABEL = { 1, 0.82, 0 }
 local BODY = { 1, 1, 1 }
 local NOTE = { 0.6, 0.6, 0.6 }
 local GOOD = { 0.5, 1, 0.5 }
+local FEL = { 0.45, 1, 0.1 }
 
 local function Hex(c)
     return string.format("|cff%02x%02x%02x", math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5),
@@ -71,6 +72,10 @@ end
 
 function Tips.Good(tooltip, text)
     if text and text ~= "" then tooltip:AddLine(Mark(text, Hex(GOOD)), GOOD[1], GOOD[2], GOOD[3], true) end
+end
+
+function Tips.Fel(tooltip, text)
+    if text and text ~= "" then tooltip:AddLine(Mark(text, Hex(FEL)), FEL[1], FEL[2], FEL[3], true) end
 end
 
 function Tips.Pair(tooltip, label, value)

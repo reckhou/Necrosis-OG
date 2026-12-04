@@ -1,0 +1,1258 @@
+-- Necrosis OG: a Warlock add-on for World of Warcraft: Forever.
+-- Copyright (C) 2026 reckhou
+-- A remake of Necrosis LdC (Infernal, Lomig and Nyx).
+-- Original sphere skins by Eliah. Includes high-resolution artwork from
+-- Necrosis Classic, with thanks to kricklen, and to urnati for the artwork
+-- update in 7.2.
+--
+-- This program is free software. You can redistribute it and modify it
+-- under the terms of the GNU General Public License as published by the
+-- Free Software Foundation, either version 2 of the License or any later version.
+--
+-- This program is distributed in the hope that it will be useful, but WITHOUT ANY
+-- WARRANTY, including the implied warranties of MERCHANTABILITY and FITNESS FOR
+-- A PARTICULAR PURPOSE. See the GNU General Public License for details.
+--
+-- You should have received a copy of the GNU General Public License with this
+-- program. If you did not, see <https://www.gnu.org/licenses/>.
+--
+-- SPDX-License-Identifier: GPL-2.0-or-later
+
+local _, ns = ...
+local Core, Game = ns.Core, ns.Game
+local Plain, IsSecret = Game.Plain, Game.IsSecret
+
+local BarHighlight = ns.BarHighlight or {}
+ns.BarHighlight = BarHighlight
+
+local FILTER = "HARMFUL|PLAYER"
+local LAYOUT = "DisableUntrustedLayoutScriptsTemplate"
+
+local config = {}
+local families = {}
+local glows = {}
+local shown = {}
+local nativeRequired = false
+local PROC_SPELLS = { shadowTrance = "shadowBolt", decimation = "soulFire" }
+local procIds = {}
+for key, spell in pairs(PROC_SPELLS) do
+    for _, id in ipairs(Core.SPELLS[spell]) do procIds[id] = key end
+end
+
+local procOn = {}
+local procGlows = {}
+local procShown = {}
+local scanPending = false
+
+local WRACK_IDS = Core.SpellIdSet({ "wrack" })
+local wrackKnown = false
+local channelling = false
+local wrackStart, wrackEnd, wrackGcdEnd
+local wrackEnds = {}
+local channelMode
+local procActive = {}
+local rotGlows = {}
+local rotShown = {}
+local dimGlows = {}
+local dimShown = {}
+local blingFrames = {}
+local estimates = {}
+local lengths = {}
+local rotationTicker
+local siphonPlace
+local typeImmune = false
+local textImmune = false
+local immuneGuids = {}
+local siphonCastAt = -100
+local siphonSkipped = false
+local earlyPlace
+local demoSet
+local lastCast
+local initialized = false
+local eventsFrame
+
+local function AdapterEnabled()
+    return type(config.enabled) ~= "function" or config.enabled() == true
+end
+
+local function AdapterWrackEnabled()
+    return type(config.wrackEnabled) ~= "function" or config.wrackEnabled() == true
+end
+
+local function AdapterPreset()
+    if type(config.preset) == "function" then return Core.PresetKeyOrDefault(config.preset()) end
+    return Core.DEFAULT_PRESET
+end
+
+local function AdapterTrackOff()
+    if type(config.trackOff) == "function" then return config.trackOff() or {} end
+    return {}
+end
+
+local function AdapterTrackOrder()
+    if type(config.trackOrder) == "function" then return config.trackOrder() or {} end
+    return {}
+end
+
+local function Knows(id) return Plain(C_SpellBook and C_SpellBook.IsSpellKnown, id) == true end
+local function KnowsFamily(id) return Knows(id) or Plain(IsPlayerSpell, id) == true end
+
+local function ReadFamilies()
+    families = {}
+    local trackOff, trackOrder = AdapterTrackOff(), AdapterTrackOrder()
+    for _, slot in ipairs(Core.EnemySlotsKnown(KnowsFamily, false, trackOff, trackOrder)) do
+        local family = { key = slot.key, ids = Core.SpellIdSet(slot.keys), casts = {}, spells = {} }
+        if slot.talent then
+            family.brand = Game.SpellName(Core.SEARING_PAIN)
+            local name = Game.SpellName(Core.SPELLS[slot.keys[1]][1])
+            if name then family.spells[1] = { name = name, ranks = Core.SPELLS[slot.keys[1]], key = slot.keys[1] } end
+        else
+            for _, key in ipairs(slot.keys) do
+                for _, id in ipairs(Core.SPELLS[key]) do family.casts[id] = true end
+                local name = Game.SpellName(Core.HighestKnown(Core.SPELLS[key], Knows))
+                if name then family.spells[#family.spells + 1] = { name = name, ranks = Core.SPELLS[key], key = key } end
+            end
+        end
+        families[#families + 1] = family
+    end
+    siphonPlace = nil
+    for place, family in ipairs(families) do
+        if family.key == "siphonLife" then siphonPlace = place end
+    end
+    wrackKnown = false
+    for id in pairs(WRACK_IDS) do wrackKnown = wrackKnown or KnowsFamily(id) end
+end
+
+local function HelperOn()
+    return wrackKnown and AdapterEnabled() and AdapterWrackEnabled()
+end
+
+local function UpdateReadability()
+    nativeRequired = C_Secrets ~= nil and Plain(C_Secrets.ShouldAurasBeSecret) ~= false
+    if nativeRequired or not (C_Secrets and C_Secrets.ShouldSpellAuraBeSecret) then return end
+    for _, family in ipairs(families) do
+        for _, spell in ipairs(family.spells) do
+            for _, id in ipairs(spell.ranks) do
+                if Plain(C_Secrets.ShouldSpellAuraBeSecret, id) ~= false then
+                    nativeRequired = true
+                    return
+                end
+            end
+        end
+    end
+end
+
+local function PlaceOfSpell(spellID)
+    local name
+    for place, family in ipairs(families) do
+        if family.casts[spellID] then return place end
+        if family.brand then
+            name = name or Game.SpellName(spellID)
+            if name == family.brand then return place end
+        end
+    end
+    return nil
+end
+
+local function ActionSpell(slot)
+    if type(slot) ~= "number" or IsSecret(slot) then return nil end
+    local ok, kind, id, sub = pcall(GetActionInfo, slot)
+    if not ok or IsSecret(kind) or IsSecret(id) or IsSecret(sub) then return nil end
+    if kind == "spell" or (kind == "macro" and sub == "spell") then
+        if type(id) == "number" then return id end
+    end
+    return nil
+end
+
+local function NewContainer(parent, family, width)
+    local container = CreateFrame("AuraContainer", nil, parent, "CustomAuraContainerTemplate," .. LAYOUT)
+    container:SetEnabled(false)
+    container:EnableMouse(false)
+    container:SetAlpha(0)
+    container:SetFlowLayoutAxis(AnchorUtil.FlowLayoutAxis.Horizontal)
+    container:SetFlowLayoutAnchorPoint("TOPLEFT")
+    container:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Right, AnchorUtil.FlowDirection.Down)
+    container:SetFlowLayoutPadding(0, 0, 0, 0)
+    container:SetFlowLayoutMaximumLineSize(width + 1)
+    container:AddAuraGroup(family.key, FILTER, {
+        maxFrameCount = 1, candidateFilters = { includeSpellIDs = family.ids },
+        layout = { elementWidth = width, elementHeight = 1, elementSpacing = 0, lineSpacing = 0 },
+        initializeFrame = function(element)
+            element:SetSize(1, 1)
+            element:EnableMouse(false)
+        end,
+    })
+    return container
+end
+
+local function Now() return Plain(GetTime) or 0 end
+
+local function GetBling(button)
+    local bling = blingFrames[button]
+    if bling then return bling end
+    local width, height = button:GetSize()
+    local frame = CreateFrame("Frame", nil, button)
+    frame:EnableMouse(false)
+    frame:SetSize(width * Core.BLING_SCALE, height * Core.BLING_SCALE)
+    frame:SetPoint("CENTER", button, "CENTER", 0, 0)
+    if frame.SetFrameLevel and button.GetFrameLevel then
+        frame:SetFrameLevel((button:GetFrameLevel() or 0) + 20)
+    end
+    local c = Core.BLING_COLOUR
+    local tex = frame.CreateTexture and frame:CreateTexture(nil, "OVERLAY")
+    local anim
+    if tex then
+        if tex.SetAllPoints then
+            tex:SetAllPoints(frame)
+        else
+            tex:SetSize(width * Core.BLING_SCALE, height * Core.BLING_SCALE)
+            tex:SetPoint("CENTER", frame, "CENTER", 0, 0)
+        end
+        if tex.SetTexture then tex:SetTexture(Core.BLING_TEXTURE) end
+        if tex.SetVertexColor then tex:SetVertexColor(c[1], c[2], c[3], 1) end
+        if tex.SetBlendMode then tex:SetBlendMode("ADD") end
+        if tex.SetAlpha then tex:SetAlpha(0) end
+        if tex.CreateAnimationGroup then
+            anim = tex:CreateAnimationGroup()
+            if anim.SetLooping then anim:SetLooping("NONE") end
+            local total = Core.BLING_IN_SECONDS + Core.BLING_OUT_SECONDS
+            local rot = anim:CreateAnimation("Rotation")
+            if rot.SetDegrees then rot:SetDegrees(Core.BLING_DEGREES) end
+            rot:SetDuration(total)
+            rot:SetOrder(1)
+            local popIn = anim:CreateAnimation("Scale")
+            if popIn.SetOrigin then popIn:SetOrigin("CENTER", 0, 0) end
+            if popIn.SetScaleFrom then popIn:SetScaleFrom(0.55, 0.55) end
+            if popIn.SetScaleTo then popIn:SetScaleTo(1.15, 1.15) end
+            popIn:SetDuration(Core.BLING_IN_SECONDS)
+            popIn:SetOrder(1)
+            if popIn.SetSmoothing then popIn:SetSmoothing("OUT") end
+            local popOut = anim:CreateAnimation("Scale")
+            if popOut.SetOrigin then popOut:SetOrigin("CENTER", 0, 0) end
+            if popOut.SetScaleFrom then popOut:SetScaleFrom(1.15, 1.15) end
+            if popOut.SetScaleTo then popOut:SetScaleTo(0.85, 0.85) end
+            popOut:SetDuration(Core.BLING_OUT_SECONDS)
+            popOut:SetOrder(2)
+            if popOut.SetSmoothing then popOut:SetSmoothing("IN") end
+            local fadeIn = anim:CreateAnimation("Alpha")
+            fadeIn:SetFromAlpha(0)
+            fadeIn:SetToAlpha(Core.BLING_ALPHA_MAX)
+            fadeIn:SetDuration(Core.BLING_IN_SECONDS)
+            fadeIn:SetOrder(1)
+            if fadeIn.SetSmoothing then fadeIn:SetSmoothing("OUT") end
+            local fadeOut = anim:CreateAnimation("Alpha")
+            fadeOut:SetFromAlpha(Core.BLING_ALPHA_MAX)
+            fadeOut:SetToAlpha(0)
+            fadeOut:SetDuration(Core.BLING_OUT_SECONDS)
+            fadeOut:SetOrder(2)
+            if fadeOut.SetSmoothing then fadeOut:SetSmoothing("IN") end
+        end
+    end
+    local coreTex = frame.CreateTexture and frame:CreateTexture(nil, "OVERLAY")
+    local coreAnim
+    if coreTex then
+        coreTex:SetSize(width, height)
+        coreTex:SetPoint("CENTER", frame, "CENTER", 0, 0)
+        if coreTex.SetColorTexture then coreTex:SetColorTexture(c[1], c[2], c[3], 1) end
+        if coreTex.SetBlendMode then coreTex:SetBlendMode("ADD") end
+        if coreTex.SetAlpha then coreTex:SetAlpha(0) end
+        if button.IconMask and coreTex.AddMaskTexture then pcall(coreTex.AddMaskTexture, coreTex, button.IconMask) end
+        if coreTex.CreateAnimationGroup then
+            coreAnim = coreTex:CreateAnimationGroup()
+            if coreAnim.SetLooping then coreAnim:SetLooping("NONE") end
+            local coreIn = coreAnim:CreateAnimation("Alpha")
+            coreIn:SetFromAlpha(0)
+            coreIn:SetToAlpha(Core.BLING_FLASH_ALPHA)
+            coreIn:SetDuration(0.07)
+            coreIn:SetOrder(1)
+            if coreIn.SetSmoothing then coreIn:SetSmoothing("OUT") end
+            local coreOut = coreAnim:CreateAnimation("Alpha")
+            coreOut:SetFromAlpha(Core.BLING_FLASH_ALPHA)
+            coreOut:SetToAlpha(0)
+            coreOut:SetDuration(0.28)
+            coreOut:SetOrder(2)
+            if coreOut.SetSmoothing then coreOut:SetSmoothing("IN") end
+        end
+    end
+    bling = { frame = frame, tex = tex, anim = anim, coreTex = coreTex, coreAnim = coreAnim }
+    blingFrames[button] = bling
+    return bling
+end
+
+local function PlayBling(button)
+    local bling = GetBling(button)
+    if not bling or not bling.anim then return end
+    local now = Now()
+    if bling.lastAt and now - bling.lastAt < Core.BLING_DEBOUNCE then return end
+    bling.lastAt = now
+    if bling.anim:IsPlaying() then bling.anim:Stop() end
+    bling.anim:Play()
+    if bling.coreAnim then
+        if bling.coreAnim:IsPlaying() then bling.coreAnim:Stop() end
+        bling.coreAnim:Play()
+    end
+end
+
+local function NewGlow(button, place, all)
+    local width, height = button:GetSize()
+    local size = Core.BAR_GLOW_SIZE
+    local clip = CreateFrame("Frame", nil, button, LAYOUT)
+    clip:Hide()
+    clip:EnableMouse(false)
+    clip:SetClipsChildren(true)
+    clip:SetSize(width * size, height * size)
+    clip:SetPoint("CENTER", button, "CENTER", 0, 0)
+    local start, widths
+    if all then start, widths = Core.BarGlowAllChain(#families) else start, widths = Core.BarGlowChain(place) end
+    local chain, before = {}, nil
+    for i, length in ipairs(widths) do
+        local container = NewContainer(clip, families[i], length)
+        if before then
+            container:SetPoint("TOPLEFT", before, "TOPRIGHT", 0, 0)
+        else
+            container:SetPoint("TOPLEFT", clip, "CENTER", start, 0)
+        end
+        chain[i], before = container, container
+    end
+    local alert = CreateFrame("Frame", nil, clip, "ActionButtonSpellAlertTemplate")
+    alert:EnableMouse(false)
+    alert:SetSize(width * size, height * size)
+    return { button = button, place = place, all = all, clip = clip, chain = chain, alert = alert }
+end
+
+local function Skipped(place)
+    return siphonSkipped and place ~= nil and place == siphonPlace
+end
+
+local function ShiftOf(glow)
+    if not siphonSkipped or not siphonPlace then return 0 end
+    if glow.all or siphonPlace < glow.place then return Core.BAR_GLOW_STEP end
+    return 0
+end
+
+local function Play(glow, allowBling)
+    local loop = glow.alert.ProcLoop
+    if loop and not loop:IsPlaying() then loop:Play() end
+    if allowBling and not glow.lit then
+        glow.lit = true
+        PlayBling(glow.button)
+    elseif not allowBling then
+        glow.lit = true
+    end
+end
+
+local function ResetLit(glow)
+    glow.lit = false
+end
+
+local function Place(glow, native, early)
+    early = native and early or false
+    local shift = native and ShiftOf(glow) or 0
+    if glow.native == native and glow.shift == shift and glow.early == early then return end
+    glow.alert:ClearAllPoints()
+    local links = #glow.chain - (early and 1 or 0)
+    if native and links > 0 then
+        glow.alert:SetPoint("CENTER", glow.chain[links], "TOPRIGHT", shift, 0)
+    else
+        glow.alert:SetPoint("CENTER", glow.clip, "CENTER", 0, 0)
+    end
+    glow.native, glow.shift, glow.early = native, shift, early
+end
+
+local function Watch(glow, on)
+    for _, container in ipairs(glow.chain) do
+        if on then
+            container:SetUnit("target")
+            container:SetEnabled(true)
+            container:UpdateAllAuras()
+        else
+            container:SetEnabled(false)
+        end
+    end
+    glow.watching = on
+end
+
+local function Stop(glow)
+    ResetLit(glow)
+    glow.clip:Hide()
+    if glow.watching then Watch(glow, false) end
+end
+
+local function IsOn(family)
+    for _, spell in ipairs(family.spells) do
+        local ok, aura = pcall(C_UnitAuras.GetAuraDataBySpellName, "target", spell.name, FILTER)
+        if not ok or IsSecret(aura) then return nil end
+        if aura ~= nil then return true end
+    end
+    return false
+end
+
+local function NextPlace(early)
+    for place, family in ipairs(families) do
+        if not Skipped(place) then
+            local on = IsOn(family)
+            if on == nil then return nil end
+            if not on or place == early then return place end
+        end
+    end
+    return nil
+end
+
+local function TargetGuid() return Plain(UnitGUID, "target") end
+
+local function TimeLeft(family, native, now)
+    if not native then
+        for _, spell in ipairs(family.spells) do
+            local ok, aura = pcall(C_UnitAuras.GetAuraDataBySpellName, "target", spell.name, FILTER)
+            if ok and type(aura) == "table" and not IsSecret(aura) then
+                local ends = aura.expirationTime
+                if type(ends) == "number" and not IsSecret(ends) and ends > 0 then return ends - now, spell.key, "aura" end
+            end
+        end
+    end
+    local guid = TargetGuid()
+    local cast = (estimates.target and estimates.target[family.key])
+        or (guid and estimates[guid] and estimates[guid][family.key])
+    if cast then return cast.endsAt - now, cast.spellKey, "cast" end
+    return nil
+end
+
+local function SoonPlace(native, now)
+    local latency = Game.Latency()
+    local preset = AdapterPreset()
+    for place, family in ipairs(families) do
+        local left, spellKey
+        if not Skipped(place) then left, spellKey = TimeLeft(family, native, now) end
+        if left and left > 0 then
+            local lead = Core.PresetFlashLead(family.key, spellKey, preset)
+            if lead > 0 and left <= Core.AddLatency(lead, latency) then return place end
+        end
+    end
+    return nil
+end
+
+local function CastTime(family, spellKey)
+    local id = family.brand
+    if not id then
+        local spell = family.spells[1]
+        for _, each in ipairs(family.spells) do
+            if each.key == spellKey then spell = each end
+        end
+        id = spell and Core.HighestKnown(spell.ranks, Knows)
+    end
+    local info = id and Plain(C_Spell and C_Spell.GetSpellInfo, id)
+    local ms = type(info) == "table" and info.castTime
+    if type(ms) ~= "number" or IsSecret(ms) then return 0 end
+    return ms / 1000
+end
+
+local function EarlyPlace(native, now)
+    if demoSet or HelperOn() then return nil end
+    local latency = Game.Latency()
+    for place, family in ipairs(families) do
+        local left, spellKey
+        if not Skipped(place) then left, spellKey = TimeLeft(family, native, now) end
+        if left and left > 0 then
+            local cast = CastTime(family, spellKey)
+            if cast > 0 and left <= Core.AddLatency(cast, latency) then return place end
+        end
+    end
+    return nil
+end
+
+local function DebuffLength(spellID, family)
+    if family.brand then return Core.DEMONIC_BRAND_SECONDS end
+    if lengths[spellID] == nil then
+        lengths[spellID] = Core.ParseDebuffLength(Plain(C_Spell and C_Spell.GetSpellDescription, spellID))
+    end
+    return lengths[spellID]
+end
+
+local function OnCast(spellID)
+    if type(spellID) ~= "number" or IsSecret(spellID) then
+        lastCast = "secret"
+        return
+    end
+    local place = PlaceOfSpell(spellID)
+    lastCast = tostring(spellID)
+    if not place then return end
+    if place == siphonPlace then siphonCastAt = Now() end
+    local family = families[place]
+    local length = DebuffLength(spellID, family)
+    lastCast = lastCast .. " " .. family.key .. " " .. tostring(length)
+    if not length then return end
+    local cast = { endsAt = Now() + length - Game.Latency() / 2,
+        spellKey = family.brand and "demonicBrand" or Core.EnemySlotSpellKey(family.key, spellID) }
+    for _, key in ipairs({ "target", TargetGuid() or "target" }) do
+        estimates[key] = estimates[key] or {}
+        estimates[key][family.key] = cast
+    end
+end
+
+local function SetSiphonSkipped()
+    local skipped = typeImmune or textImmune
+    if skipped == siphonSkipped then return false end
+    siphonSkipped = skipped
+    if type(config.onSiphonImmune) == "function" then
+        config.onSiphonImmune(skipped)
+    end
+    return true
+end
+
+local function ReadTargetImmunity()
+    local guid = TargetGuid()
+    textImmune = guid ~= nil and immuneGuids[guid] == true
+    typeImmune = false
+    local ok, _, typeID = pcall(UnitCreatureType, "target")
+    if ok and not IsSecret(typeID) and type(typeID) == "number" then
+        typeImmune = Core.SIPHON_IMMUNE_TYPES[typeID] == true
+    end
+    return SetSiphonSkipped()
+end
+
+local function OnTargetCombat(action, school)
+    if IsSecret(action) or IsSecret(school) or not Core.IsImmuneText(action, school) then return false end
+    if siphonPlace == nil or Now() - siphonCastAt > Core.TIMER_RESIST_WINDOW then return false end
+    textImmune = true
+    local guid = TargetGuid()
+    if guid then immuneGuids[guid] = true end
+    return SetSiphonSkipped()
+end
+
+local function PruneEstimates()
+    local now = Now()
+    for key, casts in pairs(estimates) do
+        local any = false
+        for family, cast in pairs(casts) do
+            if cast.endsAt <= now then casts[family] = nil else any = true end
+        end
+        if not any then estimates[key] = nil end
+    end
+end
+
+local function DemoNextPlace()
+    if not demoSet then return nil end
+    local allFamilies = type(config.demoAllFamilies) == "function" and config.demoAllFamilies()
+        or Core.EnemySlotsKnown(KnowsFamily, true, AdapterTrackOff(), AdapterTrackOrder())
+    return Core.DemoMissingNext(demoSet, allFamilies, families)
+end
+
+local function TargetOk()
+    if not AdapterEnabled() then return false end
+    if demoSet then return true end
+    return Plain(UnitCanAttack, "player", "target") == true
+        and Plain(UnitIsDeadOrGhost, "target") == false
+end
+
+local function ReadWrackChannel()
+    local now = Now()
+    local start, stop
+    if type(UnitChannelInfo) == "function" then
+        local ok, _, _, _, startMS, endMS = pcall(UnitChannelInfo, "player")
+        if ok and type(startMS) == "number" and type(endMS) == "number"
+            and not IsSecret(startMS) and not IsSecret(endMS) and endMS > startMS then
+            start, stop = startMS / 1000, endMS / 1000
+        end
+    end
+    if not start then
+        start, stop = now, now + Core.WRACK_DURATION
+    end
+    local gcd = Core.WRACK_GCD_FALLBACK
+    if C_Spell and type(C_Spell.GetSpellCooldown) == "function" then
+        local info = Plain(C_Spell.GetSpellCooldown, Core.GLOBAL_COOLDOWN_SPELL)
+        local dur = type(info) == "table" and info.duration
+        if type(dur) == "number" and not IsSecret(dur) and dur > 0 and dur <= Core.WRACK_GCD_FALLBACK then
+            gcd = dur
+        end
+    end
+    wrackStart, wrackEnd, wrackGcdEnd = start, stop, start + gcd
+    wrackEnds = {}
+    local native = not demoSet and (Game.InCombat() or nativeRequired)
+    for place, family in ipairs(families) do
+        if not Skipped(place) then
+            local left, spellKey = TimeLeft(family, native, now)
+            if left then wrackEnds[family.key] = { endsAt = now + left, spellKey = spellKey } end
+        end
+    end
+end
+
+local function ChannelPlan(native, now)
+    if demoSet or not (HelperOn() and TargetOk() and channelling) then return nil end
+    local latency = Game.Latency()
+    local preset = AdapterPreset()
+    local prepLead = Core.AddLatency(Core.PREP_LEAD_SECONDS, latency)
+    local dots, unestimated = {}, false
+    for place, family in ipairs(families) do
+        if not Skipped(place) then
+            local left, spellKey = TimeLeft(family, native, now)
+            if not left then
+                local snap = wrackEnds[family.key]
+                if snap then left, spellKey = snap.endsAt - now, snap.spellKey end
+            end
+            if left then
+                local lead = Core.AddLatency(Core.PresetFlashLead(family.key, spellKey, preset), latency)
+                dots[#dots + 1] = {
+                    place = place,
+                    family = family.key,
+                    spellKey = spellKey,
+                    endTime = now + left,
+                    lead = lead,
+                }
+            else
+                unestimated = true
+            end
+        end
+    end
+    return Core.WrackChannelPlan({
+        now = now,
+        wrackStart = wrackStart,
+        wrackEnd = wrackEnd,
+        gcdEnd = wrackGcdEnd,
+        prepLead = prepLead,
+        preset = preset,
+        bolt = procActive.shadowTrance == true,
+        dots = dots,
+        unestimated = unestimated,
+    })
+end
+
+local function NonWrackPrepPlan(native, now)
+    if demoSet or HelperOn() or not TargetOk() or earlyPlace ~= nil then return nil end
+    if not native and NextPlace() ~= nil then return nil end
+    local latency = Game.Latency()
+    local prepLead = Core.AddLatency(Core.PREP_LEAD_SECONDS, latency)
+    local dots = {}
+    for place, family in ipairs(families) do
+        if not Skipped(place) then
+            local left, spellKey = TimeLeft(family, native, now)
+            if not left or left <= 0 then return nil end
+            local cast = CastTime(family, spellKey)
+            local trigger = cast > 0 and Core.AddLatency(cast, latency) or 0
+            dots[#dots + 1] = { place = place, left = left, trigger = trigger }
+        end
+    end
+    return Core.NonWrackPrep(dots, prepLead)
+end
+
+local function CooldownOf(button)
+    if button.cooldown then return button.cooldown end
+    local name = button.GetName and button:GetName()
+    return name and _G[name .. "Cooldown"] or nil
+end
+
+local function SetSwipeHidden(dim, hidden)
+    hidden = hidden == true
+    if dim.swipeHidden == hidden then return end
+    dim.swipeHidden = hidden
+    local cd = CooldownOf(dim.button)
+    if cd and cd.SetDrawSwipe then
+        pcall(cd.SetDrawSwipe, cd, not hidden)
+    end
+end
+
+local function NewDimMask(button, place)
+    local family = families[place]
+    local width, height = button:GetSize()
+    local clip = CreateFrame("Frame", nil, button, LAYOUT)
+    clip:Hide()
+    clip:EnableMouse(false)
+    clip:SetClipsChildren(true)
+    clip:SetSize(width, height)
+    clip:SetPoint("CENTER", button, "CENTER", 0, 0)
+    local container = NewContainer(clip, family, Core.BAR_GLOW_STEP)
+    container:SetPoint("TOPLEFT", clip, "CENTER", -Core.BAR_GLOW_STEP, 0)
+    local mask = CreateFrame("Frame", nil, clip, LAYOUT)
+    mask:EnableMouse(false)
+    mask:SetSize(width, height)
+    local c = Core.DIM_COLOUR
+    if mask.CreateTexture then
+        local tex = mask:CreateTexture(nil, "OVERLAY")
+        if tex.SetColorTexture then tex:SetColorTexture(c[1], c[2], c[3], Core.DIM_ALPHA) end
+        if tex.SetBlendMode then tex:SetBlendMode("BLEND") end
+        if tex.SetAllPoints then
+            tex:SetAllPoints(mask)
+        else
+            tex:SetPoint("TOPLEFT", mask, "TOPLEFT", 0, 0)
+            tex:SetPoint("BOTTOMRIGHT", mask, "BOTTOMRIGHT", 0, 0)
+        end
+        if button.IconMask and tex.AddMaskTexture then pcall(tex.AddMaskTexture, tex, button.IconMask) end
+        mask.tex = tex
+    end
+    local ring = CreateFrame("Frame", nil, button)
+    ring:Hide()
+    ring:EnableMouse(false)
+    local rw, rh = width * Core.RING_SIZE_MULT, height * Core.RING_SIZE_MULT
+    ring:SetSize(rw, rh)
+    ring:SetPoint("CENTER", button, "CENTER", 0, 0)
+    if ring.SetFrameLevel and button.GetFrameLevel then
+        ring:SetFrameLevel((button:GetFrameLevel() or 0) + 15)
+    end
+    local ringAnim, ringScale, ringAlpha
+    if ring.CreateTexture then
+        local rc = Core.RING_COLOUR
+        local ringTex = ring:CreateTexture(nil, "OVERLAY")
+        ringTex:SetSize(rw, rh)
+        ringTex:SetPoint("CENTER", ring, "CENTER", 0, 0)
+        if ringTex.SetTexture then ringTex:SetTexture(Core.RING_TEXTURE) end
+        if ringTex.SetVertexColor then ringTex:SetVertexColor(rc[1], rc[2], rc[3], 1) end
+        if ringTex.SetBlendMode then ringTex:SetBlendMode("ADD") end
+        if ringTex.SetAlpha then ringTex:SetAlpha(Core.RING_ALPHA_MIN) end
+        ring.tex = ringTex
+        if ringTex.CreateAnimationGroup then
+            ringAnim = ringTex:CreateAnimationGroup()
+            if ringAnim.SetLooping then ringAnim:SetLooping("NONE") end
+            if ringAnim.SetToFinalAlpha then ringAnim:SetToFinalAlpha(true) end
+            ringScale = ringAnim:CreateAnimation("Scale")
+            if ringScale.SetOrigin then ringScale:SetOrigin("CENTER", 0, 0) end
+            ringScale:SetOrder(1)
+            if ringScale.SetSmoothing then ringScale:SetSmoothing("IN") end
+            ringAlpha = ringAnim:CreateAnimation("Alpha")
+            ringAlpha:SetOrder(1)
+            if ringAlpha.SetSmoothing then ringAlpha:SetSmoothing("OUT") end
+            if ringAnim.SetScript then
+                ringAnim:SetScript("OnFinished", function()
+                    if ringTex.SetAlpha then ringTex:SetAlpha(0) end
+                    ring:Hide()
+                end)
+            end
+        end
+    end
+    return { button = button, place = place, clip = clip, container = container, mask = mask,
+        ring = ring, ringAnim = ringAnim, ringScale = ringScale, ringAlpha = ringAlpha }
+end
+
+local function PlaceDim(dim, native)
+    if dim.native == native then return end
+    dim.mask:ClearAllPoints()
+    if native then
+        dim.mask:SetPoint("CENTER", dim.container, "TOPRIGHT", 0, 0)
+    else
+        dim.mask:SetPoint("CENTER", dim.clip, "CENTER", 0, 0)
+    end
+    dim.native = native
+end
+
+local function WatchDim(dim, on)
+    if on then
+        dim.container:SetUnit("target")
+        dim.container:SetEnabled(true)
+        dim.container:UpdateAllAuras()
+    else
+        dim.container:SetEnabled(false)
+    end
+    dim.watching = on
+end
+
+local function StopDimFade(dim)
+    if dim.ringAnim and dim.ringAnim:IsPlaying() then dim.ringAnim:Stop() end
+    if dim.ring then dim.ring:Hide() end
+end
+
+local function StopDim(dim)
+    StopDimFade(dim)
+    dim.state = nil
+    dim.clip:Hide()
+    SetSwipeHidden(dim, false)
+    if dim.watching then WatchDim(dim, false) end
+end
+
+local function DimPhase(family, place, native, now, cue)
+    if cue and cue.mode == "break" and cue.place == place then
+        return "ready", 0, 0, Core.DIM_LIGHTUP_LEAD
+    end
+    if cue and cue.mode == "prep" and cue.kind == "refresh" and cue.place == place then
+        return "lighting", cue.left, cue.left, Core.DIM_LIGHTUP_LEAD
+    end
+    local left, spellKey = TimeLeft(family, native, now)
+    if not left then return "dim", nil, nil, Core.DIM_LIGHTUP_LEAD end
+    local latency = Game.Latency()
+    local trigger
+    if HelperOn() then
+        trigger = Core.AddLatency(Core.PresetFlashLead(family.key, spellKey, AdapterPreset()), latency)
+    else
+        local cast = CastTime(family, spellKey)
+        trigger = cast > 0 and Core.AddLatency(cast, latency) or 0
+    end
+    local lead = Core.DIM_LIGHTUP_LEAD
+    local rem = left - trigger
+    if rem <= 0 then return "ready", 0, left, lead end
+    if rem <= lead then return "lighting", rem, left, lead end
+    return "dim", rem, left, lead
+end
+
+local function RefreshDims(native, now, cue, resync)
+    local target = TargetOk() and not demoSet
+    for _, dim in ipairs(dimShown) do
+        local family = families[dim.place]
+        if not target or not family or Skipped(dim.place) then
+            StopDim(dim)
+        else
+            local phase, rem, left, lead = DimPhase(family, dim.place, native, now, cue)
+            if not native and IsOn(family) ~= true then phase = "ready" end
+            if phase == "ready" then
+                local wasDimmed = dim.state == "dim" or dim.state == "lighting"
+                StopDimFade(dim)
+                dim.clip:Hide()
+                SetSwipeHidden(dim, false)
+                if dim.watching then WatchDim(dim, false) end
+                dim.state = "ready"
+                if wasDimmed then PlayBling(dim.button) end
+            elseif phase == "lighting" then
+                if native then
+                    PlaceDim(dim, true)
+                    if not dim.watching or resync then WatchDim(dim, true) end
+                else
+                    if dim.watching then WatchDim(dim, false) end
+                    PlaceDim(dim, false)
+                end
+                dim.clip:Show()
+                SetSwipeHidden(dim, false)
+                local frac = math.max(0, math.min(1, (rem or 0) / math.max(0.05, lead or Core.DIM_LIGHTUP_LEAD)))
+                if dim.state ~= "lighting" then
+                    dim.state = "lighting"
+                    local dur = math.max(0.05, rem or 0.05)
+                    if dim.ring then dim.ring:Show() end
+                    if dim.ringAnim and dim.ringScale and dim.ringAlpha then
+                        if dim.ringAnim:IsPlaying() then dim.ringAnim:Stop() end
+                        local endScale = 1 / Core.RING_SIZE_MULT
+                        local startScale = endScale + (1 - endScale) * frac
+                        local startAlpha = Core.RING_ALPHA_MIN + (Core.RING_ALPHA_MAX - Core.RING_ALPHA_MIN) * (1 - frac)
+                        if dim.ring.tex and dim.ring.tex.SetAlpha then dim.ring.tex:SetAlpha(startAlpha) end
+                        if dim.ringScale.SetScaleFrom then dim.ringScale:SetScaleFrom(startScale, startScale) end
+                        if dim.ringScale.SetScaleTo then dim.ringScale:SetScaleTo(endScale, endScale) end
+                        dim.ringScale:SetDuration(dur)
+                        dim.ringAlpha:SetFromAlpha(startAlpha)
+                        dim.ringAlpha:SetToAlpha(Core.RING_ALPHA_MAX)
+                        dim.ringAlpha:SetDuration(dur)
+                        dim.ringAnim:Play()
+                    end
+                end
+            else
+                if native then
+                    PlaceDim(dim, true)
+                    if not dim.watching or resync then WatchDim(dim, true) end
+                else
+                    if dim.watching then WatchDim(dim, false) end
+                    PlaceDim(dim, false)
+                end
+                if dim.state ~= "dim" then
+                    StopDimFade(dim)
+                    dim.state = "dim"
+                end
+                dim.clip:Show()
+                SetSwipeHidden(dim, (not native) or (left ~= nil and left > 0))
+            end
+        end
+    end
+end
+
+local function BoltFirst()
+    return HelperOn() and TargetOk() and not (not demoSet and channelling) and procActive.shadowTrance == true
+end
+
+local function RefreshRotation()
+    local active = HelperOn() and TargetOk()
+    local native = not demoSet and (Game.InCombat() or nativeRequired)
+    local choice, soon
+    if active then
+        soon = not demoSet and SoonPlace(native, Now()) or nil
+        local missing
+        if demoSet then missing = DemoNextPlace() elseif not native then missing = NextPlace() end
+        choice = Core.RotationChoice({ channelling = not demoSet and channelling or false, missing = missing,
+            soon = soon, bolt = procActive.shadowTrance == true })
+    end
+    local boltFirst = BoltFirst()
+    for _, glow in ipairs(rotShown) do
+        if active and native then
+            if not glow.watching then Watch(glow, true) end
+        elseif glow.watching then
+            Watch(glow, false)
+        end
+        Place(glow, native and not (boltFirst and glow.kind == "bolt"))
+        local on = choice ~= nil and glow.kind == choice and (choice ~= "refresh" or glow.place == soon)
+        glow.alert:SetShown(on)
+        glow.clip:SetShown(on)
+        if on then Play(glow, true) else ResetLit(glow) end
+    end
+    BarHighlight.choice = choice
+end
+
+local Refresh
+
+local function Tick()
+    local native = Game.InCombat() or nativeRequired
+    local now = Now()
+    local cue
+    if HelperOn() then
+        if channelling and TargetOk() then
+            cue = ChannelPlan(native, now)
+            local mode = cue and cue.mode or nil
+            if mode ~= channelMode then
+                Refresh()
+                return
+            end
+        else
+            RefreshRotation()
+        end
+    elseif TargetOk() then
+        if EarlyPlace(native, now) ~= earlyPlace then
+            BarHighlight.Redraw()
+            return
+        end
+    end
+    RefreshDims(native, now, cue)
+end
+
+local function UpdateTicker()
+    local glowing = shown
+    if HelperOn() then glowing = rotShown end
+    local wanted = not demoSet and TargetOk() and (#glowing > 0 or #dimShown > 0)
+    if wanted and not rotationTicker and C_Timer and C_Timer.NewTicker then
+        rotationTicker = C_Timer.NewTicker(0.1, Tick)
+    elseif not wanted and rotationTicker then
+        rotationTicker:Cancel()
+        rotationTicker = nil
+    end
+end
+
+local function NewProcGlow(button, key)
+    local width, height = button:GetSize()
+    local alert = CreateFrame("Frame", nil, button, "ActionButtonSpellAlertTemplate")
+    alert:EnableMouse(false)
+    alert:SetSize(width * Core.BAR_GLOW_SIZE, height * Core.BAR_GLOW_SIZE)
+    alert:SetPoint("CENTER", button, "CENTER", 0, 0)
+    alert:Hide()
+    return { button = button, key = key, alert = alert }
+end
+
+local function RefreshProcs()
+    local enabled = AdapterEnabled()
+    local helper = HelperOn()
+    local channel = not demoSet and channelling
+    for _, glow in ipairs(procShown) do
+        local allowed
+        if type(config.procGlowEnabled) == "function" then
+            allowed = config.procGlowEnabled(glow.key) == true
+        else
+            allowed = enabled
+        end
+        local on = allowed and procOn[glow.key] == true and not (helper and (channel or glow.key == "shadowTrance"))
+        glow.alert:SetShown(on)
+        if on then Play(glow, true) else ResetLit(glow) end
+    end
+end
+
+function BarHighlight.SetProcs(state, active)
+    procOn, procActive = {}, {}
+    for key in pairs(PROC_SPELLS) do
+        procOn[key] = state and state[key] == true or nil
+        procActive[key] = active and active[key] == true or nil
+    end
+    BarHighlight.Redraw()
+end
+
+Refresh = function(resync)
+    local target = TargetOk()
+    local native = not demoSet and (Game.InCombat() or nativeRequired)
+    local now = Now()
+    local nextPlace
+    earlyPlace = nil
+    if target then
+        earlyPlace = EarlyPlace(native, now)
+        if demoSet then nextPlace = DemoNextPlace() elseif not native then nextPlace = NextPlace(earlyPlace) end
+    end
+    local cue = ChannelPlan(native, now)
+    channelMode = cue and cue.mode or nil
+    local wrackHold = cue ~= nil and cue.mode ~= "break"
+    if type(config.onWrackChannel) == "function" then
+        config.onWrackChannel(wrackHold)
+    end
+    local hold = wrackHold or BoltFirst()
+    for _, glow in ipairs(shown) do
+        if not target then
+            Stop(glow)
+        elseif native then
+            Place(glow, true, glow.place == earlyPlace)
+            if not glow.watching or resync then Watch(glow, true) end
+            local blocked = hold or Skipped(glow.place) or (earlyPlace ~= nil and glow.place > earlyPlace)
+            glow.alert:Show()
+            glow.clip:SetShown(not blocked)
+            if not blocked then Play(glow, false) else ResetLit(glow) end
+        else
+            if glow.watching then Watch(glow, false) end
+            Place(glow, false)
+            local on = glow.place == nextPlace and not hold
+            glow.alert:SetShown(on)
+            glow.clip:SetShown(on)
+            if on then Play(glow, true) else ResetLit(glow) end
+        end
+    end
+    if resync then
+        for _, glow in ipairs(rotShown) do
+            if glow.watching then Watch(glow, true) end
+        end
+    end
+    RefreshProcs()
+    RefreshRotation()
+    RefreshDims(native, now, cue, resync)
+    UpdateTicker()
+end
+
+function BarHighlight.Redraw() Refresh() end
+
+local function Scan()
+    scanPending = false
+    local wanted, missed, procWanted, rotWanted, dimWanted = {}, false, {}, {}, {}
+    local helper = HelperOn()
+    local allKeys = {}
+    for i, family in ipairs(families) do allKeys[i] = family.key end
+    allKeys = table.concat(allKeys, ",")
+    local function Helper(button, kind, place)
+        local id = (button:GetName() or tostring(button)) .. "|" .. kind .. "|" .. (place or 0) .. "|" .. allKeys
+        local glow = rotGlows[id]
+        if not glow then
+            local ok, made = pcall(NewGlow, button, place or 0, true)
+            if ok then
+                made.kind = kind
+                glow = made
+                rotGlows[id] = glow
+            else
+                missed = true
+            end
+        end
+        if glow then rotWanted[glow] = true end
+    end
+    for _, button in ipairs(ns.ActionButtons.Bar()) do
+        local spell = ActionSpell(ns.ActionButtons.Slot(button))
+        if helper and spell then
+            if WRACK_IDS[spell] then Helper(button, "wrack") end
+            if procIds[spell] == "shadowTrance" then Helper(button, "bolt") end
+            local place = PlaceOfSpell(spell)
+            if place then Helper(button, "refresh", place) end
+        end
+        local proc = spell and procIds[spell]
+        if proc then
+            local id = (button:GetName() or tostring(button)) .. "|" .. proc
+            local ok, made = true, procGlows[id]
+            if not made then ok, made = pcall(NewProcGlow, button, proc) end
+            if ok then
+                procGlows[id] = made
+                procWanted[made] = true
+            end
+        end
+        local place = spell and PlaceOfSpell(spell)
+        if place then
+            local dimId = (button:GetName() or tostring(button)) .. "|" .. place .. "|" .. families[place].key
+            local dim = dimGlows[dimId]
+            if not dim then
+                local ok, made = pcall(NewDimMask, button, place)
+                if ok then
+                    dim = made
+                    dimGlows[dimId] = dim
+                else
+                    missed = true
+                end
+            end
+            if dim then dimWanted[dim] = true end
+            local keys = {}
+            for i = 1, place do keys[i] = families[i].key end
+            local id = (button:GetName() or tostring(button)) .. "|" .. place .. "|" .. table.concat(keys, ",")
+            local glow = glows[id]
+            if not glow then
+                local ok, made = pcall(NewGlow, button, place)
+                if ok then
+                    glow = made
+                    glows[id] = glow
+                else
+                    missed = true
+                end
+            end
+            if glow then wanted[glow] = true end
+        end
+    end
+    for _, glow in ipairs(shown) do
+        if not wanted[glow] then Stop(glow) end
+    end
+    shown = {}
+    for _, glow in pairs(glows) do
+        if wanted[glow] then shown[#shown + 1] = glow end
+    end
+    table.sort(shown, function(a, b) return a.place < b.place end)
+    for _, glow in ipairs(procShown) do
+        if not procWanted[glow] then
+            ResetLit(glow)
+            glow.alert:Hide()
+        end
+    end
+    procShown = {}
+    for glow in pairs(procWanted) do procShown[#procShown + 1] = glow end
+    for _, glow in ipairs(rotShown) do
+        if not rotWanted[glow] then Stop(glow) end
+    end
+    rotShown = {}
+    for glow in pairs(rotWanted) do rotShown[#rotShown + 1] = glow end
+    for _, dim in ipairs(dimShown) do
+        if not dimWanted[dim] then StopDim(dim) end
+    end
+    dimShown = {}
+    for dim in pairs(dimWanted) do dimShown[#dimShown + 1] = dim end
+    RefreshProcs()
+    BarHighlight.retry = missed
+    Refresh(true)
+end
+
+local function ScanSoon()
+    if scanPending then return end
+    scanPending = true
+    C_Timer.After(0, Scan)
+end
+
+local function LoadLengths()
+    for _, family in ipairs(families) do
+        for _, spell in ipairs(family.spells) do
+            local id = Core.HighestKnown(spell.ranks, Knows)
+            if id then DebuffLength(id, family) end
+        end
+    end
+end
+
+function BarHighlight.Rebuild()
+    if not initialized then return end
+    ReadFamilies()
+    LoadLengths()
+    UpdateReadability()
+    Scan()
+end
+
+function BarHighlight.SetDemoSet(set)
+    demoSet = set
+    if initialized then Refresh(true) end
+end
+
+function BarHighlight.Configure(adapter)
+    config = type(adapter) == "table" and adapter or {}
+end
+
+function BarHighlight.HelperOn() return HelperOn() end
+function BarHighlight.PresetKey() return AdapterPreset() end
+function BarHighlight.Shown() return shown end
+function BarHighlight.ProcShown() return procShown end
+function BarHighlight.HelperShown() return rotShown end
+function BarHighlight.DimShown() return dimShown end
+function BarHighlight.BlingOf(button) return blingFrames[button] end
+
+function BarHighlight.Report()
+    local Text = ns.Text or {}
+    local native = Game.InCombat() or nativeRequired
+    local now, latency = Now(), Game.Latency()
+    local helper, preset = HelperOn(), AdapterPreset()
+    local lit = {}
+    for _, glow in ipairs(rotShown) do
+        if glow.clip.IsShown and glow.clip:IsShown() then
+            lit[#lit + 1] = glow.kind .. ":" .. ((glow.button.GetName and glow.button:GetName()) or "?")
+        end
+    end
+    for _, dim in ipairs(dimShown) do
+        if dim.clip.IsShown and dim.clip:IsShown() then
+            lit[#lit + 1] = "dim:" .. ((dim.button.GetName and dim.button:GetName()) or "?")
+        end
+    end
+    local chanState = channelling and (channelMode or "true") or "false"
+    local stateFmt = Text.HELPER_REPORT_STATE
+        or "Helper on %s (wrack %s, target %s, combat %s, native %s, channel %s, bolt %s, choice %s, glows %d, tick %s, lat %.2f, preset %s)"
+    local dotFmt = Text.HELPER_REPORT_DOT or "  %s: left %s (%s), lead %.2f"
+    local lastFmt = Text.HELPER_REPORT_LAST or "Last cast %s, guid %s, lit [%s]"
+    local lines = { string.format(stateFmt, tostring(helper), tostring(wrackKnown), tostring(TargetOk()),
+        tostring(Game.InCombat()), tostring(nativeRequired), chanState, tostring(procActive.shadowTrance == true),
+        tostring(BarHighlight.choice), #rotShown, tostring(rotationTicker ~= nil), latency, tostring(preset)) }
+    for _, family in ipairs(families) do
+        local left, spellKey, source = TimeLeft(family, native, now)
+        local lead = Core.PresetFlashLead(family.key, spellKey, helper and preset or false)
+        lines[#lines + 1] = string.format(dotFmt, family.key, left and string.format("%.2f", left) or "-",
+            source or "-", Core.AddLatency(lead, latency))
+    end
+    lines[#lines + 1] = string.format(lastFmt, tostring(lastCast), tostring(TargetGuid()), table.concat(lit, " "))
+    return lines
+end
+
+function BarHighlight.Init(adapter)
+    BarHighlight.Configure(adapter)
+    if not initialized then
+        initialized = true
+        if C_AddOns and C_AddOns.LoadAddOn then pcall(C_AddOns.LoadAddOn, "Blizzard_AuraContainer") end
+        eventsFrame = CreateFrame("Frame")
+        for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "ADDON_RESTRICTION_STATE_CHANGED",
+            "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED",
+            "UPDATE_BONUS_ACTIONBAR", "SPELLS_CHANGED" }) do
+            eventsFrame:RegisterEvent(event)
+        end
+        for _, event in ipairs({ "UNIT_AURA", "UNIT_FLAGS", "UNIT_FACTION", "UNIT_HEALTH", "UNIT_COMBAT" }) do
+            eventsFrame:RegisterUnitEvent(event, "target")
+        end
+        for _, event in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP" }) do
+            eventsFrame:RegisterUnitEvent(event, "player")
+        end
+        local alive
+        eventsFrame:SetScript("OnEvent", function(_, event, _, second, spellID, _, school)
+            if event == "UNIT_COMBAT" then
+                if OnTargetCombat(second, school) then Refresh() end
+            elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+                OnCast(spellID)
+                Tick()
+            elseif event == "UNIT_SPELLCAST_CHANNEL_START" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
+                local wrack = type(spellID) == "number" and not IsSecret(spellID) and WRACK_IDS[spellID] == true
+                local now = event == "UNIT_SPELLCAST_CHANNEL_START" and wrack
+                if now ~= channelling and (wrack or not now) then
+                    channelling = now
+                    if now then
+                        ReadWrackChannel()
+                    else
+                        wrackStart, wrackEnd, wrackGcdEnd, channelMode = nil, nil, nil, nil
+                        wrackEnds = {}
+                    end
+                    Refresh()
+                end
+            elseif event == "PLAYER_ENTERING_WORLD" then
+                immuneGuids = {}
+                ReadTargetImmunity()
+                BarHighlight.Rebuild()
+            elseif event == "SPELLS_CHANGED" then
+                BarHighlight.Rebuild()
+            elseif event == "PLAYER_TARGET_CHANGED" then
+                local guid = TargetGuid()
+                estimates.target = guid and estimates[guid] and Core.Copy(estimates[guid]) or nil
+                wrackEnds = {}
+                alive = Plain(UnitIsDeadOrGhost, "target") == false
+                ReadTargetImmunity()
+                Refresh(true)
+            elseif event == "ADDON_RESTRICTION_STATE_CHANGED" then
+                C_Timer.After(0, function()
+                    UpdateReadability()
+                    Refresh(true)
+                end)
+            elseif event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_REGEN_DISABLED" then
+                if event == "PLAYER_REGEN_ENABLED" then PruneEstimates() end
+                if event == "PLAYER_REGEN_ENABLED" and BarHighlight.retry then
+                    Scan()
+                else
+                    Refresh(true)
+                end
+            elseif event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED"
+                or event == "UPDATE_BONUS_ACTIONBAR" then
+                ScanSoon()
+            elseif event == "UNIT_HEALTH" then
+                local now = Plain(UnitIsDeadOrGhost, "target") == false
+                if now ~= alive then
+                    alive = now
+                    Refresh()
+                end
+            elseif event == "UNIT_AURA" then
+                if not (Game.InCombat() or nativeRequired) then Refresh() end
+            else
+                Refresh()
+            end
+        end)
+        ns.ActionButtons.OnChange(ScanSoon)
+    end
+    BarHighlight.Rebuild()
+end

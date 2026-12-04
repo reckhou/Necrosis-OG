@@ -63,6 +63,7 @@ Questions or feedback? [Join the Discord server](https://discord.gg/5rdUVj5c7A).
 
 - Remade from **Necrosis LdC**. Original idea by Infernal, maintained by Lomig and Nyx, with sphere skins by Eliah. Thanks to Sadyre. The 1.5.2a update was by Liadora.
 - The high-resolution artwork for seven sphere skins is from [Necrosis Classic](https://www.curseforge.com/wow/addons/necrosis-classic/files/3157067). Thanks to kricklen, and to urnati for the artwork update in 7.2.
+- The action-bar rotation engine (`SmartRotation/Core/`, `SmartRotation/Engine/`, and `SmartRotation/Assets/PrepSquare.tga`) is shared from **Smart Rotation** under a GPLv2+ grant.
 - Spell and item icons are Blizzard Entertainment's.
 
 ## Licence

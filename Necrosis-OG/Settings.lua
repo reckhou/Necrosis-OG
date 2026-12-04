@@ -1005,19 +1005,11 @@ local function WrackRotationOption(body, glowOn)
     GameTooltip:HookScript("OnTooltipCleared", ResetWidth)
     GameTooltip:HookScript("OnHide", ResetWidth)
     local info = InfoIcon(row, box.label, Text.SET_SMART_WRACK_ROTATION, function(tooltip)
-        local wrack = SpellName(Core.SPELLS.wrack[1]) or "?"
-        local bolt = SpellName(Core.SPELLS.shadowBolt[1]) or "?"
-        ns.Tips.Line(tooltip, Text.HELPER_SOURCE)
-        ns.Tips.Line(tooltip, " ")
         ns.Tips.Line(tooltip, Text.HELPER_INTRO)
         ns.Tips.Line(tooltip, " ")
-        ns.Tips.Line(tooltip, "1. " .. string.format(Text.HELPER_KEEP_DOTS, wrack))
+        ns.Tips.Line(tooltip, Text.HELPER_PRESET)
         ns.Tips.Line(tooltip, " ")
-        ns.Tips.Line(tooltip, "2. " .. string.format(Text.HELPER_INSTANT_BOLT, bolt))
-        ns.Tips.Line(tooltip, " ")
-        ns.Tips.Line(tooltip, string.format(Text.HELPER_REFRESH, wrack))
-        ns.Tips.Line(tooltip, " ")
-        ns.Tips.Line(tooltip, string.format(Text.HELPER_CLIPPING, wrack, bolt))
+        ns.Tips.Line(tooltip, Text.HELPER_SWEATY)
         local known, on = KnowsWrack(), glowOn()
         if not known or not on then
             ns.Tips.Line(tooltip, " ")
@@ -1213,16 +1205,31 @@ local DEBUFFS_PAGE_INDEX = 7
 
 local function RotationPage(page)
     local timers = function() return db().timers end
-    local helper = NewSection(page, Text.SET_BAR_HIGHLIGHT, RotationShown, SetRotation, 70)
+    local helper = NewSection(page, Text.SET_BAR_HIGHLIGHT, RotationShown, SetRotation, 102)
     InfoIcon(helper, helper.heading, Text.SET_BAR_HIGHLIGHT, function(tooltip)
         ns.Tips.Line(tooltip, string.format(Text.TIP_ROTATION_ORDER,
             Core.TipHeading(Text.SET_TRACK) .. "|cffffffff",
             "|cffffff00" .. Text.SETTINGS_TAB_DEBUFFS .. "|r|cffffffff"))
         ns.Tips.Line(tooltip, " ")
         ns.Tips.Line(tooltip, Text.TIP_ROTATION_GLOW)
+        ns.Tips.Line(tooltip, " ")
+        ns.Tips.Fel(tooltip, Text.TIP_ROTATION_CAST)
+        ns.Tips.Line(tooltip, " ")
+        ns.Tips.Line(tooltip, string.format(Text.TIP_ROTATION_EXAMPLE, SpellName(Core.SPELLS.immolate[1]) or "?"))
     end)
     local wrackBox, wrackInfo = WrackRotationOption(helper.body, RotationShown)
-    PushButton(helper.body, 4, -40, Text.SET_EDIT_ORDER, function()
+    local presetOptions = {
+        { "relaxed", Text.SET_PRESET_RELAXED },
+        { "sweaty", Text.SET_PRESET_SWEATY },
+    }
+    GreyedBy(Dropdown(helper.body, 80, -36, Text.SET_ROTATION_PRESET, presetOptions,
+        function() return Core.PresetKeyOrDefault(timers().preset) end,
+        function(value) ns.SetSetting("timers.preset", value) end, 120, nil, 4),
+        function()
+            return Core.HighestKnown(Core.SPELLS.wrack, FamilyKnown) ~= nil
+                and timers().wrackHelper.on ~= false
+        end)
+    PushButton(helper.body, 4, -70, Text.SET_EDIT_ORDER, function()
         Window.ShowPage(DEBUFFS_PAGE_INDEX)
     end, 138)
     table.insert(ns.onSpellsChanged, function()

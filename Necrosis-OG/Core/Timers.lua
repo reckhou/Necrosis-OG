@@ -35,7 +35,9 @@ Core.TIMER_LIST_SETTINGS = { "timers.focusOn", "timers.focusOff", "timers.contro
 Core.MISSING_SETTINGS = { "timers.trackOff", "timers.trackOrder", "timers.targetReminder", "timers.plateReminder" }
 
 Core.BAR_HIGHLIGHT_SETTINGS = { "timers.trackOff", "timers.trackOrder", "timers.barHighlight", "timers.wrackHelper",
-    "alerts.glows.on" }
+    "timers.preset", "alerts.glows.on" }
+-- ring picture is in this add-on folder
+Core.RING_TEXTURE = "Interface\\AddOns\\Necrosis-OG\\SmartRotation\\Assets\\PrepSquare.tga"
 
 Core.SACRIFICE_SETTINGS = { "alerts.sacrificeOn", "alerts.sacrificeAt", "alerts.healthFunnelOn",
     "alerts.healthFunnelAt", "alerts.glows.on" }

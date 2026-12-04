@@ -97,6 +97,7 @@ Core.DEFAULTS = {
         plateReminder = { on = false, scale = 150, opacity = 60, x = 3, y = 7 },
         barHighlight = { on = true },
         wrackHelper = { on = true },
+        preset = "relaxed",
         focusOff = {},
         plateSettings = {},
         lastInSlot = {},

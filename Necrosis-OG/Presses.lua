@@ -47,7 +47,11 @@ local function Install()
     Presses.keys = keys
     local mouse = CreateFrame("Frame")
     mouse:RegisterEvent("GLOBAL_MOUSE_DOWN")
-    mouse:SetScript("OnEvent", function() Presses.Report("mouse") end)
+    mouse:SetScript("OnEvent", function(_, _, button)
+        -- left and right click is not count
+        if button == "LeftButton" or button == "RightButton" then return end
+        Presses.Report("mouse")
+    end)
     hooksecurefunc("UseAction", function() Presses.Report("action") end)
 end
 

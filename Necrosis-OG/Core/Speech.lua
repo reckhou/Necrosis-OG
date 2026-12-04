@@ -34,7 +34,7 @@ function Core.TextLength(text)
 end
 
 Core.SPEECH_COOLDOWN = 60
-Core.SPEECH_COOLDOWNS = { ritualOfSummoning = 3, mount = 90 }
+Core.SPEECH_COOLDOWNS = { soulstone = 3, ritualOfSummoning = 3, mount = 90 }
 Core.SPEECH_GLOBAL_COOLDOWN = 150
 
 function Core.SpeechCooldown(subject)
@@ -42,7 +42,7 @@ function Core.SpeechCooldown(subject)
 end
 
 function Core.SpeechGlobalCooldown(subject)
-    if subject == "ritualOfSummoning" then return 0 end
+    if subject == "soulstone" or subject == "ritualOfSummoning" then return 0 end
     return Core.SPEECH_GLOBAL_COOLDOWN
 end
 
