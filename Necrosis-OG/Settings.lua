@@ -1051,6 +1051,7 @@ local ALERT_SPELLS = { decimation = Core.SPELLS.soulFire }
 local ALERT_ICONS = {
     shadowTrance = Core.SHADOW_TRANCE_ID,
     antiFear = Core.SPELLS.fear[1],
+    revelation = Core.PROC_BUFFS.revelation[1],
 }
 
 local function AlertSwitch(page, x, y, key, path, get)
@@ -1294,30 +1295,39 @@ end
 local function RemindersPage(tab)
     FramePointer(tab)
     local section = NewSection(tab, Text.SETTINGS_TAB_REMINDERS, function() return db().reminderBar.on ~= false end,
-        "reminderBar.on", 199)
+        "reminderBar.on", 251)
     InfoIcon(section, section.heading, Text.SETTINGS_TAB_REMINDERS, function(tooltip)
         ns.Tips.Line(tooltip, string.format(Text.TIP_REMINDER_SNOOZE, Core.REMINDER_DISMISS_SECONDS / 60))
     end)
     local reminders = section.body
     Check(reminders, 0, 0, Text.SET_SAFE_NARROW, function() return db().reminderBar.hideInCities end,
         function(on) ns.SetSetting("reminderBar.hideInCities", on) end)
-    local keys = { "armour", "unendingBreath", "demon", "healthstone", "soulstone", "weaponStone",
-        "sacrifice", "soulLink" }
+    local keys = { "armour", "unendingBreath", "detectInvisibility", "demon", "healthstone", "soulstone", "weaponStone",
+        "food", "flask", false, "sacrifice", "soulLink" }
     for i, key in ipairs(keys) do
-        local def = Core.CONTROL_BUTTONS[key]
-        local id = Core.SPELLS[def.spells[#def.spells]][1]
-        local name = def.label and Text[def.label] or SpellName(id) or key
-        local x, y = ((i - 1) % 2) * RIGHT_COLUMN, -26 - math.floor((i - 1) / 2) * 26
-        local box = Check(reminders, x, y, name, function() return db().controlButtons[key].on ~= false end,
-            function(on) ns.SetSetting("controlButtons." .. key .. ".on", on) end, 98)
-        local icon = box:CreateTexture(nil, "ARTWORK")
-        icon:SetSize(16, 16)
-        icon:SetPoint("LEFT", box, "RIGHT", 2, 0)
-        icon:SetTexture(Plain(C_Spell.GetSpellTexture, key == "demon" and Core.SPELLS.senseDemons[1] or id))
-        box.label:ClearAllPoints()
-        box.label:SetPoint("LEFT", icon, "RIGHT", 4, 0)
-        if key == "sacrifice" or key == "soulLink" then
-            GreyedBy(box, function() return ns.Buttons.IsKnown(id) end)
+        if key then
+            local def = Core.CONTROL_BUTTONS[key]
+            local id = def.icon or Core.SPELLS[def.spells[#def.spells]][1]
+            local name = def.label and Text[def.label] or SpellName(id) or key
+            local x, y = ((i - 1) % 2) * RIGHT_COLUMN, -26 - math.floor((i - 1) / 2) * 26
+            local box = Check(reminders, x, y, name, function() return db().controlButtons[key].on ~= false end,
+                function(on) ns.SetSetting("controlButtons." .. key .. ".on", on) end, 98)
+            local icon = box:CreateTexture(nil, "ARTWORK")
+            icon:SetSize(16, 16)
+            icon:SetPoint("LEFT", box, "RIGHT", 2, 0)
+            icon:SetTexture(Plain(C_Spell.GetSpellTexture, key == "demon" and Core.SPELLS.senseDemons[1] or id))
+            box.label:ClearAllPoints()
+            box.label:SetPoint("LEFT", icon, "RIGHT", 4, 0)
+            if key == "sacrifice" or key == "soulLink" then
+                GreyedBy(box, function() return ns.Buttons.IsKnown(id) end)
+            end
+            if def.raidOnly then
+                local info = InfoIcon(reminders, box.label, name, function(tooltip)
+                    ns.Tips.Line(tooltip, Text.REMINDER_RAID_ONLY_NOTE)
+                end)
+                info:ClearAllPoints()
+                info:SetPoint("LEFT", box.label, "LEFT", (box.label.GetStringWidth and box.label:GetStringWidth() or 0) + 4, 0)
+            end
         end
     end
     local function choices()
@@ -1331,7 +1341,7 @@ local function RemindersPage(tab)
     local presets = Section(reminders, function() return db().controlButtons.sacrifice.on ~= false end)
     for i, field in ipairs({ "preferred", "keep" }) do
         local label = field == "preferred" and Text.SET_SACRIFICE_PREFERRED or Text.SET_SACRIFICE_KEEP
-        GreyedBy(Dropdown(presets, (i - 1) * RIGHT_COLUMN, -134, label, choices,
+        GreyedBy(Dropdown(presets, (i - 1) * RIGHT_COLUMN, -186, label, choices,
             function() return db().controlButtons.sacrifice[field] end,
             function(key) ns.SetSetting("controlButtons.sacrifice." .. field, key) end, 136),
             function() return ns.Buttons.IsKnown(Core.SPELLS.demonicSacrifice[1])
@@ -1902,9 +1912,7 @@ function Window.Command(message)
         if mode ~= "party" and mode ~= "raid" and mode ~= "off" then return ns.Print(Text.HELP_DEBUG) end
         if InCombat() then return ns.Print(Text.DEBUG_IN_COMBAT) end
         if mode == "off" and not ns.debugGroup then return ns.Print(Text.DEBUG_OFF) end
-        ns.debugGroup = mode ~= "off" and Core.DemoSummon(GetTime(), Text.DEMO_ZONE, mode) or nil
-        ns.SoulstoneShortcut.Preview()
-        ns.SummonQueue.Update()
+        ns.Practice.Set(mode ~= "off" and mode or nil)
         ns.Print(mode == "party" and Text.DEBUG_PARTY or mode == "raid" and Text.DEBUG_RAID or Text.DEBUG_OFF)
     elseif command == "summon" then
         if not forWarlock then

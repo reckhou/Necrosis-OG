@@ -133,6 +133,12 @@ ns.Locales.esES = {
 
         NEWS_CAST_ON_GLOW = "Cuándo lanzar",
         NEWS_CAST_ON_GLOW_BODY = "Un cuadrado morado se cierra 2 segundos antes de que toque lanzar un hechizo.\n\n|cff73ff1a¡LANZA SOLO CUANDO BRILLE TU BARRA DE ACCIÓN, NUNCA ANTES!|r Por ejemplo, NO empieces a lanzar Inmolar al ver que el cuadrado morado se está cerrando.",
+        NEWS_REMINDERS = "Recordatorios y alertas",
+        NEWS_REMINDERS_BODY = "Nuevos recordatorios de |cffffd100Comida|r y |cffffd100Frasco|r en bandas. Los recordatorios parpadean antes de acabarse.\n\nNuevo recordatorio de |cffffd100Detectar invisibilidad|r: solo aparece después de haber tenido el beneficio y desaparece poco después de que termine.\n\nCorregido: la alerta de |cffffd100Revelación|r no se activaba correctamente.",
+        NEWS_MOUSEOVER = "Macros de control",
+        NEWS_MOUSEOVER_BODY = "Las macros NOG Fear, Banish, Subjugate, Seduction y Death Coil ahora permiten lanzar con el ratón encima. Pasa el ratón sobre el objetivo y pulsa la macro para lanzar directamente y fijarlo como foco.",
+        NEWS_WRACK = "Rotación inteligente",
+        NEWS_WRACK_BODY = "Corregido un error visual en la rotación de Wrack.",
         NEWS_CLOSE = "Cerrar",
         NEWS_COPY = "Copia el enlace seleccionado con Ctrl+C.",
         NEWS_COPY_MAC = "Copia el enlace seleccionado con Comando+C.",
@@ -153,6 +159,8 @@ ns.Locales.esES = {
         NO_SPELLSTONE = "Sin piedra de hechizo.",
 
         REMINDER_DISMISSED = "Recordatorio de %s oculto %d minutos.",
+
+        REMINDER_RAID_ONLY_NOTE = "Se muestra solo en bandas.",
 
         RESET_IN_COMBAT = "No se puede restablecer en combate.",
 
@@ -177,6 +185,9 @@ ns.Locales.esES = {
         SET_ALERT_DEMON = "Esbirro desaparecido",
         SET_ALERT_SOULSTONE = "Piedra de alma lista",
         SET_ALERT_WEAPON_STONE = "Piedra de fuego o de hechizo",
+        SET_ALERT_FOOD = "Comida",
+        SET_ALERT_FLASK = "Frasco",
+        SET_REVELATION = "Revelación",
         SET_AMPLIFY_CURSE = "Amplificar maldición",
         SET_ANIM_SPEED = "Velocidad de animación",
         SET_ANTI_FEAR = "Inmunidad a %s",
@@ -373,7 +384,7 @@ ns.Locales.esES = {
         SACRIFICE_ANYWAY = "Sacrificar de todos modos",
         SUMMON_AWAY_CLOSED = "+ Ausentes (%d)",
         SUMMON_AWAY_OPEN = "- Ausentes (%d)",
-        SUMMON_BY_OTHER = "%s, por otro jugador",
+        SUMMON_TIP_BY_OTHER = "Invocado por otro jugador.",
         SUMMON_CHAT_LOCKED = "Chat bloqueado",
         SUMMON_DEAD = "Muerto",
         SUMMON_DECLINED = "Rechazada",
@@ -407,6 +418,7 @@ ns.Locales.esES = {
         TIP_ALERT_HEALTHSTONE = "No hay ninguna en tus bolsas.",
         TIP_ALERT_HEALTHSTONE_TITLE = "Piedra de salud",
         TIP_ALERT_NOT_ON = "No está en ti.",
+        TIP_ALERT_EXPIRING = "Se acaba en menos de %d segundos.",
         TIP_ALERT_SOULSTONE = "Reutilización terminada.",
         TIP_ALERT_SOULSTONE_TITLE = "Piedra de alma",
         TIP_ALERT_WEAPON_STONE = "Sin piedra en tu arma.",
@@ -435,6 +447,7 @@ ns.Locales.esES = {
         TIP_ORBS_GAIN = "Los orbes llenan la esfera al ganar un fragmento de alma.",
         TIP_PROC_AMPLIFY_CURSE = "Tu próximo uso de %s, %s o %s es más fuerte.",
         TIP_PROC_DECIMATION = "%s se lanza más rápido.",
+        TIP_PROC_REVELATION = "Tu probabilidad de golpe crítico aumenta.",
         TIP_PROC_SHADOW_TRANCE = "El próximo %s es instantáneo.",
         TIP_REMINDER_SNOOZE = "Ctrl-clic derecho en un recordatorio para silenciarlo %d minutos.",
         TIP_REPLACE_ASKS = "Pregunta antes de sustituir un encantamiento.",

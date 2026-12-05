@@ -133,6 +133,12 @@ ns.Locales.zhCN = {
 
         NEWS_CAST_ON_GLOW = "何时施法",
         NEWS_CAST_ON_GLOW_BODY = "在需要施法前 2 秒，紫色方框会开始收拢。\n\n|cff73ff1a只在动作条高亮时施法，不要提前！|r例如，看到紫色方框正在收拢时，不要开始施放献祭。",
+        NEWS_REMINDERS = "提醒与警报",
+        NEWS_REMINDERS_BODY = "团队中新增|cffffd100食物|r和|cffffd100合剂|r提醒。提醒会在到期前闪烁。\n\n新增|cffffd100侦测隐形|r提醒：只有在你获得过该增益后才会显示，并在增益结束后不久消失。\n\n修复了|cffffd100启示|r警报无法正常触发的问题。",
+        NEWS_MOUSEOVER = "控制宏",
+        NEWS_MOUSEOVER_BODY = "NOG Fear、Banish、Subjugate、Seduction 和 Death Coil 宏现在支持鼠标悬停施法。将鼠标移到目标上并按下宏，即可直接施法并将目标设为焦点。",
+        NEWS_WRACK = "智能循环",
+        NEWS_WRACK_BODY = "修复了 Wrack 循环的一个显示问题。",
         NEWS_CLOSE = "关闭",
         NEWS_COPY = "按 Ctrl+C 复制选中的链接。",
         NEWS_COPY_MAC = "按 Command+C 复制选中的链接。",
@@ -153,6 +159,8 @@ ns.Locales.zhCN = {
         NO_SPELLSTONE = "没有法术石。",
 
         REMINDER_DISMISSED = "%s提醒已隐藏 %d 分钟。",
+
+        REMINDER_RAID_ONLY_NOTE = "仅在团队中显示。",
 
         RESET_IN_COMBAT = "战斗中无法重置。",
 
@@ -177,6 +185,9 @@ ns.Locales.zhCN = {
         SET_ALERT_DEMON = "仆从失踪",
         SET_ALERT_SOULSTONE = "灵魂石就绪",
         SET_ALERT_WEAPON_STONE = "火焰石或法术石",
+        SET_ALERT_FOOD = "食物",
+        SET_ALERT_FLASK = "合剂",
+        SET_REVELATION = "启示",
         SET_AMPLIFY_CURSE = "诅咒增幅",
         SET_ANIM_SPEED = "动画速度",
         SET_ANTI_FEAR = "%s免疫",
@@ -373,7 +384,7 @@ ns.Locales.zhCN = {
         SACRIFICE_ANYWAY = "仍要牺牲",
         SUMMON_AWAY_CLOSED = "+ 远离 (%d)",
         SUMMON_AWAY_OPEN = "- 远离 (%d)",
-        SUMMON_BY_OTHER = "%s，由其他人发起",
+        SUMMON_TIP_BY_OTHER = "由其他人发起。",
         SUMMON_CHAT_LOCKED = "聊天已锁定",
         SUMMON_DEAD = "死亡",
         SUMMON_DECLINED = "已拒绝",
@@ -407,6 +418,7 @@ ns.Locales.zhCN = {
         TIP_ALERT_HEALTHSTONE = "背包中没有。",
         TIP_ALERT_HEALTHSTONE_TITLE = "治疗石",
         TIP_ALERT_NOT_ON = "不在你身上。",
+        TIP_ALERT_EXPIRING = "不到 %d 秒后结束。",
         TIP_ALERT_SOULSTONE = "冷却结束。",
         TIP_ALERT_SOULSTONE_TITLE = "灵魂石",
         TIP_ALERT_WEAPON_STONE = "武器上没有石头。",
@@ -435,6 +447,7 @@ ns.Locales.zhCN = {
         TIP_ORBS_GAIN = "获得灵魂碎片时，宝珠会充盈球体。",
         TIP_PROC_AMPLIFY_CURSE = "你的下一个%s、%s或%s会更强。",
         TIP_PROC_DECIMATION = "%s的施法速度加快。",
+        TIP_PROC_REVELATION = "你的致命一击几率提高。",
         TIP_PROC_SHADOW_TRANCE = "下一个%s为瞬发。",
         TIP_REMINDER_SNOOZE = "Ctrl-右键点击提醒可将其暂停 %d 分钟。",
         TIP_REPLACE_ASKS = "替换附魔前会先询问。",

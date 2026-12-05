@@ -106,7 +106,7 @@ Core.DEFAULTS = {
         antiFearOn = true,
         sounds = { antiFear = true, shadowTrance = true, decimation = true, unendingBreath = true,
             soulstone = true },
-        shadowTranceOn = true, decimationOn = true, amplifyCurseOn = true,
+        shadowTranceOn = true, decimationOn = true, amplifyCurseOn = true, revelationOn = true,
         glows = { on = true, shadowTrance = true, decimation = true },
         sacrificeOn = true, sacrificeAt = 20, healthFunnelOn = true, healthFunnelAt = 30,
         lengths = {},
@@ -116,6 +116,7 @@ Core.DEFAULTS = {
         soulLink = { on = true }, demon = { on = true },
         sacrifice = { on = true, preferred = "", keep = "" }, weaponStone = { on = true },
         soulstone = { on = true }, unendingBreath = { on = true },
+        food = { on = true }, flask = { on = true }, detectInvisibility = { on = true },
     },
     reminderBar = { on = true, hideInCities = true, point = "CENTER", relativePoint = "BOTTOMLEFT", x = 838, y = 532.5, scale = 100, spacing = 0, opacity = 100 },
     procBar = { on = true, point = "CENTER", relativePoint = "BOTTOMLEFT", x = 841, y = 681.5, scale = 100, spacing = 0, opacity = 100 },
@@ -582,8 +583,7 @@ function Core.ShardCountText(count, threshold, limit)
     return text, red
 end
 
-Core.ALERT_KEYS = { "shadowTrance", "amplifyCurse", "decimation", "antiFear" }
-
+Core.ALERT_KEYS = { "shadowTrance", "amplifyCurse", "decimation", "antiFear", "revelation" }
 Core.BREATH_TIMER = "BREATH"
 
 Core.BREATH_SOUND_GAP = 30

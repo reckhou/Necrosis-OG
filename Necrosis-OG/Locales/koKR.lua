@@ -133,6 +133,12 @@ ns.Locales.koKR = {
 
         NEWS_CAST_ON_GLOW = "시전 시점",
         NEWS_CAST_ON_GLOW_BODY = "주문을 쓸 때가 되기 2초 전부터 보라색 사각형이 좁혀집니다.\n\n|cff73ff1a행동 단축바가 반짝일 때만 시전하세요. 그전에는 안 됩니다!|r 예를 들어 보라색 사각형이 좁혀지는 것을 보고 제물 시전을 시작하지 마세요.",
+        NEWS_REMINDERS = "알림 및 경고",
+        NEWS_REMINDERS_BODY = "공격대에서 새로운 |cffffd100음식|r 및 |cffffd100영약|r 알림이 표시됩니다. 알림은 만료되기 전에 깜빡입니다.\n\n새로운 |cffffd100투명 감지|r 알림: 강화 효과를 한 번 받은 뒤에만 표시되며, 효과가 끝나면 잠시 후 사라집니다.\n\n|cffffd100계시|r 경고가 제대로 작동하지 않던 버그를 수정했습니다.",
+        NEWS_MOUSEOVER = "제어 매크로",
+        NEWS_MOUSEOVER_BODY = "NOG Fear, Banish, Subjugate, Seduction, Death Coil 매크로가 이제 마우스오버 시전을 지원합니다. 대상 위에 마우스를 올리고 매크로를 누르면 바로 시전하고 해당 대상을 주시 대상으로 지정합니다.",
+        NEWS_WRACK = "스마트 순환",
+        NEWS_WRACK_BODY = "Wrack 순환의 표시 버그를 수정했습니다.",
         NEWS_CLOSE = "닫기",
         NEWS_COPY = "선택된 링크를 Ctrl+C로 복사하세요.",
         NEWS_COPY_MAC = "선택된 링크를 Command+C로 복사하세요.",
@@ -153,6 +159,8 @@ ns.Locales.koKR = {
         NO_SPELLSTONE = "주문석이 없습니다.",
 
         REMINDER_DISMISSED = "%s 알림을 %d분 동안 숨깁니다.",
+
+        REMINDER_RAID_ONLY_NOTE = "공격대에서만 표시됩니다.",
 
         RESET_IN_COMBAT = "전투 중에는 초기화할 수 없습니다.",
 
@@ -177,6 +185,9 @@ ns.Locales.koKR = {
         SET_ALERT_DEMON = "하수인 실종",
         SET_ALERT_SOULSTONE = "영혼석 준비됨",
         SET_ALERT_WEAPON_STONE = "화염석 또는 주문석",
+        SET_ALERT_FOOD = "음식",
+        SET_ALERT_FLASK = "영약",
+        SET_REVELATION = "계시",
         SET_AMPLIFY_CURSE = "저주 증폭",
         SET_ANIM_SPEED = "애니메이션 속도",
         SET_ANTI_FEAR = "%s 면역",
@@ -373,7 +384,7 @@ ns.Locales.koKR = {
         SACRIFICE_ANYWAY = "그래도 희생",
         SUMMON_AWAY_CLOSED = "+ 자리 비움 (%d)",
         SUMMON_AWAY_OPEN = "- 자리 비움 (%d)",
-        SUMMON_BY_OTHER = "%s (다른 흑마법사)",
+        SUMMON_TIP_BY_OTHER = "다른 사람이 소환했습니다.",
         SUMMON_CHAT_LOCKED = "대화 잠김",
         SUMMON_DEAD = "죽음",
         SUMMON_DECLINED = "거절됨",
@@ -407,6 +418,7 @@ ns.Locales.koKR = {
         TIP_ALERT_HEALTHSTONE = "가방에 없습니다.",
         TIP_ALERT_HEALTHSTONE_TITLE = "생명석",
         TIP_ALERT_NOT_ON = "내게 걸려 있지 않습니다.",
+        TIP_ALERT_EXPIRING = "%d초 안에 끝납니다.",
         TIP_ALERT_SOULSTONE = "재사용 대기시간 종료.",
         TIP_ALERT_SOULSTONE_TITLE = "영혼석",
         TIP_ALERT_WEAPON_STONE = "무기에 돌이 없습니다.",
@@ -435,6 +447,7 @@ ns.Locales.koKR = {
         TIP_ORBS_GAIN = "영혼의 조각을 얻으면 구슬이 구체를 채웁니다.",
         TIP_PROC_AMPLIFY_CURSE = "다음 %s, %s 또는 %s이(가) 더 강해집니다.",
         TIP_PROC_DECIMATION = "%s의 시전 속도가 빨라집니다.",
+        TIP_PROC_REVELATION = "치명타 확률이 올라갑니다.",
         TIP_PROC_SHADOW_TRANCE = "다음 %s이(가) 즉시 시전됩니다.",
         TIP_REMINDER_SNOOZE = "알림을 Ctrl-우클릭하면 %d분 동안 숨깁니다.",
         TIP_REPLACE_ASKS = "마법 부여를 교체하기 전에 묻습니다.",

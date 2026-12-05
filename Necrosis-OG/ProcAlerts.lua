@@ -34,6 +34,8 @@ local PROCS = {
     { key = "decimation", spells = "soulFire", needsSpell = true, icons = { Core.SPELLS.soulFire[1] }, glows = true,
         kit = { "ALARM_CLOCK_WARNING_3", 12889 }, buff = Core.PROC_BUFFS.decimation },
     { key = "amplifyCurse", spells = "amplifyCurse", icons = { Core.SPELLS.amplifyCurse[1] }, mute = true },
+    { key = "revelation", icons = Core.PROC_BUFFS.revelation, mute = true, buff = Core.PROC_BUFFS.revelation,
+        aura = true },
     { key = "antiFear", picture = "AntiFearImmune-01", ring = "AntiFearImmune", sound = "Fear" },
 }
 ProcAlerts.PROCS = PROCS
@@ -147,6 +149,86 @@ local function StartProcTime(proc)
     ShowTime(proc.key, GetTime(), ns.db.alerts.lengths[proc.key] or Core.PROC_LENGTH_GUESS[proc.key])
 end
 
+-- in combat game draw the buff icon itself
+local fighting = false
+local auraIcon
+
+local function EnumValue(group, key, fallback)
+    local value = type(group) == "table" and group[key]
+    if value ~= nil then return value end
+    return fallback
+end
+
+local function Call(object, method, ...)
+    if not object or type(object[method]) ~= "function" then return false end
+    return (pcall(object[method], object, ...))
+end
+
+local function DressAuraButton(button)
+    local size = Core.BUTTON_SIZE
+    button:SetSize(size, size)
+    Call(button, "EnableMouse", false)
+    ns.Alerts.DressIcon(button, size, Core.PROC_BUFFS.revelation)
+    Call(button, "SetIcon", button.texture)
+    ns.Rings.NewGlow(button, "revelation")
+    local swipe = ns.Durations.NewSwipe(button, { optional = true, reverse = true, shape = "mask", level = 4,
+        place = function(cooldown) cooldown:SetAllPoints(button.texture) end })
+    if swipe then Call(button, "SetDurationCooldown", swipe) end
+    local text = ns.Durations.NewTimeText(button, swipe, ns.Durations.TimeFont(Core.ALERT_TIME_SIZE))
+    local options = { textFormatter = ns.Durations.Formatter("cooldown") }
+    local curve = ns.Durations.ColourCurve(Core.TimeFlashPoints())
+    if curve then options.textColor = { curve = curve, property = ns.Durations.RemainingProperty() } end
+    if not Call(button, "SetDurationText", text, options) then Call(button, "SetDurationText", text) end
+end
+
+local function NewAuraIcon(parent)
+    local holder = CreateFrame("Frame", nil, parent)
+    holder:SetSize(Core.BUTTON_SIZE, Core.BUTTON_SIZE)
+    holder:SetFrameStrata("HIGH")
+    holder:EnableMouse(false)
+    holder:Hide()
+    local ok, container = pcall(CreateFrame, "AuraContainer", nil, holder, "CustomAuraContainerTemplate")
+    if not ok or not container then return nil end
+    local axis = type(AnchorUtil) == "table" and AnchorUtil.FlowLayoutAxis or nil
+    local flow = type(AnchorUtil) == "table" and AnchorUtil.FlowDirection or nil
+    Call(container, "SetFlowLayoutAxis", EnumValue(axis, "Horizontal", 0))
+    Call(container, "SetFlowLayoutAnchorPoint", "TOPLEFT")
+    Call(container, "SetFlowLayoutGrowthDirection", EnumValue(flow, "Right", 1), EnumValue(flow, "Down", -1))
+    container:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
+    local added = Call(container, "AddAuraGroup", "revelation", "HELPFUL", {
+        maxFrameCount = 1, candidateFilters = { includeSpellIDs = Core.PROC_BUFFS.revelation },
+        layout = { elementWidth = Core.BUTTON_SIZE, elementHeight = Core.BUTTON_SIZE, elementSpacing = 0,
+            lineSpacing = 0 },
+        initializeFrame = DressAuraButton,
+    })
+    if not added then return nil end
+    Call(container, "SetEnabled", false)
+    return { holder = holder, container = container, on = false }
+end
+
+local function StopAuraIcon()
+    if not (auraIcon and auraIcon.on) then return end
+    Call(auraIcon.container, "SetEnabled", false)
+    auraIcon.holder:Hide()
+    auraIcon.on = false
+end
+
+-- put aura icon right side of other icon
+local function PlaceAuraIcon(wanted, shownCount)
+    if not auraIcon then return end
+    if not wanted then return StopAuraIcon() end
+    local holder = auraIcon.holder
+    holder:SetScale(bar.iconScale or 1)
+    holder:ClearAllPoints()
+    holder:SetPoint("CENTER", bar.frame, "CENTER", shownCount > 0 and (shownCount + 1) / 2 * bar.step or 0, 0)
+    if auraIcon.on then return end
+    auraIcon.on = true
+    holder:Show()
+    Call(auraIcon.container, "SetUnit", "player")
+    Call(auraIcon.container, "SetEnabled", true)
+    Call(auraIcon.container, "UpdateAllAuras")
+end
+
 local function Usable(key)
     local proc = BY_KEY[key]
     return not proc.needsSpell or ns.demoData == true or Known(proc.spells) ~= nil
@@ -175,6 +257,11 @@ local function RefreshAll()
             or (ns.placing and not ns.demoData and not previewKey)) == true
     end
     Bars.Layout(bar)
+    local shownCount = 0
+    for _, item in ipairs(bar.items) do
+        if item.key ~= "revelation" and item.ready and item.wanted then shownCount = shownCount + 1 end
+    end
+    PlaceAuraIcon(fighting and IconOn("revelation") and not ns.demoData and not previewKey, shownCount)
     if ns.BarHighlight then
         local glowing, procs = {}, {}
         for _, proc in ipairs(PROCS) do
@@ -274,6 +361,7 @@ local TIPS = {
     antiFear = function()
         return ns.Alerts.Active() == "type" and Text.TIP_ANTI_FEAR_TYPE or Text.TIP_ANTI_FEAR_IMMUNE
     end,
+    revelation = function() return Text.TIP_PROC_REVELATION end,
 }
 
 local function CreateIcon(proc)
@@ -346,6 +434,14 @@ local function CheckGlowsNow()
     end
 end
 
+-- read buff out of combat
+local function CheckAuras()
+    if fighting then return end
+    for _, proc in ipairs(PROCS) do
+        if proc.aura then SetActive(proc, ReadBuff(proc) ~= nil) end
+    end
+end
+
 local function EndAmplify()
     amplifyEnd.Cancel(1)
     SetActive(BY_KEY.amplifyCurse, false)
@@ -372,12 +468,22 @@ local function OnEvent(_, event, ...)
         OnGlow(arg1, false)
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         OnPlayerSpell(arg3)
+    elseif event == "UNIT_AURA" then
+        CheckAuras()
     elseif event == "PLAYER_REGEN_DISABLED" then
         ProcAlerts.StopPreview()
-    elseif event == "PLAYER_REGEN_ENABLED" then
+        fighting = true
         for _, proc in ipairs(PROCS) do
-            if proc.buff and active[proc.key] then TimeFromBuff(proc) end
+            if proc.aura then SetActive(proc, false) end
         end
+        RefreshAll()
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        fighting = false
+        for _, proc in ipairs(PROCS) do
+            if proc.buff and not proc.aura and active[proc.key] then TimeFromBuff(proc) end
+        end
+        CheckAuras()
+        RefreshAll()
     end
 end
 
@@ -385,17 +491,22 @@ local function Create()
     bar = Bars.New({ name = "NecrosisOGProcBar", saved = "procBar", label = "BAR_PROCS", strata = "HIGH", pulseIcon = true,
         noClicks = true })
     for _, proc in ipairs(PROCS) do CreateIcon(proc) end
+    if C_AddOns and C_AddOns.LoadAddOn then pcall(C_AddOns.LoadAddOn, "Blizzard_AuraContainer") end
+    auraIcon = NewAuraIcon(bar.frame)
     Bars.Apply(bar)
     RefreshAll()
     amplifyEnd = ns.Durations.NewSchedule(function() EndAmplify() end)
     local events = CreateFrame("Frame")
     events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+    events:RegisterUnitEvent("UNIT_AURA", "player")
     events:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW")
     events:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE")
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
     events:RegisterEvent("PLAYER_REGEN_DISABLED")
     events:SetScript("OnEvent", OnEvent)
     CheckGlowsNow()
+    fighting = ns.Game.InCombat()
+    CheckAuras()
     UpdateReading()
     table.insert(ns.onPlacing, RefreshAll)
     table.insert(ns.onSpellsChanged, function()
@@ -460,6 +571,6 @@ ProcAlerts.DemoOn = function() return demoOn end
 ProcAlerts.GlowSeen = function() return glowSeen end
 ProcAlerts.Reading = function() return reading ~= nil end
 ProcAlerts.Time = function(key) return icons[key] and icons[key].time end
-
+ProcAlerts.AuraIcon = function() return auraIcon end
 ns.OnSetting({ "procBar.on", "procBar.scale", "procBar.spacing", "alerts.glows",
     "timers.barHighlight.on", "timers.wrackHelper.on" }, function() ProcAlerts.Refresh() end)

@@ -397,6 +397,7 @@ local function RefreshItem(item)
     Buttons.SetActions(item, actions)
     if item.entry.gameIcon then
         item.icon:SetTexture(Plain(C_Spell.GetSpellTexture, id or Core.SPELLS[item.entry.keys[1]][1]))
+        item.icon:SetTexCoord(0.06, 0.94, 0.1, 0.98)
     end
     Shade(item)
     UpdateCooldown(item)
@@ -471,7 +472,7 @@ local function WearPicture(key)
         if icon then
             ShowRing(button, true)
             button.icon:SetTexture(icon)
-            button.icon:SetTexCoord(0, 1, 0, 1)
+            button.icon:SetTexCoord(0.06, 0.94, 0.1, 0.98)
             ns.Rings.SetKey(button, entry.keys[1])
             return known, BUFFS[entry.keys[1]]
         end
@@ -490,7 +491,7 @@ local function WearPicture(key)
         button.icon:SetAtlas(value)
     else
         button.icon:SetTexture(value)
-        button.icon:SetTexCoord(0, 1, 0, 1)
+        button.icon:SetTexCoord(0.06, 0.94, 0.1, 0.98)
     end
 end
 

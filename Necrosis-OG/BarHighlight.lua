@@ -23,6 +23,41 @@ local _, ns = ...
 local Core = ns.Core
 local BarHighlight = ns.BarHighlight
 
+-- let helper addon listen rotation trace
+local debugstack = _G.debugstack
+local TRACE_ADDONS = { NOGProbe = true }
+
+local function IsAllowedAddonLoaded(name)
+    if TRACE_ADDONS[name] ~= true then return false end
+    return C_AddOns ~= nil and type(C_AddOns.IsAddOnLoaded) == "function" and C_AddOns.IsAddOnLoaded(name) == true
+end
+
+local function StackMatchesAddon(name, stack)
+    if type(stack) ~= "string" then return false end
+    return stack:find("AddOns\\" .. name .. "\\", 1, true) ~= nil
+        or stack:find("AddOns/" .. name .. "/", 1, true) ~= nil
+end
+
+local function ExposeTraceBridge()
+    if _G.NecrosisOG_SetRotationTrace ~= nil then return true end
+    local anyLoaded = false
+    for name in pairs(TRACE_ADDONS) do
+        if IsAllowedAddonLoaded(name) then
+            anyLoaded = true
+            break
+        end
+    end
+    if not anyLoaded then return false end
+    _G.NecrosisOG_SetRotationTrace = function(addonName, fn)
+        if not IsAllowedAddonLoaded(addonName) then return false end
+        local stack = type(debugstack) == "function" and debugstack(2, 3, 0) or nil
+        if not StackMatchesAddon(addonName, stack) then return false end
+        BarHighlight.SetTrace(fn)
+        return true
+    end
+    return true
+end
+
 local function BuildAdapter()
     return {
         enabled = function() return Core.RotationOn(ns.db) end,
@@ -74,4 +109,13 @@ table.insert(ns.onSphere, function()
         end)
     end
     ns.OnSetting(Core.BAR_HIGHLIGHT_SETTINGS, BarHighlight.Rebuild)
+    if not ExposeTraceBridge() then
+        local watch = CreateFrame("Frame")
+        watch:RegisterEvent("ADDON_LOADED")
+        watch:SetScript("OnEvent", function(self, _, loadedName)
+            if TRACE_ADDONS[loadedName] and ExposeTraceBridge() and self.UnregisterEvent then
+                self:UnregisterEvent("ADDON_LOADED")
+            end
+        end)
+    end
 end)

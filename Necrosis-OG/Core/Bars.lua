@@ -40,6 +40,42 @@ function Core.PlacingReminders(keys, ready, needed, least)
     return on
 end
 
+-- warn before buff run out
+Core.WARN_SECONDS = 30
+
+function Core.ExpiryWarnOn(now, ending, window)
+    if type(now) ~= "number" or type(ending) ~= "number" then return false end
+    local left = ending - now
+    return left > 0 and left <= (window or Core.WARN_SECONDS)
+end
+
+Core.DETECT_INVIS_TIMEOUT = 60
+
+function Core.SeenReminderOn(now, endedAt, timeout)
+    if type(now) ~= "number" or type(endedAt) ~= "number" then return false end
+    local since = now - endedAt
+    return since >= 0 and since < (timeout or Core.DETECT_INVIS_TIMEOUT)
+end
+
+-- some reminder only show in raid
+function Core.RaidOnlyShows(def, instanceType)
+    return type(def) ~= "table" or not def.raidOnly or instanceType == "raid"
+end
+
+function Core.NextWarnCheck(now, ends, window)
+    window = window or Core.WARN_SECONDS
+    local soonest
+    for _, ending in pairs(ends) do
+        if type(ending) == "number" then
+            for _, at in ipairs({ ending - window, ending }) do
+                if at > now and (not soonest or at < soonest) then soonest = at end
+            end
+        end
+    end
+    return soonest
+end
+
+-- bar opacity in percent
 Core.OPACITY_MIN, Core.OPACITY_MAX, Core.OPACITY_STEP = 20, 100, 1
 
 function Core.ClampOpacity(value)
@@ -126,9 +162,8 @@ Core.ALERT_BLINK = 0.4
 Core.DECIMATION_RATIO = 0.81
 
 Core.ALERT_TIME_SIZE = 15
-Core.PROC_BUFFS = { shadowTrance = { 17941 }, decimation = { 440873 } }
-
-Core.PROC_LENGTH_GUESS = { shadowTrance = 10, decimation = 10 }
+Core.PROC_BUFFS = { shadowTrance = { 17941 }, decimation = { 440873 }, revelation = { 1248808 } }
+Core.PROC_LENGTH_GUESS = { shadowTrance = 10, decimation = 10, revelation = 15 }
 Core.FEAR_SPELLS = { fear = true, howlOfTerror = true, deathCoil = true }
 
 Core.FEAR_IMMUNE_TYPES = { [6] = true, [9] = true }

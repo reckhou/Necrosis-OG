@@ -326,13 +326,17 @@ end
 
 -- macro text, set focus to enemy target then cast
 function Core.FocusMacroBody(spellName)
-    return "#showtooltip\n/focus [harm]\n/cast " .. spellName
+    return "#showtooltip\n/focus [@mouseover,harm,nodead][harm]\n/cast [@mouseover,harm,nodead][] " .. spellName
 end
 
 Core.SOULSTONE_AURAS = { 20707, 20762, 20763, 20764, 20765 }
-Core.CONTROL_BUTTON_KEYS = { "armour", "healthstone", "soulLink", "demon", "sacrifice", "weaponStone", "soulstone",
-    "unendingBreath" }
 
+-- flask and food buff spell id
+Core.FLASK_AURAS = { 17626, 17627, 17628, 17629 }
+Core.WELL_FED_AURAS = { 19705, 19706, 19708, 19709, 19710, 19711, 24799, 24870, 18191, 18192, 18193, 18194, 18222,
+    22730, 25661, 18125 }
+Core.CONTROL_BUTTON_KEYS = { "armour", "healthstone", "soulLink", "demon", "sacrifice", "weaponStone", "soulstone",
+    "food", "flask", "detectInvisibility", "unendingBreath" }
 Core.SOULLINK_AURAS = { 25228, 19028 }
 
 Core.SACRIFICE_BUFFS = {
@@ -378,7 +382,7 @@ end
 
 Core.DEMON_SUMMON_KEYS = { "imp", "voidwalker", "succubus", "incubus", "felhunter" }
 Core.CONTROL_BUTTONS = {
-    armour = { spells = { "demonSkin", "demonArmor" }, art = "Ring", gameIcon = true, missing = "buff" },
+    armour = { spells = { "demonSkin", "demonArmor" }, art = "Ring", gameIcon = true, missing = "buff", warn = true },
     healthstone = { spells = { "createHealthstone" }, art = "Ring", gameIcon = true,
         missing = "stone", stone = "healthstone" },
     soulLink = { spells = { "soulLink" }, art = "Ring", gameIcon = true, missing = "buff",
@@ -386,11 +390,17 @@ Core.CONTROL_BUTTONS = {
     demon = { spells = Core.DEMON_SUMMON_KEYS, art = "Ring", gameIcon = true,
         missing = "demon", label = "SET_ALERT_DEMON" },
     sacrifice = { spells = { "demonicSacrifice" }, art = "Ring", gameIcon = true, missing = "buff",
-        auras = Core.SACRIFICE_AURAS, needsPet = true, requires = "demonicPact" },
+        auras = Core.SACRIFICE_AURAS, needsPet = true, requires = "demonicPact", warn = true },
     weaponStone = { spells = { "createFirestone", "createSpellstone" }, art = "Ring", gameIcon = true,
-        missing = "enchant", label = "SET_ALERT_WEAPON_STONE" },
+        missing = "enchant", label = "SET_ALERT_WEAPON_STONE", warn = true },
     soulstone = { spells = { "createSoulstone" }, art = "Ring", gameIcon = true,
-        missing = "soulstoneReady", auras = Core.SOULSTONE_AURAS, label = "SET_ALERT_SOULSTONE" },
+        missing = "soulstoneReady", auras = Core.SOULSTONE_AURAS, label = "SET_ALERT_SOULSTONE", warn = true },
+    food = { spells = {}, auras = Core.WELL_FED_AURAS, icon = Core.WELL_FED_AURAS[1], ring = "food", art = "Ring", gameIcon = true,
+        missing = "buff", label = "SET_ALERT_FOOD", raidOnly = true, noClick = true, warn = true },
+    flask = { spells = {}, auras = Core.FLASK_AURAS, icon = Core.FLASK_AURAS[3], ring = "flask", art = "Ring", gameIcon = true,
+        missing = "buff", label = "SET_ALERT_FLASK", raidOnly = true, noClick = true, warn = true },
+    detectInvisibility = { spells = { "detectInvisibility" }, art = "Ring", gameIcon = true, missing = "buff",
+        seenOnly = true, self = true, warn = true },
     unendingBreath = { spells = { "unendingBreath" }, art = "Ring", gameIcon = true, missing = "breath", alwaysShow = true },
 }
 

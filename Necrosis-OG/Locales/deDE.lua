@@ -133,6 +133,12 @@ ns.Locales.deDE = {
 
         NEWS_CAST_ON_GLOW = "Wann wirken",
         NEWS_CAST_ON_GLOW_BODY = "Ein violettes Quadrat zieht sich 2 Sekunden, bevor ein Zauber fällig ist, zusammen.\n\n|cff73ff1aERST WIRKEN, WENN DEINE AKTIONSLEISTE LEUCHTET, NICHT VORHER!|r Beginne zum Beispiel NICHT, Feuerbrand zu wirken, wenn du siehst, wie sich das violette Quadrat zusammenzieht.",
+        NEWS_REMINDERS = "Erinnerungen & Warnungen",
+        NEWS_REMINDERS_BODY = "Neue Erinnerungen für |cffffd100Essen|r und |cffffd100Fläschchen|r im Schlachtzug. Erinnerungen blinken, bevor sie ablaufen.\n\nNeue Erinnerung für |cffffd100Unsichtbarkeit aufspüren|r: Sie erscheint erst, nachdem du den Buff hattest, und verschwindet kurz nach seinem Ende.\n\nBehoben: Die Warnung für |cffffd100Offenbarung|r wurde nicht richtig ausgelöst.",
+        NEWS_MOUSEOVER = "Kontroll-Makros",
+        NEWS_MOUSEOVER_BODY = "Die Makros NOG Fear, Banish, Subjugate, Seduction und Death Coil unterstützen jetzt das Wirken per Mauszeiger. Fahre mit der Maus über das Ziel und drücke das Makro, um direkt zu wirken und das Ziel als Fokus zu setzen.",
+        NEWS_WRACK = "Smarte Rotation",
+        NEWS_WRACK_BODY = "Ein Anzeigefehler in der Wrack-Rotation wurde behoben.",
         NEWS_CLOSE = "Schließen",
         NEWS_COPY = "Kopiere den markierten Link mit Strg+C.",
         NEWS_COPY_MAC = "Kopiere den markierten Link mit Befehlstaste+C.",
@@ -153,6 +159,8 @@ ns.Locales.deDE = {
         NO_SPELLSTONE = "Kein Zauberstein.",
 
         REMINDER_DISMISSED = "Erinnerung %s für %d Minuten ausgeblendet.",
+
+        REMINDER_RAID_ONLY_NOTE = "Wird nur in Schlachtzügen angezeigt.",
 
         RESET_IN_COMBAT = "Im Kampf nicht zurücksetzbar.",
 
@@ -177,6 +185,9 @@ ns.Locales.deDE = {
         SET_ALERT_DEMON = "Diener vermisst",
         SET_ALERT_SOULSTONE = "Seelenstein bereit",
         SET_ALERT_WEAPON_STONE = "Feuer- oder Zauberstein",
+        SET_ALERT_FOOD = "Essen",
+        SET_ALERT_FLASK = "Fläschchen",
+        SET_REVELATION = "Offenbarung",
         SET_AMPLIFY_CURSE = "Fluch verstärken",
         SET_ANIM_SPEED = "Animationstempo",
         SET_ANTI_FEAR = "%s-Immunität",
@@ -372,7 +383,7 @@ ns.Locales.deDE = {
         SACRIFICE_ANYWAY = "Trotzdem opfern",
         SUMMON_AWAY_CLOSED = "+ Abwesend (%d)",
         SUMMON_AWAY_OPEN = "- Abwesend (%d)",
-        SUMMON_BY_OTHER = "%s, von jemand anderem",
+        SUMMON_TIP_BY_OTHER = "Von jemand anderem beschworen.",
         SUMMON_CHAT_LOCKED = "Chat gesperrt",
         SUMMON_DEAD = "Tot",
         SUMMON_DECLINED = "Abgelehnt",
@@ -406,6 +417,7 @@ ns.Locales.deDE = {
         TIP_ALERT_HEALTHSTONE = "Keiner in deinen Taschen.",
         TIP_ALERT_HEALTHSTONE_TITLE = "Gesundheitsstein",
         TIP_ALERT_NOT_ON = "Nicht auf dir.",
+        TIP_ALERT_EXPIRING = "Läuft in weniger als %d Sekunden ab.",
         TIP_ALERT_SOULSTONE = "Abklingzeit vorbei.",
         TIP_ALERT_SOULSTONE_TITLE = "Seelenstein",
         TIP_ALERT_WEAPON_STONE = "Kein Stein auf deiner Waffe.",
@@ -434,6 +446,7 @@ ns.Locales.deDE = {
         TIP_ORBS_GAIN = "Kugeln füllen die Sphäre, wenn du einen Seelensplitter erhältst.",
         TIP_PROC_AMPLIFY_CURSE = "Deine nächste Wirkung von %s, %s oder %s ist stärker.",
         TIP_PROC_DECIMATION = "%s wirkt schneller.",
+        TIP_PROC_REVELATION = "Deine kritische Trefferchance ist erhöht.",
         TIP_PROC_SHADOW_TRANCE = "%s wird beim nächsten Mal sofort gewirkt.",
         TIP_REMINDER_SNOOZE = "Strg-Rechtsklick auf eine Erinnerung, um sie für %d Minuten auszublenden.",
         TIP_REPLACE_ASKS = "Fragt vor dem Ersetzen einer Verzauberung.",

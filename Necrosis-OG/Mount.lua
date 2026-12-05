@@ -96,7 +96,7 @@ local function Wear()
     if shown and shown.icon then
         Buttons.ShowRing(button, true)
         button.icon:SetTexture(shown.icon)
-        button.icon:SetTexCoord(0, 1, 0, 1)
+        button.icon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
     else
         Buttons.ShowRing(button, false)
         button.icon:SetTexture(Core.UiTexture("MountButton-01"))

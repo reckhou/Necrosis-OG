@@ -236,6 +236,7 @@ local ALERT_NAMES = {
     shadowTrance = function() return SpellName(Core.SHADOW_TRANCE_ID) or Text.SET_SHADOW_TRANCE end,
     decimation = function() return Text.SET_DECIMATION end,
     amplifyCurse = function() return SpellName(Core.SPELLS.amplifyCurse[1]) or Text.SET_AMPLIFY_CURSE end,
+    revelation = function() return SpellName(Core.PROC_BUFFS.revelation[1]) or Text.SET_REVELATION end,
 }
 
 function ns.AlertName(key) return ALERT_NAMES[key]() end

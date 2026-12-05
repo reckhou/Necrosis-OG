@@ -134,6 +134,12 @@ ns.Locales.frFR = {
 
         NEWS_CAST_ON_GLOW = "Quand incanter",
         NEWS_CAST_ON_GLOW_BODY = "Un carré violet se resserre 2 secondes avant qu'un sort soit à lancer.\n\n|cff73ff1aNE LANCEZ QUE LORSQUE VOTRE BARRE D'ACTION BRILLE, PAS AVANT !|r Par exemple, ne commencez PAS à incanter Immolation quand vous voyez le carré violet se resserrer.",
+        NEWS_REMINDERS = "Rappels et alertes",
+        NEWS_REMINDERS_BODY = "Nouveaux rappels |cffffd100Nourriture|r et |cffffd100Flacon|r en raid. Les rappels clignotent avant leur fin.\n\nNouveau rappel |cffffd100Détection de l'invisibilité|r : il n'apparaît qu'après que vous avez eu l'amélioration et disparaît peu après sa fin.\n\nCorrection : l'alerte |cffffd100Révélation|r ne se déclenchait pas correctement.",
+        NEWS_MOUSEOVER = "Macros de contrôle",
+        NEWS_MOUSEOVER_BODY = "Les macros NOG Fear, Banish, Subjugate, Seduction et Death Coil permettent maintenant de lancer au survol. Survolez la cible et appuyez sur la macro pour lancer directement et définir la cible comme focus.",
+        NEWS_WRACK = "Rotation intelligente",
+        NEWS_WRACK_BODY = "Correction d'un bug d'affichage dans la rotation Wrack.",
         NEWS_CLOSE = "Fermer",
         NEWS_COPY = "Copiez le lien sélectionné avec Ctrl+C.",
         NEWS_COPY_MAC = "Copiez le lien sélectionné avec Commande+C.",
@@ -154,6 +160,8 @@ ns.Locales.frFR = {
         NO_SPELLSTONE = "Pas de pierre de sort.",
 
         REMINDER_DISMISSED = "Rappel %s masqué pendant %d minutes.",
+
+        REMINDER_RAID_ONLY_NOTE = "Affiché uniquement en raid.",
 
         RESET_IN_COMBAT = "Réinitialisation impossible en combat.",
 
@@ -178,6 +186,9 @@ ns.Locales.frFR = {
         SET_ALERT_DEMON = "Serviteur disparu",
         SET_ALERT_SOULSTONE = "Pierre d'âme prête",
         SET_ALERT_WEAPON_STONE = "Pierre de feu ou de sort",
+        SET_ALERT_FOOD = "Nourriture",
+        SET_ALERT_FLASK = "Flacon",
+        SET_REVELATION = "Révélation",
         SET_AMPLIFY_CURSE = "Amplification de malédiction",
         SET_ANIM_SPEED = "Vitesse des animations",
         SET_ANTI_FEAR = "Immunité à %s",
@@ -372,7 +383,7 @@ ns.Locales.frFR = {
         SACRIFICE_ANYWAY = "Sacrifier quand même",
         SUMMON_AWAY_CLOSED = "+ Absents (%d)",
         SUMMON_AWAY_OPEN = "- Absents (%d)",
-        SUMMON_BY_OTHER = "%s, par quelqu'un d'autre",
+        SUMMON_TIP_BY_OTHER = "Invoqué par quelqu'un d'autre.",
         SUMMON_CHAT_LOCKED = "Discussion verrouillée",
         SUMMON_DEAD = "Mort",
         SUMMON_DECLINED = "Refusée",
@@ -406,6 +417,7 @@ ns.Locales.frFR = {
         TIP_ALERT_HEALTHSTONE = "Aucune dans vos sacs.",
         TIP_ALERT_HEALTHSTONE_TITLE = "Pierre de soins",
         TIP_ALERT_NOT_ON = "Pas sur vous.",
+        TIP_ALERT_EXPIRING = "Se termine dans moins de %d secondes.",
         TIP_ALERT_SOULSTONE = "Temps de recharge terminé.",
         TIP_ALERT_SOULSTONE_TITLE = "Pierre d'âme",
         TIP_ALERT_WEAPON_STONE = "Aucune pierre sur votre arme.",
@@ -434,6 +446,7 @@ ns.Locales.frFR = {
         TIP_ORBS_GAIN = "Des orbes remplissent la sphère quand vous gagnez un fragment d'âme.",
         TIP_PROC_AMPLIFY_CURSE = "Votre prochain %s, %s ou %s est plus puissant.",
         TIP_PROC_DECIMATION = "%s est lancé plus vite.",
+        TIP_PROC_REVELATION = "Vos chances de coup critique sont augmentées.",
         TIP_PROC_SHADOW_TRANCE = "Le prochain %s est instantané.",
         TIP_REMINDER_SNOOZE = "Ctrl-clic droit sur un rappel pour le masquer pendant %d minutes.",
         TIP_REPLACE_ASKS = "Demande confirmation avant de remplacer un enchantement.",

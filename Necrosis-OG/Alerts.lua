@@ -47,6 +47,7 @@ function Alerts.DressIcon(frame, size, spellIDs, picture)
             local texture = Plain(C_Spell.GetSpellTexture, id)
             if texture then
                 frame.texture:SetTexture(texture)
+                frame.texture:SetTexCoord(0.06, 0.94, 0.06, 0.94)
                 break
             end
         end

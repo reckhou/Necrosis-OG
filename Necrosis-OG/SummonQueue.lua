@@ -64,6 +64,7 @@ local awayChoice
 
 local function AwayOpen()
     if awayChoice ~= nil then return awayChoice end
+    if ns.debugGroup then return not ns.debugGroup.raid end
     return ns.Game.Plain(IsInRaid) ~= true
 end
 
@@ -168,8 +169,13 @@ local function Detail(member)
     return member
 end
 
+local function InGroup()
+    return ns.debugGroup ~= nil or Stones.InGroup()
+end
+
 local function Members()
     if demo then return demo.members end
+    if ns.debugGroup then return ns.debugGroup.members end
     local members = Stones.Group()
     for _, member in ipairs(members) do Detail(member) end
     return members
@@ -187,19 +193,20 @@ local function Find(members, who)
 end
 
 local function Me()
-    if demo then return { inInstance = false } end
+    if demo or ns.debugGroup then return { inInstance = false } end
     local inInstance = Plain(IsInInstance)
     return { inInstance = inInstance, instance = InstanceOf("player") }
 end
 
 local function Shards()
     if demo then return demo.shards end
+    if ns.debugGroup then return ns.debugGroup.shards end
     local count = Plain(C_Item and C_Item.GetItemCount, Core.SOUL_SHARD_ITEM)
     return type(count) == "number" and count or 0
 end
 
 local function ChatLocked()
-    return not demo and type(C_ChatInfo) == "table" and Plain(C_ChatInfo.InChatMessagingLockdown) == true
+    return not demo and not ns.debugGroup and type(C_ChatInfo) == "table" and Plain(C_ChatInfo.InChatMessagingLockdown) == true
 end
 
 local function Queue() return demo and demo.queue or queue end
@@ -209,15 +216,13 @@ local function Prepare(button, mouse)
     if InCombat() then return end
     local target = mouse == "LeftButton" and button.who
     local ritual = RitualId()
-    local member = target and not ns.debugGroup and not demo and Find(Members(), target)
-    local macro
-    if member and ritual and not Core.SummonBlocked(Me(), member) then
-        macro = Core.SummonMacro(member.unit, SpellName(ritual))
-    end
+    local member = target and not demo and Find(Members(), target)
+    local cast = member and ritual and not Core.SummonBlocked(Me(), member)
+    local macro = cast and not ns.debugGroup and Core.SummonMacro(member.unit, SpellName(ritual)) or nil
     Buttons.SetActions(button, { type1 = "macro", macrotext1 = macro or false })
-    if macro then
+    if cast then
         Core.SummonClicked(queue, member, GetTime())
-        if ns.Speech then ns.Speech.Speak("ritualOfSummoning", "name", member.name) end
+        if macro and ns.Speech then ns.Speech.Speak("ritualOfSummoning", "name", member.name) end
     end
 end
 
@@ -230,7 +235,7 @@ local function ClassColour(class)
 end
 
 local function Dismiss(entry)
-    if not ns.debugGroup and entry and Core.SummonDismiss(Queue(), entry) then Summon.Update() end
+    if entry and Core.SummonDismiss(Queue(), entry) then Summon.Update() end
 end
 
 local function RowTooltip(tooltip, row)
@@ -242,6 +247,7 @@ local function RowTooltip(tooltip, row)
         ns.Tips.Note(tooltip, Text[data.reason])
         return
     end
+    if data.byOther then ns.Tips.Line(tooltip, Text.SUMMON_TIP_BY_OTHER) end
     if data.waited then ns.Tips.Line(tooltip, string.format(Text.SUMMON_TIP_WAITED, Core.SummonClock(data.waited))) end
     if data.castable then ns.Tips.Click(tooltip, "left", Text.ACT_SUMMON) end
     if data.section == "waiting" then ns.Tips.Click(tooltip, "right", Text.ACT_SUMMON_REMOVE) end
@@ -341,7 +347,6 @@ local function SummonedInfo(entry, now)
     if entry.offline then return Text.SUMMON_OFFLINE end
     local words = STATE_TEXT[entry.state] and Text[STATE_TEXT[entry.state]]
     if entry.state == "offered" then words = Core.SummonClock(entry.endsAt - now) end
-    if entry.byOther then words = string.format(Text.SUMMON_BY_OTHER, words) end
     return words
 end
 
@@ -370,7 +375,7 @@ local function Rows(members, now, list, sample)
     for _, entry in ipairs(summoned) do
         lists.summoned[#lists.summoned + 1] = { entry = entry, data = { section = "summoned", guid = entry.guid,
             name = entry.name, class = entry.class, role = RoleOf(members, entry), zone = entry.zone,
-            info = SummonedInfo(entry, now), castable = Core.SummonRetryable(entry) and Castable(entry) } }
+            info = SummonedInfo(entry, now), byOther = entry.byOther == true, castable = Core.SummonRetryable(entry) and Castable(entry) } }
     end
     for _, member in ipairs(Core.SummonAway(members, list)) do
         local reason = Core.SummonBlocked(me, member)
@@ -417,15 +422,13 @@ end
 
 Layout = function()
     if not frame or not frame:IsShown() or InCombat() then return end
-    local sample = ns.debugGroup or demo
-    local now = ns.debugGroup and ns.debugGroup.now or GetTime()
-    local members = sample and sample.members or Members()
-    local lists, nextEntry = Rows(members, now, sample and sample.queue or queue, sample)
-    local helpers = sample and sample.helpers or Core.SummonHelpers(members)
+    local members = Members()
+    local lists, nextEntry = Rows(members, GetTime(), Queue(), demo or ns.debugGroup)
+    local helpers = demo and demo.helpers or Core.SummonHelpers(members)
     local colour = helpers >= Core.SUMMON_HELPERS and HELPERS_GOOD or HELPERS_SHORT
     header.helpers:SetText(string.format(Text.SUMMON_HELPERS_LINE, helpers, Core.SUMMON_HELPERS))
     header.helpers:SetTextColor(colour[1], colour[2], colour[3])
-    local shards = sample and sample.shards or Shards()
+    local shards = Shards()
     header.shards:SetText(string.format(Text.SUMMON_SHARDS_LINE, shards))
     header.locked:SetShown(ChatLocked())
     nextButton.who = nextEntry and shards > 0 and { guid = nextEntry.guid, name = nextEntry.name } or nil
@@ -747,7 +750,7 @@ local CHANNELS = {
 
 -- check chat message from group member
 local function OnChat(channel, message, sender, guid)
-    if not Enabled() or Saved().listen[channel] ~= true or IsSecret(message) or not Stones.InGroup() then return end
+    if not Enabled() or Saved().listen[channel] ~= true or IsSecret(message) or not InGroup() then return end
     if not Core.SummonMatches(message, Core.SummonWords(Saved().requestWords)) then return end
     if IsSecret(guid) then guid = nil end
     if IsSecret(sender) then sender = nil end
@@ -775,6 +778,27 @@ local function Empty()
     pendingAuto = false
 end
 
+-- practice group change, make queue again
+function Summon.PracticeChanged()
+    Empty()
+    if ns.debugGroup then Core.PracticeSeed(queue, ns.debugGroup.members, GetTime()) end
+    Summon.Update()
+end
+
+function Summon.PracticeChat(channel, sender, message)
+    if not ns.debugGroup then return false end
+    OnChat(channel, message, sender, nil)
+    return true
+end
+
+function Summon.PracticeStatus(name, status)
+    if not ns.debugGroup then return false end
+    local member = Find(Members(), { name = name })
+    if not member then return false end
+    if Core.SummonStatus(queue, member, status, GetTime()) then Summon.Update() end
+    return true
+end
+
 local events = CreateFrame("Frame")
 events:SetScript("OnEvent", function(_, event, ...)
     local channel = CHANNELS[event]
@@ -798,7 +822,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         Summon.Update()
     elseif event == "GROUP_ROSTER_UPDATE" then
         if demo then return end
-        if not Stones.InGroup() then
+        if not InGroup() then
             Empty()
             Summon.Close()
         else

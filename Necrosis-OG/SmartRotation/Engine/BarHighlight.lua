@@ -57,6 +57,8 @@ local dimGlows = {}
 local dimShown = {}
 local blingFrames = {}
 local estimates = {}
+local lastDot
+local targetSerial = 0
 local lengths = {}
 local rotationTicker
 local siphonPlace
@@ -70,6 +72,14 @@ local demoSet
 local lastCast
 local initialized = false
 local eventsFrame
+local trace
+local lastTraceChoice, lastTraceChan
+local lastTraceDims = {}
+
+local function EmitTrace(kind, ...)
+    if not trace then return end
+    pcall(trace, kind, ...)
+end
 
 local function AdapterEnabled()
     return type(config.enabled) ~= "function" or config.enabled() == true
@@ -477,6 +487,7 @@ local function OnCast(spellID)
     lastCast = tostring(spellID)
     if not place then return end
     if place == siphonPlace then siphonCastAt = Now() end
+    lastDot = { place = place, at = Now(), serial = targetSerial }
     local family = families[place]
     local length = DebuffLength(spellID, family)
     lastCast = lastCast .. " " .. family.key .. " " .. tostring(length)
@@ -486,6 +497,9 @@ local function OnCast(spellID)
     for _, key in ipairs({ "target", TargetGuid() or "target" }) do
         estimates[key] = estimates[key] or {}
         estimates[key][family.key] = cast
+    end
+    if trace then
+        EmitTrace("ROT_EST", "set", family.key, cast.spellKey or "", length, cast.endsAt, Game.Latency())
     end
 end
 
@@ -510,13 +524,31 @@ local function ReadTargetImmunity()
     return SetSiphonSkipped()
 end
 
+local function DropResisted(action, school)
+    if not lastDot or lastDot.serial ~= targetSerial or Now() - lastDot.at > Core.TIMER_RESIST_WINDOW then
+        return false
+    end
+    if not Core.IsResist(action, school) then return false end
+    local family = families[lastDot.place]
+    lastDot = nil
+    if not family then return false end
+    for _, key in ipairs({ "target", TargetGuid() or "target" }) do
+        if estimates[key] then estimates[key][family.key] = nil end
+    end
+    wrackEnds[family.key] = nil
+    if trace then EmitTrace("ROT_EST", "drop", family.key, action or "", school or "") end
+    return true
+end
+
 local function OnTargetCombat(action, school)
-    if IsSecret(action) or IsSecret(school) or not Core.IsImmuneText(action, school) then return false end
-    if siphonPlace == nil or Now() - siphonCastAt > Core.TIMER_RESIST_WINDOW then return false end
+    if IsSecret(action) or IsSecret(school) then return false end
+    local dropped = DropResisted(action, school)
+    if not Core.IsImmuneText(action, school) then return dropped end
+    if siphonPlace == nil or Now() - siphonCastAt > Core.TIMER_RESIST_WINDOW then return dropped end
     textImmune = true
     local guid = TargetGuid()
     if guid then immuneGuids[guid] = true end
-    return SetSiphonSkipped()
+    return SetSiphonSkipped() or dropped
 end
 
 local function PruneEstimates()
@@ -573,6 +605,10 @@ local function ReadWrackChannel()
             local left, spellKey = TimeLeft(family, native, now)
             if left then wrackEnds[family.key] = { endsAt = now + left, spellKey = spellKey } end
         end
+    end
+    if trace then
+        lastTraceChan = nil
+        EmitTrace("ROT_CHAN", "start", "", wrackStart, wrackEnd, wrackGcdEnd, "", Game.Latency())
     end
 end
 
@@ -765,6 +801,10 @@ local function DimPhase(family, place, native, now, cue)
     end
     local left, spellKey = TimeLeft(family, native, now)
     if not left then return "dim", nil, nil, Core.DIM_LIGHTUP_LEAD end
+    if cue then
+        if left > 0 then return "dim", left, left, Core.DIM_LIGHTUP_LEAD end
+        return "ready", 0, left, Core.DIM_LIGHTUP_LEAD
+    end
     local latency = Game.Latency()
     local trigger
     if HelperOn() then
@@ -780,15 +820,58 @@ local function DimPhase(family, place, native, now, cue)
     return "dim", rem, left, lead
 end
 
+local function TraceChannelCue(cue)
+    if not trace then return end
+    if not cue then
+        lastTraceChan = nil
+        return
+    end
+    local fam = cue.family or (cue.place and families[cue.place] and families[cue.place].key) or ""
+    local key = tostring(cue.mode) .. "|" .. fam .. "|" .. tostring(cue.place or "") .. "|" .. tostring(cue.at or "")
+    if key == lastTraceChan then return end
+    lastTraceChan = key
+    EmitTrace("ROT_CHAN", cue.mode or "", fam, wrackStart or "", wrackEnd or "", wrackGcdEnd or "",
+        cue.at or "", Game.Latency())
+end
+
+local function TraceChoice(mode, choice, place, native, now)
+    if not trace then return end
+    local fam = place and families[place]
+    local famKey = fam and fam.key or (choice == "bolt" and "shadowTrance" or (choice == "wrack" and "wrack" or ""))
+    local key = tostring(mode) .. "|" .. tostring(choice) .. "|" .. famKey .. "|" .. tostring(native)
+    if key == lastTraceChoice then return end
+    lastTraceChoice = key
+    local left, spellKey, lead
+    if fam then
+        left, spellKey = TimeLeft(fam, native, now)
+        if mode == "helper" then
+            lead = Core.AddLatency(Core.PresetFlashLead(fam.key, spellKey, AdapterPreset()), Game.Latency())
+        elseif left then
+            local cast = CastTime(fam, spellKey)
+            lead = cast > 0 and Core.AddLatency(cast, Game.Latency()) or 0
+        end
+    end
+    EmitTrace("ROT_CHOICE", choice or "none", famKey, spellKey or "", left or "", lead or "", Game.Latency(),
+        native and 1 or 0)
+end
+
 local function RefreshDims(native, now, cue, resync)
     local target = TargetOk() and not demoSet
     for _, dim in ipairs(dimShown) do
         local family = families[dim.place]
         if not target or not family or Skipped(dim.place) then
             StopDim(dim)
+            if trace and family and lastTraceDims[family.key] ~= nil then
+                lastTraceDims[family.key] = nil
+                EmitTrace("ROT_DIM", family.key, "off", "", "")
+            end
         else
             local phase, rem, left, lead = DimPhase(family, dim.place, native, now, cue)
             if not native and IsOn(family) ~= true then phase = "ready" end
+            if trace and lastTraceDims[family.key] ~= phase then
+                lastTraceDims[family.key] = phase
+                EmitTrace("ROT_DIM", family.key, phase, rem or "", left or "")
+            end
             if phase == "ready" then
                 local wasDimmed = dim.state == "dim" or dim.state == "lighting"
                 StopDimFade(dim)
@@ -854,12 +937,16 @@ local function RefreshRotation()
     local active = HelperOn() and TargetOk()
     local native = not demoSet and (Game.InCombat() or nativeRequired)
     local choice, soon
+    local now = Now()
     if active then
-        soon = not demoSet and SoonPlace(native, Now()) or nil
+        soon = not demoSet and SoonPlace(native, now) or nil
         local missing
         if demoSet then missing = DemoNextPlace() elseif not native then missing = NextPlace() end
         choice = Core.RotationChoice({ channelling = not demoSet and channelling or false, missing = missing,
             soon = soon, bolt = procActive.shadowTrance == true })
+        if not demoSet then TraceChoice("helper", choice, choice == "refresh" and soon or missing, native, now) end
+    elseif trace and not demoSet and HelperOn() then
+        TraceChoice("helper", nil, nil, native, now)
     end
     local boltFirst = BoltFirst()
     for _, glow in ipairs(rotShown) do
@@ -886,6 +973,7 @@ local function Tick()
     if HelperOn() then
         if channelling and TargetOk() then
             cue = ChannelPlan(native, now)
+            TraceChannelCue(cue)
             local mode = cue and cue.mode or nil
             if mode ~= channelMode then
                 Refresh()
@@ -962,7 +1050,16 @@ Refresh = function(resync)
         if demoSet then nextPlace = DemoNextPlace() elseif not native then nextPlace = NextPlace(earlyPlace) end
     end
     local cue = ChannelPlan(native, now)
+    TraceChannelCue(cue)
     channelMode = cue and cue.mode or nil
+    if trace and not demoSet and not HelperOn() then
+        if target then
+            TraceChoice("basic", earlyPlace and "early" or (nextPlace and "missing" or "none"),
+                earlyPlace or nextPlace, native, now)
+        else
+            TraceChoice("basic", nil, nil, native, now)
+        end
+    end
     local wrackHold = cue ~= nil and cue.mode ~= "break"
     if type(config.onWrackChannel) == "function" then
         config.onWrackChannel(wrackHold)
@@ -1133,6 +1230,12 @@ function BarHighlight.Configure(adapter)
     config = type(adapter) == "table" and adapter or {}
 end
 
+function BarHighlight.SetTrace(fn)
+    trace = type(fn) == "function" and fn or nil
+    lastTraceChoice, lastTraceChan = nil, nil
+    lastTraceDims = {}
+end
+
 function BarHighlight.HelperOn() return HelperOn() end
 function BarHighlight.PresetKey() return AdapterPreset() end
 function BarHighlight.Shown() return shown end
@@ -1209,6 +1312,10 @@ function BarHighlight.Init(adapter)
                     else
                         wrackStart, wrackEnd, wrackGcdEnd, channelMode = nil, nil, nil, nil
                         wrackEnds = {}
+                        if trace then
+                            lastTraceChan = nil
+                            EmitTrace("ROT_CHAN", "stop", "", "", "", "", "", Game.Latency())
+                        end
                     end
                     Refresh()
                 end
@@ -1220,6 +1327,7 @@ function BarHighlight.Init(adapter)
                 BarHighlight.Rebuild()
             elseif event == "PLAYER_TARGET_CHANGED" then
                 local guid = TargetGuid()
+                targetSerial = targetSerial + 1
                 estimates.target = guid and estimates[guid] and Core.Copy(estimates[guid]) or nil
                 wrackEnds = {}
                 alive = Plain(UnitIsDeadOrGhost, "target") == false

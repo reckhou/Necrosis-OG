@@ -86,6 +86,12 @@ function Core.PrepAlpha(secondsLeft, lead)
     return Core.PREP_ALPHA_MIN + (Core.PREP_ALPHA_MAX - Core.PREP_ALPHA_MIN) * progress
 end
 
+Core.RESIST_TEXTS = Core.RESIST_TEXTS or { MISS = true, RESIST = true, IMMUNE = true, EVADE = true }
+
+function Core.IsResist(action, school)
+    return Core.RESIST_TEXTS[action] == true and school ~= 1
+end
+
 function Core.IsImmuneText(action, school)
     return action == "IMMUNE" and school ~= 1
 end

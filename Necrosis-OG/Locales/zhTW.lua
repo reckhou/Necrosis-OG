@@ -133,6 +133,12 @@ ns.Locales.zhTW = {
 
         NEWS_CAST_ON_GLOW = "何時施法",
         NEWS_CAST_ON_GLOW_BODY = "在需要施法前 2 秒，紫色方框會開始收攏。\n\n|cff73ff1a只在動作列發光時施法，不要提前！|r例如，看到紫色方框正在收攏時，不要開始施放獻祭。",
+        NEWS_REMINDERS = "提醒與警報",
+        NEWS_REMINDERS_BODY = "團隊中新增|cffffd100食物|r和|cffffd100藥劑|r提醒。提醒會在到期前閃爍。\n\n新增|cffffd100偵測隱形|r提醒：只有在你獲得過該增益後才會顯示，並在增益結束後不久消失。\n\n修正了|cffffd100啟示|r警報無法正常觸發的問題。",
+        NEWS_MOUSEOVER = "控制巨集",
+        NEWS_MOUSEOVER_BODY = "NOG Fear、Banish、Subjugate、Seduction 和 Death Coil 巨集現在支援滑鼠指向施法。將滑鼠移到目標上並按下巨集，即可直接施法並將目標設為專注目標。",
+        NEWS_WRACK = "智慧循環",
+        NEWS_WRACK_BODY = "修正了 Wrack 循環的一個顯示問題。",
         NEWS_CLOSE = "關閉",
         NEWS_COPY = "按 Ctrl+C 複製選取的連結。",
         NEWS_COPY_MAC = "按 Command+C 複製選取的連結。",
@@ -153,6 +159,8 @@ ns.Locales.zhTW = {
         NO_SPELLSTONE = "沒有法術石。",
 
         REMINDER_DISMISSED = "%s提醒已隱藏 %d 分鐘。",
+
+        REMINDER_RAID_ONLY_NOTE = "僅在團隊中顯示。",
 
         RESET_IN_COMBAT = "戰鬥中無法重置。",
 
@@ -177,6 +185,9 @@ ns.Locales.zhTW = {
         SET_ALERT_DEMON = "僕從失蹤",
         SET_ALERT_SOULSTONE = "靈魂石就緒",
         SET_ALERT_WEAPON_STONE = "火焰石或法術石",
+        SET_ALERT_FOOD = "食物",
+        SET_ALERT_FLASK = "藥劑",
+        SET_REVELATION = "啟示",
         SET_AMPLIFY_CURSE = "詛咒增幅",
         SET_ANIM_SPEED = "動畫速度",
         SET_ANTI_FEAR = "%s免疫",
@@ -373,7 +384,7 @@ ns.Locales.zhTW = {
         SACRIFICE_ANYWAY = "仍要犧牲",
         SUMMON_AWAY_CLOSED = "+ 遠離 (%d)",
         SUMMON_AWAY_OPEN = "- 遠離 (%d)",
-        SUMMON_BY_OTHER = "%s，由其他人發起",
+        SUMMON_TIP_BY_OTHER = "由其他人發起。",
         SUMMON_CHAT_LOCKED = "聊天已鎖定",
         SUMMON_DEAD = "死亡",
         SUMMON_DECLINED = "已拒絕",
@@ -407,6 +418,7 @@ ns.Locales.zhTW = {
         TIP_ALERT_HEALTHSTONE = "背包中沒有。",
         TIP_ALERT_HEALTHSTONE_TITLE = "治療石",
         TIP_ALERT_NOT_ON = "不在你身上。",
+        TIP_ALERT_EXPIRING = "不到 %d 秒後結束。",
         TIP_ALERT_SOULSTONE = "冷卻結束。",
         TIP_ALERT_SOULSTONE_TITLE = "靈魂石",
         TIP_ALERT_WEAPON_STONE = "武器上沒有石頭。",
@@ -435,6 +447,7 @@ ns.Locales.zhTW = {
         TIP_ORBS_GAIN = "獲得靈魂碎片時，寶珠會充盈球體。",
         TIP_PROC_AMPLIFY_CURSE = "你的下一個%s、%s或%s會更強。",
         TIP_PROC_DECIMATION = "%s的施法速度加快。",
+        TIP_PROC_REVELATION = "你的致命一擊機率提高。",
         TIP_PROC_SHADOW_TRANCE = "下一個%s為瞬發。",
         TIP_REMINDER_SNOOZE = "Ctrl-右鍵點擊提醒可將其暫停 %d 分鐘。",
         TIP_REPLACE_ASKS = "替換附魔前會先詢問。",

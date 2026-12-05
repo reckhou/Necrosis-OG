@@ -23,14 +23,14 @@ local _, ns = ...
 local Core = ns.Core
 
 ns.ReleaseNotes = {
-    version = "2.5.0",
-    featureVersion = "2.5.0",
+    version = "2.6.0",
+    featureVersion = "2.6.0",
     intro = "NEWS_INTRO",
     fixes = {},
     highlights = {
-        { "NEWS_SMART_ROTATION", "NEWS_SMART_ROTATION_BODY" },
-        { "NEWS_PLAY_STYLE", "NEWS_PLAY_STYLE_BODY" },
-        { "NEWS_CAST_ON_GLOW", "NEWS_CAST_ON_GLOW_BODY" },
+        { "NEWS_REMINDERS", "NEWS_REMINDERS_BODY" },
+        { "NEWS_MOUSEOVER", "NEWS_MOUSEOVER_BODY" },
+        { "NEWS_WRACK", "NEWS_WRACK_BODY" },
     },
     discord = "https://discord.gg/5rdUVj5c7A",
 }

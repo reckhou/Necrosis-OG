@@ -93,16 +93,18 @@ end
 
 -- game icon cut round, under the grey ring
 function Buttons.DressRing(frame, inset, art)
+    local host = frame.icon.GetParent and frame.icon:GetParent() or frame
     frame.icon:ClearAllPoints()
-    frame.icon:SetPoint("TOPLEFT", frame, "TOPLEFT", inset, -inset)
-    frame.icon:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset, inset)
+    frame.icon:SetPoint("TOPLEFT", host, "TOPLEFT", inset, -inset)
+    frame.icon:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -inset, inset)
     local mask = frame:CreateMaskTexture()
     mask:SetTexture(Core.UiTexture("Mask"), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
     mask:SetAllPoints(frame.icon)
     frame.icon:AddMaskTexture(mask)
     frame.iconMask = mask
     frame.ring = frame:CreateTexture(nil, "OVERLAY")
-    frame.ring:SetAllPoints()
+    if host ~= frame and frame.ring.SetParent then frame.ring:SetParent(host) end
+    frame.ring:SetAllPoints(host)
     frame.ring:SetTexture(Core.UiTexture(art .. "-01"))
 end
 
@@ -117,9 +119,10 @@ function Buttons.ShowRing(button, ringed)
     if button.ringed == ringed then return end
     button.ringed = ringed
     local offset = ringed and inset or 0
+    local host = button.icon.GetParent and button.icon:GetParent() or button
     button.icon:ClearAllPoints()
-    button.icon:SetPoint("TOPLEFT", button, "TOPLEFT", offset, -offset)
-    button.icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -offset, offset)
+    button.icon:SetPoint("TOPLEFT", host, "TOPLEFT", offset, -offset)
+    button.icon:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -offset, offset)
     if button.iconMask then
         if ringed then button.icon:AddMaskTexture(button.iconMask) else button.icon:RemoveMaskTexture(button.iconMask) end
     end
@@ -405,7 +408,7 @@ local function UpdatePicture(kind)
             local id = Core.PickSpell({ "ritualOfSummoning" }, Buttons.IsKnown) or Core.SPELLS.ritualOfSummoning[1]
             local icon = Plain(C_Spell.GetSpellTexture, id)
             button.icon:SetTexture(icon or Core.UiTexture("TP-01"))
-            button.icon:SetTexCoord(0, 1, 0, 1)
+            if icon then button.icon:SetTexCoord(0.06, 0.94, 0.06, 0.94) else button.icon:SetTexCoord(0, 1, 0, 1) end
             button.icon:SetDesaturated(false)
             return
         end
@@ -417,7 +420,7 @@ local function UpdatePicture(kind)
         icon = Plain(C_Spell.GetSpellTexture, id)
     end
     button.icon:SetTexture(icon or Core.UiTexture(stone.art .. (ready and "-02" or "-01")))
-    button.icon:SetTexCoord(0, 1, 0, 1)
+    if icon then button.icon:SetTexCoord(0.06, 0.94, 0.06, 0.94) else button.icon:SetTexCoord(0, 1, 0, 1) end
     button.icon:SetDesaturated(not ready)
 end
 

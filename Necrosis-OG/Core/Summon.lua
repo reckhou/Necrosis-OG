@@ -100,7 +100,7 @@ function Core.SummonRequest(queue, member, now)
         if not Core.SummonRetryable(entry) then return false end
         table.remove(queue.entries, index)
     end
-    Add(queue, member, "waiting", now)
+    Add(queue, member, "waiting", now).wasAway = member.visible ~= true
     return true
 end
 
@@ -165,8 +165,10 @@ function Core.SummonTick(queue, now, member)
             local offline = now_.online == false
             if offline ~= (entry.offline == true) then entry.offline, changed = offline, true end
             local summoned = state == "offered" or state == "accepted" or state == "expired"
-            if summoned and now_.visible ~= true then entry.wasAway = true end
-            if state == "accepted" and now_.phased then
+            if (summoned or state == "waiting") and now_.visible ~= true then entry.wasAway = true end
+            if state == "waiting" and now_.visible == true and entry.wasAway then
+                remove = true
+            elseif state == "accepted" and now_.phased then
                 entry.state, entry.clearAt = "shard", now + Core.SUMMON_SHARD_SECONDS
             elseif summoned and now_.visible == true and (state == "accepted" or entry.wasAway) then
                 remove = true

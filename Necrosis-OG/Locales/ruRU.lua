@@ -133,6 +133,12 @@ ns.Locales.ruRU = {
 
         NEWS_CAST_ON_GLOW = "Когда применять",
         NEWS_CAST_ON_GLOW_BODY = "Фиолетовый квадрат начинает сжиматься за 2 секунды до того, как нужно применить заклинание.\n\n|cff73ff1aПРИМЕНЯЙТЕ, ТОЛЬКО КОГДА СВЕТИТСЯ ПАНЕЛЬ КОМАНД, НЕ РАНЬШЕ!|r Например, НЕ начинайте применять «Жертвенный огонь», когда видите, что фиолетовый квадрат ещё сжимается.",
+        NEWS_REMINDERS = "Напоминания и оповещения",
+        NEWS_REMINDERS_BODY = "Новые напоминания о |cffffd100еде|r и |cffffd100фласке|r в рейдах. Напоминания мигают перед окончанием.\n\nНовое напоминание об |cffffd100обнаружении невидимости|r: появляется только после того, как у вас был этот эффект, и пропадает вскоре после его окончания.\n\nИсправлено: оповещение |cffffd100«Откровение»|r срабатывало неправильно.",
+        NEWS_MOUSEOVER = "Макросы контроля",
+        NEWS_MOUSEOVER_BODY = "Макросы NOG Fear, Banish, Subjugate, Seduction и Death Coil теперь поддерживают применение по наведению курсора. Наведите курсор на цель и нажмите макрос, чтобы сразу применить заклинание и взять цель в фокус.",
+        NEWS_WRACK = "Умная ротация",
+        NEWS_WRACK_BODY = "Исправлена ошибка отображения в ротации с Wrack.",
         NEWS_CLOSE = "Закрыть",
         NEWS_COPY = "Скопируйте выделенную ссылку: Ctrl+C.",
         NEWS_COPY_MAC = "Скопируйте выделенную ссылку: Command+C.",
@@ -153,6 +159,8 @@ ns.Locales.ruRU = {
         NO_SPELLSTONE = "Нет камня чар.",
 
         REMINDER_DISMISSED = "Напоминание «%s» скрыто на %d мин.",
+
+        REMINDER_RAID_ONLY_NOTE = "Показывается только в рейдах.",
 
         RESET_IN_COMBAT = "Нельзя сбросить в бою.",
 
@@ -177,6 +185,9 @@ ns.Locales.ruRU = {
         SET_ALERT_DEMON = "Миньон пропал",
         SET_ALERT_SOULSTONE = "Камень души готов",
         SET_ALERT_WEAPON_STONE = "Камень огня или чар",
+        SET_ALERT_FOOD = "Еда",
+        SET_ALERT_FLASK = "Фласка",
+        SET_REVELATION = "Откровение",
         SET_AMPLIFY_CURSE = "Усиление проклятия",
         SET_ANIM_SPEED = "Скорость анимации",
         SET_ANTI_FEAR = "Иммунитет: %s",
@@ -373,7 +384,7 @@ ns.Locales.ruRU = {
         SACRIFICE_ANYWAY = "Всё равно пожертвовать",
         SUMMON_AWAY_CLOSED = "+ Отсутствуют (%d)",
         SUMMON_AWAY_OPEN = "- Отсутствуют (%d)",
-        SUMMON_BY_OTHER = "%s, другим игроком",
+        SUMMON_TIP_BY_OTHER = "Призвано другим игроком.",
         SUMMON_CHAT_LOCKED = "Чат заблокирован",
         SUMMON_DEAD = "Мёртв",
         SUMMON_DECLINED = "Отклонено",
@@ -407,6 +418,7 @@ ns.Locales.ruRU = {
         TIP_ALERT_HEALTHSTONE = "В сумках нет.",
         TIP_ALERT_HEALTHSTONE_TITLE = "Камень здоровья",
         TIP_ALERT_NOT_ON = "Не на вас.",
+        TIP_ALERT_EXPIRING = "Закончится менее чем через %d сек.",
         TIP_ALERT_SOULSTONE = "Перезарядка закончилась.",
         TIP_ALERT_SOULSTONE_TITLE = "Камень души",
         TIP_ALERT_WEAPON_STONE = "На оружии нет камня.",
@@ -435,6 +447,7 @@ ns.Locales.ruRU = {
         TIP_ORBS_GAIN = "Сферы наполняют шар при получении осколка души.",
         TIP_PROC_AMPLIFY_CURSE = "Ваше следующее применение %s, %s или %s усилено.",
         TIP_PROC_DECIMATION = "%s применяется быстрее.",
+        TIP_PROC_REVELATION = "Шанс критического удара повышен.",
         TIP_PROC_SHADOW_TRANCE = "Следующее %s — мгновенное.",
         TIP_REMINDER_SNOOZE = "Ctrl-ПКМ по напоминанию, чтобы скрыть его на %d мин.",
         TIP_REPLACE_ASKS = "Спросит перед заменой чар.",

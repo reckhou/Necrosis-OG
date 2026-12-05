@@ -133,6 +133,12 @@ ns.Locales.ptBR = {
 
         NEWS_CAST_ON_GLOW = "Quando lançar",
         NEWS_CAST_ON_GLOW_BODY = "Um quadrado roxo se fecha 2 segundos antes da hora de lançar um feitiço.\n\n|cff73ff1aSÓ LANCE QUANDO SUA BARRA DE AÇÃO BRILHAR, NUNCA ANTES!|r Por exemplo, NÃO comece a lançar Imolação ao ver o quadrado roxo se fechando.",
+        NEWS_REMINDERS = "Lembretes e alertas",
+        NEWS_REMINDERS_BODY = "Novos lembretes de |cffffd100Comida|r e |cffffd100Frasco|r em raides. Os lembretes piscam antes de acabar.\n\nNovo lembrete de |cffffd100Detectar Invisibilidade|r: só aparece depois que você já teve o bônus e some pouco depois que ele termina.\n\nCorrigido: o alerta de |cffffd100Revelação|r não disparava corretamente.",
+        NEWS_MOUSEOVER = "Macros de controle",
+        NEWS_MOUSEOVER_BODY = "As macros NOG Fear, Banish, Subjugate, Seduction e Death Coil agora aceitam lançar ao passar o mouse. Passe o mouse sobre o alvo e pressione a macro para lançar direto e definir o alvo como foco.",
+        NEWS_WRACK = "Rotação inteligente",
+        NEWS_WRACK_BODY = "Corrigido um erro de exibição na rotação de Wrack.",
         NEWS_CLOSE = "Fechar",
         NEWS_COPY = "Copie o link selecionado com Ctrl+C.",
         NEWS_COPY_MAC = "Copie o link selecionado com Command+C.",
@@ -153,6 +159,8 @@ ns.Locales.ptBR = {
         NO_SPELLSTONE = "Sem Pedra de Feitiço.",
 
         REMINDER_DISMISSED = "Lembrete de %s oculto por %d minutos.",
+
+        REMINDER_RAID_ONLY_NOTE = "Aparece apenas em raides.",
 
         RESET_IN_COMBAT = "Não é possível redefinir em combate.",
 
@@ -177,6 +185,9 @@ ns.Locales.ptBR = {
         SET_ALERT_DEMON = "Lacaio desaparecido",
         SET_ALERT_SOULSTONE = "Pedra da Alma pronta",
         SET_ALERT_WEAPON_STONE = "Pedra de Fogo ou de Feitiço",
+        SET_ALERT_FOOD = "Comida",
+        SET_ALERT_FLASK = "Frasco",
+        SET_REVELATION = "Revelação",
         SET_AMPLIFY_CURSE = "Amplificar Maldição",
         SET_ANIM_SPEED = "Velocidade da animação",
         SET_ANTI_FEAR = "Imunidade a %s",
@@ -373,7 +384,7 @@ ns.Locales.ptBR = {
         SACRIFICE_ANYWAY = "Sacrificar mesmo assim",
         SUMMON_AWAY_CLOSED = "+ Ausentes (%d)",
         SUMMON_AWAY_OPEN = "- Ausentes (%d)",
-        SUMMON_BY_OTHER = "%s, por outra pessoa",
+        SUMMON_TIP_BY_OTHER = "Invocado por outra pessoa.",
         SUMMON_CHAT_LOCKED = "Bate-papo bloqueado",
         SUMMON_DEAD = "Morto",
         SUMMON_DECLINED = "Recusado",
@@ -407,6 +418,7 @@ ns.Locales.ptBR = {
         TIP_ALERT_HEALTHSTONE = "Nenhuma nas suas bolsas.",
         TIP_ALERT_HEALTHSTONE_TITLE = "Pedra de Vida",
         TIP_ALERT_NOT_ON = "Não está em você.",
+        TIP_ALERT_EXPIRING = "Acaba em menos de %d segundos.",
         TIP_ALERT_SOULSTONE = "Recarga terminada.",
         TIP_ALERT_SOULSTONE_TITLE = "Pedra da Alma",
         TIP_ALERT_WEAPON_STONE = "Sem pedra na sua arma.",
@@ -435,6 +447,7 @@ ns.Locales.ptBR = {
         TIP_ORBS_GAIN = "Orbes preenchem a esfera quando você ganha um fragmento de alma.",
         TIP_PROC_AMPLIFY_CURSE = "Seu próximo uso de %s, %s ou %s é mais forte.",
         TIP_PROC_DECIMATION = "%s é lançado mais rápido.",
+        TIP_PROC_REVELATION = "Sua chance de acerto crítico está aumentada.",
         TIP_PROC_SHADOW_TRANCE = "O próximo %s é instantâneo.",
         TIP_REMINDER_SNOOZE = "Ctrl-clique direito em um lembrete para silenciá-lo por %d minutos.",
         TIP_REPLACE_ASKS = "Pergunta antes de substituir um encantamento.",

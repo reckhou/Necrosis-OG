@@ -30,15 +30,18 @@ ns.Controls = Controls
 local NAMES = { armour = "NecrosisOGArmourButton", healthstone = "NecrosisOGHealthstoneAlertButton",
     soulLink = "NecrosisOGSoulLinkAlertButton", demon = "NecrosisOGDemonAlertButton",
     sacrifice = "NecrosisOGSacrificeAlertButton", weaponStone = "NecrosisOGWeaponStoneAlertButton",
-    soulstone = "NecrosisOGSoulstoneAlertButton", unendingBreath = "NecrosisOGBreathAlertButton" }
-
+    soulstone = "NecrosisOGSoulstoneAlertButton", unendingBreath = "NecrosisOGBreathAlertButton",
+    food = "NecrosisOGFoodAlertButton", flask = "NecrosisOGFlaskAlertButton",
+    detectInvisibility = "NecrosisOGDetectInvisibilityAlertButton" }
 local TITLES = { healthstone = "TIP_ALERT_HEALTHSTONE_TITLE", soulstone = "TIP_ALERT_SOULSTONE_TITLE",
     demon = "TIP_DEMONS_TITLE" }
 local TIPS = { armour = "TIP_ALERT_NOT_ON", healthstone = "TIP_ALERT_HEALTHSTONE", soulLink = "TIP_ALERT_NOT_ON",
     demon = "TIP_ALERT_DEMON", sacrifice = "TIP_ALERT_NOT_ON", weaponStone = "TIP_ALERT_WEAPON_STONE",
-    soulstone = "TIP_ALERT_SOULSTONE", unendingBreath = "TIP_ALERT_BREATH" }
+    soulstone = "TIP_ALERT_SOULSTONE", unendingBreath = "TIP_ALERT_BREATH", food = "TIP_ALERT_NOT_ON",
+    flask = "TIP_ALERT_NOT_ON", detectInvisibility = "TIP_ALERT_NOT_ON" }
 local CLICKS = { armour = "ACT_CAST", healthstone = "ACT_CREATE", soulLink = "ACT_CAST",
-    sacrifice = "ACT_CAST", soulstone = "ACT_USE_FRIEND", unendingBreath = "ACT_CAST_SELF" }
+    sacrifice = "ACT_CAST", soulstone = "ACT_USE_FRIEND", unendingBreath = "ACT_CAST_SELF",
+    detectInvisibility = "ACT_CAST_SELF" }
 local Tips = ns.Tips
 local SOUND = 8959
 local buttons = {}
@@ -64,7 +67,7 @@ local function WeaponStonePicture(button)
         icon = Plain(C_Spell.GetSpellTexture, id)
     end
     button.item.face.icon:SetTexture(icon or Core.UiTexture(def.art .. "-02"))
-    button.item.face.icon:SetTexCoord(0, 1, 0, 1)
+    if icon then button.item.face.icon:SetTexCoord(0.06, 0.94, 0.06, 0.94) else button.item.face.icon:SetTexCoord(0, 1, 0, 1) end
     Bars.SetRing(button.item, def.art)
 end
 
@@ -101,7 +104,16 @@ end
 
 local function Tooltip(tooltip, key, button)
     Tips.Title(tooltip, ReminderTitle(key, button))
-    Tips.Line(tooltip, key == "demon" and button.guiding and Text.TIP_GUIDED_DEMON or Text[TIPS[key]])
+    if button.warning then
+        Tips.Line(tooltip, string.format(Text.TIP_ALERT_EXPIRING, Core.WARN_SECONDS))
+    else
+        Tips.Line(tooltip, key == "demon" and button.guiding and Text.TIP_GUIDED_DEMON or Text[TIPS[key]])
+    end
+    if Core.CONTROL_BUTTONS[key].noClick then
+        Tips.Click(tooltip, "ctrlRight", string.format(Text.ACT_REMINDER_DISMISS, Core.REMINDER_DISMISS_SECONDS / 60))
+        Tips.Note(tooltip, Text.REMINDER_RAID_ONLY_NOTE)
+        return
+    end
     if key == "demon" then
         Tips.Click(tooltip, "left", Text.ACT_CHOOSE_DEMON)
         if button.spellID then Tips.Click(tooltip, "right", SpellName(button.spellID) or "?") end
@@ -136,7 +148,7 @@ local function DemonPicture(item, demonKey)
     local icon = id and Plain(C_Spell.GetSpellTexture, id)
     if icon then
         item.face.icon:SetTexture(icon)
-        item.face.icon:SetTexCoord(0, 1, 0, 1)
+        item.face.icon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
         Bars.SetRing(item, demonKey)
     else
         item.face.icon:SetTexture(Core.UiTexture((demonKey or "PetMenuButton") .. "-01"))
@@ -181,8 +193,13 @@ local function Create(key, header)
     else
         item.face.icon:SetTexture(Core.UiTexture(def.art .. def.picture))
     end
-    Bars.SetRing(item, def.gameIcon and def.spells[1] or def.art)
+    Bars.SetRing(item, def.ring or (def.gameIcon and def.spells[1]) or def.art)
     button.tooltip = function(tooltip) Tooltip(tooltip, key, button) end
+    if def.warn then
+        local text = ns.Durations.NewTimeText(item.face, nil, ns.Durations.TimeFont(Core.ALERT_TIME_SIZE))
+        button.warnTime = { text = text, span = ns.Durations.New(), binding = ns.Durations.Text(text, "aura", "") }
+        ns.Durations.ColourText(button.warnTime.binding, Core.TimeFlashPoints(Core.WARN_SECONDS))
+    end
     if def.missing == "soulstoneReady" then
         local function Uses(self, mouse)
             if mouse == "LeftButton" then
@@ -393,7 +410,7 @@ local function SacrificeDue()
 end
 
 local UpdateShown
-
+local SeenMissing
 local soulstoneCheckFor
 
 local function CheckSoulstoneAt(left)
@@ -531,6 +548,90 @@ local function BreathSound()
     pcall(PlaySound, type(SOUNDKIT) == "table" and SOUNDKIT.RAID_WARNING or SOUND)
 end
 
+-- remember when each buff end, for warn before expire
+local warnEnds = {}
+local seen = {}
+
+local function ReadEnd(key, def)
+    if def.missing == "enchant" then
+        local ending
+        for _, kind in ipairs({ "firestone", "spellstone" }) do
+            local start, length = ns.Stones.EnchantSpan(kind)
+            if start and length then ending = start + length end
+        end
+        return ending ~= nil, ending
+    end
+    if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then return nil end
+    for _, id in ipairs(AuraIds(def)) do
+        local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
+        if not ok or IsSecret(aura) then return nil end
+        if type(aura) == "table" then
+            local ending = Plain(function() return aura.expirationTime end)
+            if type(ending) == "number" and ending > 0 then return true, ending end
+            return false
+        end
+    end
+    return false
+end
+
+-- show only after player had the buff, then go away soon
+function SeenMissing(key, on)
+    local state = seen[key]
+    if not state then
+        state = {}
+        seen[key] = state
+    end
+    local now = GetTime()
+    if on then
+        state.had, state.endedAt = true, nil
+        return false
+    end
+    if not state.had then return false end
+    if not state.endedAt then
+        local kept = warnEnds[key]
+        state.endedAt = (type(kept) == "number" and kept <= now) and kept or now
+    end
+    if Core.SeenReminderOn(now, state.endedAt, Core.DETECT_INVIS_TIMEOUT) then return true end
+    state.had, state.endedAt = false, nil
+    return false
+end
+
+local function InstanceType()
+    if ns.debugGroup then return ns.debugGroup.raid and "raid" or "party" end
+    local ok, _, kind = pcall(IsInInstance)
+    if not ok or IsSecret(kind) then return nil end
+    return kind
+end
+
+local function ShowWarnTime(button, ending)
+    local time = button.warnTime
+    if not time then return end
+    if not ending then
+        if time.ending then ns.Durations.HideText(time.binding, time.text) end
+        time.ending = nil
+        return
+    end
+    if time.ending == ending then return end
+    time.ending = ending
+    local now = GetTime()
+    ns.Durations.Set(time.span, now, ending - now)
+    ns.Durations.ShowText(time.binding, time.span)
+end
+
+-- check again at time warning should start
+local warnCheckFor
+
+local function CheckWarnAt(at)
+    if not at then return end
+    local now = GetTime()
+    if warnCheckFor and warnCheckFor > now and warnCheckFor <= at + 0.1 then return end
+    warnCheckFor = at
+    C_Timer.After(at - now + 0.1, function()
+        if warnCheckFor == at and GetTime() >= at then warnCheckFor = nil end
+        UpdateShown()
+    end)
+end
+
 -- if the thing icon warns is missing, nil when hidden
 local function Missing(key, soulstoneReady)
     local def = Core.CONTROL_BUTTONS[key]
@@ -558,6 +659,7 @@ local function Missing(key, soulstoneReady)
     end
     local on = BuffOn(def)
     if on == nil then return nil end
+    if def.seenOnly then return SeenMissing(key, on) end
     return not on
 end
 
@@ -618,27 +720,35 @@ function UpdateShown()
         travel.mounted, travel.flying = Plain(IsMounted) == true, Plain(IsFlying) == true
         travel.onTaxi = Plain(UnitOnTaxi, "player") == true
     end
-    local demoOn
+    local demoOn, demoWarn
     if Buttons.DemoMode() then
         for i = #READY, 1, -1 do READY[i] = nil end
         for _, key in ipairs(Core.CONTROL_BUTTON_KEYS) do
             if buttons[key].ready == true then READY[#READY + 1] = key end
         end
         demoOn = Core.DemoRemindersOn(demoStep, READY, Core.DEMO.reminderSizes)
+        for _, key in ipairs(READY) do
+            if demoOn[key] and Core.CONTROL_BUTTONS[key].warn then demoWarn = key break end
+        end
     end
+    local now = GetTime()
+    local instanceType = InstanceType()
     local placingOn
     if ns.placing == true and not demoOn then
         local ready, needed = {}, {}
         for _, key in ipairs(Core.CONTROL_BUTTON_KEYS) do
             local button = buttons[key]
             ready[key] = button.ready == true
-            needed[key] = ready[key] and button.readyInPlay == true and Missing(key, soulstoneReady) == true
+            needed[key] = ready[key] and button.readyInPlay == true
+                and Core.RaidOnlyShows(Core.CONTROL_BUTTONS[key], instanceType) and Missing(key, soulstoneReady) == true
         end
         placingOn = Core.PlacingReminders(Core.CONTROL_BUTTON_KEYS, ready, needed)
     end
     for _, key in ipairs(Core.CONTROL_BUTTON_KEYS) do
         local button = buttons[key]
+        local def = Core.CONTROL_BUTTONS[key]
         local want
+        if not combat then button.warning = false end
         if button.ready ~= true then
             want = false
             button.why = "not ready (switched off or not learned)"
@@ -651,13 +761,27 @@ function UpdateShown()
         elseif Core.TravelHides(key, travel) then
             want = false
             button.why = "mounted or flying"
-        elseif safe and not Core.CONTROL_BUTTONS[key].alwaysShow and Core.SafeAreaHides(ns.db.reminderBar.hideInCities, safe) then
+        elseif not Core.RaidOnlyShows(def, instanceType) then
+            want = false
+            button.why = "outside a raid"
+        elseif safe and not def.alwaysShow and not def.raidOnly
+            and Core.SafeAreaHides(ns.db.reminderBar.hideInCities, safe) then
             want = false
             button.why = "safe area"
         else
             local missing = Missing(key, soulstoneReady)
             button.why = missing == nil and "hidden by the game" or (missing and "missing" or "not missing")
-            if combat and SHOWN_IN_COMBAT[key] then
+            if def.warn and not combat then
+                local on, ending = ReadEnd(key, def)
+                if on ~= nil then warnEnds[key] = on and ending or nil end
+                button.warning = missing == false and Core.ExpiryWarnOn(now, warnEnds[key], Core.WARN_SECONDS)
+                if button.warning then button.why = "runs out soon" end
+            elseif combat and castInFight[key] then
+                button.warning = false
+            end
+            if combat and button.warning then
+                want = true
+            elseif combat and SHOWN_IN_COMBAT[key] then
                 want = missing ~= false
             elseif combat and key == "soulLink" and button:GetAttribute("forced") == true then
                 want = missing ~= false and not castInFight[key]
@@ -667,10 +791,17 @@ function UpdateShown()
                 want = button.showing ~= false
                 hidden = true
             else
-                want = missing
+                want = missing or button.warning == true
             end
         end
         wanted[key] = want
+        if demoWarn == key and want then
+            if not warnEnds.demo or warnEnds.demo <= now then warnEnds.demo = now + Core.WARN_SECONDS end
+            CheckWarnAt(warnEnds.demo)
+            ShowWarnTime(button, warnEnds.demo)
+        elseif button.warnTime then
+            ShowWarnTime(button, button.warning and want and warnEnds[key] or nil)
+        end
         if not combat then
             button.showing = want
             button.item.wanted = want
@@ -688,6 +819,14 @@ function UpdateShown()
     if breathSeen and not breathSounded then BreathSound() end
     breathSounded = breathSeen and true or false
     if hidden then Recheck() end
+    if not combat then
+        local ends = {}
+        for key, ending in pairs(warnEnds) do if key ~= "demo" then ends[key] = ending end end
+        for key, state in pairs(seen) do
+            if state.endedAt then ends["seen:" .. key] = state.endedAt + Core.DETECT_INVIS_TIMEOUT + Core.WARN_SECONDS end
+        end
+        CheckWarnAt(Core.NextWarnCheck(now, ends, Core.WARN_SECONDS))
+    end
 end
 
 local armedHeld = {}
@@ -742,9 +881,12 @@ local function ActionsFor(button, def, id)
         return Buttons.SummonActions(button, { type1 = false, spell1 = false, macrotext1 = false },
             Core.DemonAgainMacro(dominationName, demonName), Core.DemonAgainMacro(dominationName, demonName, true))
     end
+    if def.noClick then
+        return { type1 = false, spell1 = false, macrotext1 = false, type2 = false, macrotext2 = false }
+    end
     local actions = Buttons.CastActions(id)
     actions.type2, actions.macrotext2 = false, false
-    if def.missing == "breath" then
+    if def.missing == "breath" or def.self then
         actions.unit1 = id and "player" or false
     end
     return actions
@@ -819,18 +961,20 @@ local function Refresh()
             local demonKey = spell or def.spells[1]
             local icon = Plain(C_Spell.GetSpellTexture, id or Core.SPELLS[demonKey][1])
             item.face.icon:SetTexture(icon or Core.UiTexture(((spell and Core.DemonArt(spell)) or "PetMenuButton") .. "-01"))
-            item.face.icon:SetTexCoord(0, 1, 0, 1)
+            if icon then item.face.icon:SetTexCoord(0.06, 0.94, 0.06, 0.94) else item.face.icon:SetTexCoord(0, 1, 0, 1) end
             Bars.SetRing(item, spell or "PetMenuButton")
         elseif def.missing == "enchant" then
             WeaponStonePicture(button)
             Tips.Redraw(button)
         elseif def.gameIcon then
-            item.face.icon:SetTexture(Plain(C_Spell.GetSpellTexture, id or Core.SPELLS[def.spells[1]][1]))
+            item.face.icon:SetTexture(Plain(C_Spell.GetSpellTexture, def.icon or id or Core.SPELLS[def.spells[1]][1]))
+            item.face.icon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
         end
-        item.face.icon:SetDesaturated(id == nil and not ns.demo)
+        item.face.icon:SetDesaturated(id == nil and not def.noClick and not ns.demo)
         local required = not def.requires or Core.HighestKnown(Core.SPELLS[def.requires], Buttons.IsKnown) ~= nil
         if key == "sacrifice" and Preferred("preferred") then required = true end
-        local available = id ~= nil or (key == "demon" and Core.PickSpell(def.spells, Buttons.IsKnown) ~= nil)
+        local available = id ~= nil or def.noClick == true
+            or (key == "demon" and Core.PickSpell(def.spells, Buttons.IsKnown) ~= nil)
         button.ready = saved.on ~= false and ns.db.reminderBar.on ~= false
             and (ns.placing == true or (dismissedUntil[key] or 0) <= now)
             and ((available and required) or ns.placing == true or Buttons.DemoMode())
@@ -941,6 +1085,7 @@ table.insert(ns.onDemo, function(on)
     if not on then demoStep = 0 end
 end)
 
+Controls.Refresh = function() Refresh() end
 Controls.Button = function(key) return buttons[key] end
 Controls.Bar = function() return bar end
 Controls.Breath = function() return breath end

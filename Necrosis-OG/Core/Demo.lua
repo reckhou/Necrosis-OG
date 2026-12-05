@@ -37,7 +37,7 @@ Core.DEMO = {
         { portrait = "felhunter", health = 47, threat = 64, target = true, slots = { bane = 9, corruption = 13, curse = 7 } },
         { portrait = "succubus", health = 18, threat = 30, slots = { corruption = 6, immolate = 11 } },
     },
-    procs = { "shadowTrance", "decimation", "amplifyCurse", "antiFear" },
+    procs = { "shadowTrance", "decimation", "amplifyCurse", "revelation", "antiFear" },
     procStep = 2.5,
     sacrificeStep = 3,
     glowPreview = 10,
@@ -54,6 +54,7 @@ Core.DEMO = {
             { name = "Orin", class = "HUNTER", reason = "offline" }, { name = "Brenna", class = "MAGE" },
             { name = "Rowan", class = "WARRIOR" }, { name = "Kestrel", class = "ROGUE" } },
     },
+    practiceNear = { { name = "Perrin", class = "WARLOCK", near = true }, { name = "Vexa", class = "WARLOCK", near = true } },
     shardStep = 0.5,
     threatStep = 2, threatLevels = { 0, 40, 20, 80, 60, 100 },
 }
@@ -83,6 +84,46 @@ function Core.DemoSummon(now, zone, group)
         raid = group == "raid", now = now }
 end
 
+-- make fake group for practice
+function Core.PracticeGroup(mode, zone)
+    local made = Core.DEMO.summon
+    local members = {}
+    local function Member(who, seed)
+        local index = #members + 1
+        local raid = mode == "raid"
+        members[index] = { name = who.name, class = who.class, role = who.role or "NONE", zone = zone,
+            guid = "Practice-" .. who.name, unit = (raid and "raid" or "party") .. index,
+            online = who.reason ~= "offline", inDungeon = who.reason == "inDungeon", visible = who.near == true,
+            dead = false, phased = false, seed = seed, warlock = who.class == "WARLOCK" }
+    end
+    for _, who in ipairs(made.waiting) do Member(who, { state = "waiting", waited = who.waited }) end
+    Member(made.offered, { state = "offered", left = made.offered.left })
+    Member(made.expired, { state = "expired" })
+    if mode == "raid" then
+        for _, who in ipairs(made.away) do Member(who) end
+        for _, who in ipairs(Core.DEMO.practiceNear) do Member(who) end
+    end
+    return { mode = mode, raid = mode == "raid", members = members, shards = made.shards }
+end
+
+function Core.PracticeSeed(queue, members, now)
+    for _, member in ipairs(members) do
+        local seed = member.seed
+        if seed and seed.state == "waiting" then
+            Core.SummonRequest(queue, member, now - seed.waited)
+        elseif seed and seed.state == "offered" then
+            Core.SummonClicked(queue, member, now)
+            Core.SummonStatus(queue, member, Core.SUMMON_STATUS.pending, now)
+            Core.SummonFind(queue, member).endsAt = now + seed.left
+        elseif seed and seed.state == "expired" then
+            Core.SummonStatus(queue, member, Core.SUMMON_STATUS.pending, now)
+            local entry = Core.SummonFind(queue, member)
+            entry.state, entry.byOther, entry.closedAt = "expired", false, now
+        end
+    end
+end
+
+-- count go up then down
 function Core.DemoBounce(step, top)
     if top <= 0 then return 0 end
     local at = step % (2 * top)
