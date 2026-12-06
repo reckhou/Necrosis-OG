@@ -27,6 +27,7 @@ local AutoHide = {}
 ns.AutoHide = AutoHide
 
 local entries = {}
+local sphereEntry = { alpha = 1, idle = 0 }
 local menus, windows = {}, {}
 local sphereOver = false
 local combat = ns.Game.InCombat()
@@ -44,26 +45,35 @@ end
 local function Update(dt)
     if #entries == 0 then return end
     local saved = ns.db.sphere.autoHide
+    local sphereSaved = ns.db.sphere.autoHideSphere
     local delay = Core.ClampAutoHideDelay(saved.delay)
     local speed = ns.AnimationsOn() and ns.AnimationSpeed() or nil
+    local free = ns.db.buttons.free == true
+    local demo = ns.demo == true
+    local placing = ns.placing == true
+    local settings = AnyVisible(windows)
+    local menu = AnyVisible(menus)
+    local ringOver = false
+    for _, entry in ipairs(entries) do
+        if next(entry.mice) then ringOver = true end
+    end
     local state = {
-        free = ns.db.buttons.free == true,
+        free = free,
         fadedAlpha = saved.fadedAlpha,
         delay = delay,
         combat = combat,
         hideInCombat = saved.hideInCombat == true,
         hideOutOfCombat = saved.hideOutOfCombat == true,
-        demo = ns.demo == true,
-        placing = ns.placing == true,
-        settings = AnyVisible(windows),
-        menu = AnyVisible(menus),
+        sphereFadedAlpha = sphereSaved.fadedAlpha,
+        syncButtons = sphereSaved.syncButtons == true,
+        demo = demo,
+        placing = placing,
+        settings = settings,
+        menu = menu,
         sphereOver = sphereOver,
-        ringOver = false,
+        ringOver = ringOver,
     }
-    for _, entry in ipairs(entries) do
-        if next(entry.mice) then state.ringOver = true end
-    end
-    local floor = Core.ClampFadedAlpha(state.fadedAlpha, state.free)
+    local floor = Core.AutoHideFloor(state)
     local busy = false
     for _, entry in ipairs(entries) do
         state.over = next(entry.mice) ~= nil
@@ -82,6 +92,34 @@ local function Update(dt)
         end
         if alpha ~= target or (not held and entry.idle < delay) then busy = true end
     end
+
+    local sphereState = {
+        free = free,
+        fadedAlpha = sphereSaved.fadedAlpha,
+        delay = delay,
+        demo = demo,
+        placing = placing,
+        settings = settings,
+        menu = menu,
+        sphereOver = sphereOver,
+        ringOver = ringOver,
+    }
+    local sphereFloor = Core.ClampSphereFadedAlpha(sphereState.fadedAlpha)
+    local sphereHeld = Core.SphereAutoHideHeld(sphereState)
+    if sphereHeld then
+        sphereEntry.idle = 0
+    else
+        sphereEntry.idle = math.min(delay, sphereEntry.idle + dt)
+    end
+    sphereState.idle = sphereEntry.idle
+    local sphereTarget = Core.SphereAutoHideTarget(sphereState)
+    local sphereAlpha = Core.AutoHideStep(sphereEntry.alpha, sphereTarget, sphereFloor, dt, speed)
+    if sphereAlpha ~= sphereEntry.alpha then
+        sphereEntry.alpha = sphereAlpha
+        if ns.Sphere and ns.Sphere.SetVisualAlpha then ns.Sphere.SetVisualAlpha(sphereAlpha) end
+    end
+    if sphereAlpha ~= sphereTarget or (not sphereHeld and sphereEntry.idle < delay) then busy = true end
+
     driver:SetScript("OnUpdate", busy and AutoHide.Tick or nil)
 end
 
@@ -136,6 +174,6 @@ end)
 
 table.insert(ns.onPlacing, Changed)
 table.insert(ns.onDemo, Changed)
-ns.OnSetting({ "sphere.autoHide", "buttons.free", "animation" }, Changed)
+ns.OnSetting({ "sphere.autoHide", "sphere.autoHideSphere", "buttons.free", "animation" }, Changed)
 
 AutoHide.Driver = function() return driver end

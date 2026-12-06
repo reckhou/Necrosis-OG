@@ -48,6 +48,26 @@ local GUARD_SUMMON = [[
 ]]
 local TOGGLE_MENU = [[ if button ~= "LeftButton" then return end ]] .. MENU_BODY
 
+local UTILITY_CLICK = [[
+    if button == "RightButton" and self:GetAttribute("opensAssign") and not IsModifierKeyDown() then
+        local window = self:GetFrameRef("assignWindow")
+        if window then
+            if window:IsShown() then window:Hide() else window:Show() end
+        end
+        return false
+    end
+]] .. TOGGLE_MENU
+
+local WINDOW_ITEM_CLICK = [[
+    local window = self:GetFrameRef("assignWindow")
+    if window then
+        if window:IsShown() then window:Hide() else window:Show() end
+    end
+    local menu = self:GetFrameRef("menu")
+    if not menu:GetAttribute("keepOpen") then menu:Hide() end
+    return false
+]]
+
 local REMINDER_CLICK = [[
     if button == "RightButton" and IsControlKeyDown() and not IsShiftKeyDown() and not IsAltKeyDown() then return end
     if button ~= "LeftButton" then return nil, true end
@@ -100,6 +120,7 @@ local function LastCurse() return Last("curses", ns.db.buttons.lastCurse) end
 
 -- last utility spell cast, entry and spell id
 local function LastUtility()
+    if ns.db.buttons.lastUtility == Core.MenuEntryId(Core.UTILITY_WINDOW) then return Core.UTILITY_WINDOW end
     local entry = Core.SphereClickEntry(ns.db.buttons.lastUtility)
     if entry and EntryOff("utility", entry) then return nil end
     local id = entry and Core.PickSpell(entry.keys, Buttons.IsKnown)
@@ -406,6 +427,39 @@ local function RefreshItem(item)
     return id ~= nil or Buttons.DemoMode()
 end
 
+local function WindowItemPicture(item)
+    item.icon:SetTexture(Core.ASSIGN_MENU_ICON)
+    item.icon:SetTexCoord(0.06, 0.94, 0.1, 0.98)
+end
+
+local function CreateWindowItem(menu, header)
+    local item = Buttons.NewSecureButton(nil, menu, Core.MENU_ITEM_SIZE)
+    item.entry = Core.UTILITY_WINDOW
+    item.menuKey = "utility"
+    local face = NewFace(item, menu)
+    DressRing(face, Core.MENU_ICON_INSET, "Ring")
+    ns.Rings.Attach(face, item, Core.MenuEntryId(Core.UTILITY_WINDOW))
+    WindowItemPicture(item)
+    item:HookScript("OnShow", function() OpenFace(item) end)
+    item:HookScript("OnHide", function() CloseFace(item) end)
+    item.tooltip = function(tooltip)
+        ns.Tips.Title(tooltip, Text.ASSIGN_TITLE)
+        ns.Tips.Click(tooltip, "left", Text.ACT_RAID_ASSIGNMENTS)
+    end
+    item.onPreClick = function(_, mouse)
+        if mouse ~= "LeftButton" and mouse ~= "RightButton" then return end
+        if ns.db.buttons.lastUtility ~= Core.MenuEntryId(Core.UTILITY_WINDOW) then
+            ns.db.buttons.lastUtility = Core.MenuEntryId(Core.UTILITY_WINDOW)
+            Buttons.Refresh()
+        end
+    end
+    SecureHandlerSetFrameRef(item, "menu", menu)
+    if ns.AssignWindow then ns.AssignWindow.Link(item) end
+    header:WrapScript(item, "OnClick", WINDOW_ITEM_CLICK)
+    item:Hide()
+    return item
+end
+
 local LinkReminder
 
 -- menu name, left click and right click
@@ -428,7 +482,9 @@ local function MenuTooltip(key)
             Tips.Title(tooltip, Text.TIP_UTILITY_TITLE)
             Tips.Click(tooltip, "left", Text.ACT_OPEN_MENU)
             local entry, id = LastUtility()
-            if id and OpensQueue(entry.keys[1]) then
+            if entry == Core.UTILITY_WINDOW then
+                Tips.Click(tooltip, "right", Text.ACT_RAID_ASSIGNMENTS)
+            elseif id and OpensQueue(entry.keys[1]) then
                 Tips.Click(tooltip, "right", Text.ACT_SUMMON_QUEUE)
             elseif id then
                 Tips.Click(tooltip, "right", SpellName(id) or "?")
@@ -465,6 +521,13 @@ local ShowRing = Buttons.ShowRing
 local function WearPicture(key)
     local button = menus[key].button
     local entry = LastEntry(key)
+    if entry == Core.UTILITY_WINDOW then
+        ShowRing(button, true)
+        button.icon:SetTexture(Core.ASSIGN_MENU_ICON)
+        button.icon:SetTexCoord(0.06, 0.94, 0.1, 0.98)
+        ns.Rings.SetKey(button, Core.MenuEntryId(entry))
+        return nil
+    end
     local known = entry and Core.PickSpell(entry.keys, Buttons.IsKnown)
     if entry and entry.gameIcon then
         local id = known or Core.SPELLS[entry.keys[1]][1]
@@ -532,12 +595,17 @@ local function CreateMenu(key, sphere, header)
     ns.Sounds.Menu(menu)
     if ns.AutoHide then ns.AutoHide.AddMenu(menu) end
     SecureHandlerSetFrameRef(button, "menu", menu)
-    header:WrapScript(button, "OnClick", key == "demons" and GUARD_SUMMON .. TOGGLE_MENU or TOGGLE_MENU)
+    header:WrapScript(button, "OnClick", (key == "demons" and GUARD_SUMMON .. TOGGLE_MENU) or (key == "utility" and UTILITY_CLICK)
+        or TOGGLE_MENU)
     header:WrapScript(button, "OnHide", CLOSE_WITH_OWNER)
 
     local items = {}
     for i, entry in ipairs(def.list) do items[i] = CreateItem(menu, header, entry, key) end
     menus[key] = { button = button, menu = menu, items = items }
+    if key == "utility" then
+        menus[key].windowItem = CreateWindowItem(menu, header)
+        if ns.AssignWindow then ns.AssignWindow.Link(button) end
+    end
     Buttons.AddSlot(key, button)
     if key == "utility" then
         local function LastKey()
@@ -555,7 +623,11 @@ local function OrderedItems(key)
     local state = menus[key]
     local byEntry, ordered = {}, {}
     for _, item in ipairs(state.items) do byEntry[item.entry] = item end
-    for i, entry in ipairs(Core.OrderMenu(MENUS[key].list, ns.db.buttons.menuOrder[key])) do ordered[i] = byEntry[entry] end
+    if state.windowItem then byEntry[state.windowItem.entry] = state.windowItem end
+    local list = key == "utility" and Core.UTILITY_ORDER or MENUS[key].list
+    for _, entry in ipairs(Core.OrderMenu(list, ns.db.buttons.menuOrder[key])) do
+        if byEntry[entry] then ordered[#ordered + 1] = byEntry[entry] end
+    end
     return ordered
 end
 
@@ -566,8 +638,18 @@ local function RefreshMenu(key)
     local direction = ns.db.buttons.menuDirection[key]
     local shiftX, shiftY = Core.MenuShift(ns.db.buttons.menuOffset and ns.db.buttons.menuOffset[key])
     state.menu:SetAttribute("keepOpen", ns.db.buttons.menuCloses ~= true)
-    for _, item in ipairs(OrderedItems(key)) do
-        if RefreshItem(item) then
+    local ordered, visible, spells = OrderedItems(key), {}, 0
+    local windowItem = state.windowItem
+    for i, item in ipairs(ordered) do
+        if item ~= windowItem then
+            visible[i] = RefreshItem(item) and true or false
+            if visible[i] then spells = spells + 1 end
+        end
+    end
+    if windowItem then WindowItemPicture(windowItem) end
+    for i, item in ipairs(ordered) do
+        if item == windowItem then visible[i] = spells > 0 and not EntryOff(key, item.entry) end
+        if visible[i] then
             shown = shown + 1
             item:ClearAllPoints()
             local x, y = Core.MenuOffset(key, shown, direction)
@@ -578,12 +660,13 @@ local function RefreshMenu(key)
             item:Hide()
         end
     end
-    state.button.wanted = shown > 0
+    state.button.wanted = spells > 0
     if key == "utility" then
         local entry, id = LastUtility()
         if entry and OpensQueue(entry.keys[1]) then id = nil end
         local cast = Buttons.CastActions(id)
-        Buttons.SetActions(state.button, { type2 = cast.type1, spell2 = cast.spell1, macrotext2 = cast.macrotext1 })
+        Buttons.SetActions(state.button, { type2 = cast.type1, spell2 = cast.spell1, macrotext2 = cast.macrotext1,
+            opensAssign = entry == Core.UTILITY_WINDOW })
     end
     if key == "demons" or key == "curses" then
         local last

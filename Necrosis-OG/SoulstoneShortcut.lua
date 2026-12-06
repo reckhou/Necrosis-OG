@@ -208,7 +208,6 @@ end
 
 -- gold for current target, purple for previous one
 local function UpdateHighlights()
-    if not popout then return end
     local target, previous = FriendlyTarget(), Stones.PreviousTarget()
     for _, row in ipairs(allRows) do
         local name = row.player
@@ -220,7 +219,9 @@ local function UpdateHighlights()
         else
             Paint(row, (isTarget and GOLD) or (isPrevious and PURPLE) or nil)
         end
-        row.tag:SetShown(isPrevious == true and not row.footer)
+        row.tag:SetShown(isPrevious == true and not row.footer and not row.assignedBy)
+        row.markLeft:SetShown(row.assignedBy ~= nil)
+        row.markRight:SetShown(row.assignedBy ~= nil)
         SetFlash(row, isFlashing)
         ApplyRange(row)
     end
@@ -228,13 +229,14 @@ end
 
 local function SetName(row, name, class)
     row.player = name
-    row.label:SetText(name or Text.SOULSTONE_NOBODY_TARGETED)
+    local shown = name and Core.FirstName(name) or Text.SOULSTONE_NOBODY_TARGETED
+    row.label:SetText(shown)
     row.label:SetTextColor(ClassColour(class))
-    row.farLabel:SetText(name or Text.SOULSTONE_NOBODY_TARGETED)
+    row.farLabel:SetText(shown)
 end
 
 local function RowPreClick(row, mouse)
-    if ns.debugGroup or mouse ~= "LeftButton" then return end
+    if mouse ~= "LeftButton" or row.inert or (ns.debugGroup and not IsSelf(row.player)) then return end
     local name = row.footer == "target" and FriendlyTarget() or row.player
     clicked, sentByClick = { row = row, name = name }, false
     local unit = row.footer == "target" and "target" or row.unit
@@ -319,8 +321,23 @@ local function NewRow(name, footer, parent)
     row.farLabel:SetWordWrap(false)
     row.farLabel:SetTextColor(1, 0, 0)
     row.farLabel:SetAlpha(0)
+    for _, side in ipairs({ { "markLeft", "RIGHT", "LEFT", -3, "SOULSTONE_ASSIGNED_LEFT" },
+        { "markRight", "LEFT", "RIGHT", 3, "SOULSTONE_ASSIGNED_RIGHT" } }) do
+        local mark = textLayer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        mark:SetPoint(side[2], row.label, side[3], side[4], 0)
+        mark:SetText(Text[side[5]])
+        mark:SetTextColor(0.44, 0.82, 0.44)
+        mark:Hide()
+        row[side[1]] = mark
+    end
     row:SetScript("PreClick", RowPreClick)
     row:SetScript("PostClick", RowPostClick)
+    ns.Tips.Attach(row, function(tooltip)
+        if row.tip then return row.tip(tooltip) end
+        if not row.player then return false end
+        ns.Tips.Title(tooltip, row.player)
+        if row.assignedBy then ns.Tips.Line(tooltip, string.format(Text.ASSIGN_TAG_BY, row.assignedBy)) end
+    end, "ANCHOR_RIGHT")
     ns.Sounds.Button(row)
     row:Hide()
     allRows[#allRows + 1] = row
@@ -333,6 +350,8 @@ local function ItemMacro(name, how)
         Stones.SoulstoneCreate(Core.HighestKnown(Core.SPELLS.createSoulstone, Buttons.IsKnown)))
 end
 
+Shortcut.StoneMacro = ItemMacro
+
 local function SetIcon(row, class, role)
     local shown = ns.Media.SetNameIcon(row.role, class, role)
     row.role:ClearAllPoints()
@@ -340,14 +359,21 @@ local function SetIcon(row, class, role)
         label:ClearAllPoints()
         label:SetPoint("CENTER", row.textLayer, "CENTER", shown and (ROLE_SIZE + 4) / 2 or 0, 0)
     end
-    if shown then row.role:SetPoint("RIGHT", row.label, "LEFT", -4, 0) end
+    if shown then
+        if row.assignedBy then
+            row.role:SetPoint("RIGHT", row.markLeft, "LEFT", -3, 0)
+        else
+            row.role:SetPoint("RIGHT", row.label, "LEFT", -4, 0)
+        end
+    end
 end
 
 local function Fill(row, name, class, how, unit, role)
     row.unit = unit
     SetName(row, name, class)
     SetIcon(row, class, role)
-    Buttons.SetActions(row, { type1 = "macro", macrotext1 = not ns.debugGroup and ItemMacro(name, how) or false })
+    local live = not ns.debugGroup or IsSelf(name)
+    Buttons.SetActions(row, { type1 = "macro", macrotext1 = live and ItemMacro(name, how) or false })
 end
 
 local function Place(region, x, y)
@@ -364,7 +390,37 @@ local function SelfMember()
         role = Plain(UnitGroupRolesAssigned, "player") or "NONE" }
 end
 
--- fill and place the list, only out of combat
+function Shortcut.NewRow(name, parent)
+    local row = NewRow(name, nil, parent)
+    row.keepOpen = true
+    return row
+end
+
+function Shortcut.FillRow(row, name, inert)
+    local members = ns.debugGroup and ns.debugGroup.members or (Stones.Group())
+    local how, class, unit, role = "name", nil, nil, nil
+    if IsSelf(name) then
+        local me = SelfMember()
+        how, class, unit, role = "self", me and me.class, "player", me and me.role
+    else
+        for _, member in ipairs(members) do
+            if Core.SamePlayer(member.name, name) then class, unit, role = member.class, member.unit, member.role end
+        end
+    end
+    row.inert = inert and true or nil
+    Fill(row, name, class, how, unit, role)
+    if inert then Buttons.SetActions(row, { type1 = false, macrotext1 = false }) end
+    row:Show()
+end
+
+function Shortcut.ClearRow(row)
+    row.player, row.unit = nil, nil
+    Buttons.SetActions(row, { type1 = false, macrotext1 = false })
+    row:Hide()
+end
+
+Shortcut.Update = UpdateHighlights
+
 local function Layout()
     if not popout or InCombat() then return false end
     local members, raid
@@ -373,20 +429,23 @@ local function Layout()
     else
         members, raid = Stones.Group()
     end
-    local list = Core.SoulstoneCandidates(members, raid, SelfMember())
+    local assignedName, assignedBy
+    if ns.Assign then assignedName, assignedBy = ns.Assign.MyStone() end
+    local list = Core.SoulstoneCandidates(members, raid, SelfMember(), assignedName)
     local stride = ROW_HEIGHT + ROW_GAP
     local listed = {}
     for i, row in ipairs(listBox.rows) do
         local member = list[i]
         if member then
             listed[#listed + 1] = member.name
+            row.assignedBy = member.assigned and (assignedBy or Text.ASSIGN_SOMEONE) or nil
             Fill(row, member.name, member.class, member.unit == "player" and "self" or "name", member.unit, member.role)
             row:SetWidth(SINGLE_WIDTH)
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", listBox.content, "TOPLEFT", 0, -(i - 1) * stride)
             row:Show()
         else
-            row.player, row.unit = nil, nil
+            row.player, row.unit, row.assignedBy = nil, nil, nil
             row:Hide()
         end
     end
@@ -484,6 +543,8 @@ local function CreatePopout()
     popout:SetSize(SINGLE_WIDTH + PADDING * 2, 80)
     popout:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     popout:SetFrameStrata("DIALOG")
+    popout:SetFrameLevel(20)
+    popout:SetToplevel(true)
     popout:SetClampedToScreen(true)
     popout:EnableMouse(true)
     if popout.SetBackdrop then popout:SetBackdrop(POPOUT_BACKDROP) end
@@ -543,6 +604,7 @@ local function CreatePopout()
     end
     popout:Hide()
     popout:HookScript("OnShow", function()
+        if not InCombat() then popout:Raise() end
         closeAfterCombat = false
         if not Layout() then UpdateHighlights() end
         WatchRange(true)
@@ -585,7 +647,7 @@ table.insert(Stones.casts, function(event, cast)
         local fromList = clicked ~= nil
         if fromList then sentByClick = true end
         casting = cast.recipient or (clicked and clicked.name)
-        closeOnEnd = fromList
+        closeOnEnd = fromList and not (clicked.row and clicked.row.keepOpen)
         if casting then UpdateHighlights() end
         local previous = Stones.PreviousTarget()
         if Core.SoulstoneMismatchWarning(Stones.InGroup(), previous, cast.recipient, fromList) then
@@ -621,7 +683,7 @@ end
 
 function Shortcut.Preview()
     Buttons.Refresh()
-    if popout then popout:SetShown(ns.debugGroup ~= nil) end
+    if popout and ns.debugGroup == nil then popout:Hide() end
 end
 
 Buttons.OnRefresh(function()
@@ -661,7 +723,7 @@ local events = CreateFrame("Frame")
 local rosterDue = false
 events:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_TARGET_CHANGED" then
-        if not popout or not popout:IsShown() then return end
+        if not popout or not popout:IsShown() then return UpdateHighlights() end
         if not Layout() then
             local row = footers.target
             if row:IsShown() then SetName(row, FriendlyTarget()) end

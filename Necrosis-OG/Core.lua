@@ -48,6 +48,7 @@ Core.DEFAULTS = {
         buttonSize = 1.0,
         clicks = { left = "demonSkin", middle = "bags", ctrlLeft = "shadowWard", shiftLeft = "none" },
         autoHide = { hideInCombat = false, hideOutOfCombat = false, fadedAlpha = 0.3, delay = 2 },
+        autoHideSphere = { fadedAlpha = 1, syncButtons = true },
     },
     buttons = {
         weaponStone = "",
@@ -107,6 +108,7 @@ Core.DEFAULTS = {
         sounds = { antiFear = true, shadowTrance = true, decimation = true, unendingBreath = true,
             soulstone = true },
         shadowTranceOn = true, decimationOn = true, amplifyCurseOn = true, revelationOn = true,
+        shadowVulnerabilityOn = true, shadowAndFlameOn = true,
         glows = { on = true, shadowTrance = true, decimation = true },
         sacrificeOn = true, sacrificeAt = 20, healthFunnelOn = true, healthFunnelAt = 30,
         lengths = {},
@@ -124,6 +126,7 @@ Core.DEFAULTS = {
     speech = { on = true, channel = "SAY", sets = {}, petNames = {}, off = {} },
     summon = { autoOpen = true, listen = { whisper = true, group = true },
         requestWords = "123\nsum\nsummon", x = 746, y = 40 },
+    assign = { x = -300, y = 120 },
     settingsWindow = { point = "TOPLEFT", relativePoint = "TOPLEFT", x = 100, y = -100 },
 }
 
@@ -141,7 +144,7 @@ Core.FIRST_RUN = {
         utility = { "lifeTap", "drainSoul", "drainMana", "banish", "fear", "howlOfTerror" },
         curses = {},
     },
-    trackOff = { "curse", "immolate" },
+    trackOff = { "curse" },
     trackOrder = { "demonicBrand", "curse", "bane", "corruption", "siphonLife", "immolate" },
 }
 
@@ -349,6 +352,7 @@ function Core.NewSettings()
     end
     for _, key in ipairs(Core.FIRST_RUN.trackOff) do db.timers.trackOff[key] = true end
     db.timers.trackOrder = copy(Core.FIRST_RUN.trackOrder)
+    db.timers.wrackRan = false
     db.welcomed = false
     return db
 end
@@ -583,7 +587,9 @@ function Core.ShardCountText(count, threshold, limit)
     return text, red
 end
 
-Core.ALERT_KEYS = { "shadowTrance", "amplifyCurse", "decimation", "antiFear", "revelation" }
+Core.ALERT_KEYS = { "shadowTrance", "amplifyCurse", "antiFear", "decimation", "shadowVulnerability",
+    "shadowAndFlame", "revelation" }
+
 Core.BREATH_TIMER = "BREATH"
 
 Core.BREATH_SOUND_GAP = 30

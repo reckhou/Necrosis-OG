@@ -292,7 +292,16 @@ end
 
 Core.TIME_UNITS = { min = "m", hour = "h", day = "d" }
 
--- show time with letters from addon language
+Core.AGO_LIMIT = 7200
+
+function Core.AgoText(seconds)
+    if not isNumber(seconds) or seconds > Core.AGO_LIMIT then return nil end
+    local units = Core.TIME_UNITS
+    local minutes = math.max(0, math.floor(seconds / 60))
+    if minutes >= 60 then return math.floor(minutes / 60) .. units.hour .. (minutes % 60) .. units.min end
+    return minutes .. units.min
+end
+
 function Core.CooldownText(remaining)
     if not isNumber(remaining) or remaining <= 0 then return "" end
     local units = Core.TIME_UNITS
@@ -391,22 +400,57 @@ function Core.AutoHideHeld(state)
     local over, fades
     if state.free then over = state.over else over = state.ringOver end
     if state.combat then fades = state.hideInCombat else fades = state.hideOutOfCombat end
+    if not fades and state.syncButtons == true and Core.ClampSphereFadedAlpha(state.sphereFadedAlpha) < 1 then
+        fades = true
+    end
     return (not fades or state.demo or state.placing or state.settings or state.menu or state.sphereOver or over)
         and true or false
+end
+
+function Core.AutoHideFloor(state)
+    local ownFades
+    if state.combat then ownFades = state.hideInCombat else ownFades = state.hideOutOfCombat end
+    local floor = ownFades and Core.ClampFadedAlpha(state.fadedAlpha, state.free) or 1
+    if state.syncButtons == true then
+        floor = math.min(floor, Core.ClampSphereFadedAlpha(state.sphereFadedAlpha))
+    end
+    return floor
 end
 
 function Core.AutoHideTarget(state)
     local delay = Core.ClampAutoHideDelay(state.delay)
     if Core.AutoHideHeld(state) or (state.idle or 0) < delay then return 1 end
-    return Core.ClampFadedAlpha(state.fadedAlpha, state.free)
+    return Core.AutoHideFloor(state)
 end
 
 function Core.AutoHideStep(alpha, target, floor, dt, speed)
     if not speed or alpha == target then return target end
     local rising = target > alpha
-    local step = (1 - floor) * speed * math.max(0, dt) / (rising and Core.AUTO_HIDE.fadeIn or Core.AUTO_HIDE.fadeOut)
+    local span = 1 - floor
+    if span <= 0 then span = 1 end
+    local step = span * speed * math.max(0, dt) / (rising and Core.AUTO_HIDE.fadeIn or Core.AUTO_HIDE.fadeOut)
     if rising then return math.min(target, alpha + step) end
     return math.max(target, alpha - step)
+end
+
+Core.SPHERE_FADED_ALPHA_MIN, Core.SPHERE_FADED_ALPHA_MAX, Core.SPHERE_FADED_ALPHA_STEP = 0.1, 1, 0.01
+
+function Core.ClampSphereFadedAlpha(value)
+    return Clamp(value, Core.SPHERE_FADED_ALPHA_MIN, Core.SPHERE_FADED_ALPHA_MAX, Core.SPHERE_FADED_ALPHA_STEP,
+        Core.DEFAULTS.sphere.autoHideSphere.fadedAlpha)
+end
+
+function Core.SphereAutoHideHeld(state)
+    local fadedAlpha = Core.ClampSphereFadedAlpha(state.fadedAlpha)
+    local over = state.sphereOver or (not state.free and state.ringOver)
+    return (fadedAlpha >= 1 or state.demo or state.placing or state.settings or state.menu or over)
+        and true or false
+end
+
+function Core.SphereAutoHideTarget(state)
+    local delay = Core.ClampAutoHideDelay(state.delay)
+    if Core.SphereAutoHideHeld(state) or (state.idle or 0) < delay then return 1 end
+    return Core.ClampSphereFadedAlpha(state.fadedAlpha)
 end
 
 Core.FRAME_LIST = {
@@ -414,9 +458,10 @@ Core.FRAME_LIST = {
     { key = "alertBar", paths = { "procBar.on" }, label = "SET_PROC_BAR", popouts = { "alertBar" } },
     { key = "reminderBar", paths = { "reminderBar.on" }, label = "SET_REMINDER_BAR", popouts = { "reminderBar" } },
     { key = "barHighlight", paths = { "alerts.glows.on" }, label = "SET_ACTION_BAR_GLOWS" },
-    { key = "multi", paths = { "timers.multiOn", "timers.controlOn" }, label = "SET_DEBUFF_TRACKER", popouts = { "multi" } },
-    { key = "missingDebuffs", paths = { "timers.targetReminder.on", "timers.plateReminder.on" }, label = "SET_MISSING_TARGET",
-        popouts = { "targetReminder", "plateReminder" } },
+    { key = "multi", paths = { "timers.multiOn" }, label = "SET_DEBUFF_TRACKER", popouts = { "multi" } },
+    { key = "control", paths = { "timers.controlOn" }, label = "SET_CONTROL_TIMERS", popouts = { "multi" } },
+    { key = "targetReminder", paths = { "timers.targetReminder.on" }, label = "SET_MISSING_TARGET", popouts = { "targetReminder" } },
+    { key = "plateReminder", paths = { "timers.plateReminder.on" }, label = "SET_MISSING_PLATE", popouts = { "plateReminder" } },
     { key = "focus", paths = { "timers.focusOn" }, label = "SET_FOCUS_ON", popouts = { "focus" } },
 
 }
@@ -425,17 +470,17 @@ Core.LAYOUT_PRESET_ORDER = { "minimal", "lite", "full" }
 Core.LAYOUT_PRESETS = {
     full = {
         label = "UNLOCK_PRESET_FULL",
-        frames = { alertBar = true, reminderBar = true, multi = true, focus = true, missingDebuffs = true, barHighlight = true },
+        frames = { alertBar = true, reminderBar = true, multi = true, control = true, focus = true, targetReminder = true, plateReminder = true, barHighlight = true },
         extra = { { path = "timers.barHighlight.on", value = true } },
     },
     lite = {
         label = "UNLOCK_PRESET_LITE",
-        frames = { alertBar = true, reminderBar = true, multi = false, focus = false, missingDebuffs = false, barHighlight = true },
+        frames = { alertBar = true, reminderBar = true, multi = false, control = false, focus = false, targetReminder = false, plateReminder = false, barHighlight = true },
         extra = { { path = "timers.barHighlight.on", value = true } },
     },
     minimal = {
         label = "UNLOCK_PRESET_MINIMAL",
-        frames = { alertBar = false, reminderBar = false, multi = false, focus = false, missingDebuffs = false, barHighlight = false },
+        frames = { alertBar = false, reminderBar = false, multi = false, control = false, focus = false, targetReminder = false, plateReminder = false, barHighlight = false },
         extra = {
             { path = "sphere.autoHide.hideInCombat", value = true },
             { path = "sphere.autoHide.hideOutOfCombat", value = true },

@@ -102,6 +102,27 @@ local function ShowInvite()
     invite.box:HighlightText()
 end
 
+local function IconOf(key)
+    local id = ({ wrack = Core.SPELLS.wrack, shadowVulnerability = Core.SHADOW_VULNERABILITY.debuff,
+        shadowAndFlame = Core.SHADOW_AND_FLAME.talent })[key]
+    if key == "assign" then return Core.ASSIGN_MENU_ICON end
+    if key == "sphere" then return "Interface\\Icons\\INV_Misc_Gem_Amethyst_02" end
+    return id and ns.Game.Plain(C_Spell.GetSpellTexture, id[1])
+end
+
+local function Format(words, rest)
+    words = words:gsub("%[gold%](.-)%[/gold%]", function(inner) return "|cffffd100" .. inner .. "|r" .. rest end)
+    words = words:gsub("%[grad%](.-)%[/grad%]", function(inner)
+        return Core.Gradient(inner, Core.GRADIENT_HEADING) .. rest
+    end)
+    words = words:gsub("%[icon:(%w+)%](.-)%[/icon%]", function(key, inner)
+        local picture = IconOf(key)
+        local mark = picture and ("|T" .. picture .. ":14:14:0:-1:64:64:5:59:5:59|t ") or ""
+        return mark .. "|cffffd100" .. inner .. "|r" .. rest
+    end)
+    return words
+end
+
 local function Create()
     card = CreateFrame("Frame", "NecrosisOGWhatsNew", UIParent)
     card:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -139,13 +160,13 @@ local function Create()
         intro:SetJustifyH("LEFT")
         intro:SetSpacing(1.5)
         intro:SetTextColor(0x87 / 255, 0xff / 255, 0xb5 / 255)
-        intro:SetText(Text[release.intro])
+        intro:SetText(Format(Text[release.intro], "|cff87ffb5"))
         y = y + intro:GetStringHeight() + 14
     end
     local function Rows(rows)
         for _, row in ipairs(rows) do
             Line(Core.Gradient(Text[row[1]], Core.GRADIENT_HEADING), "GameFontNormal", 2)
-            Line(Text[row[2]], "GameFontHighlightSmall", 9)
+            Line(Format(Text[row[2]], "|cffffffff"), "GameFontHighlightSmall", 9)
         end
     end
     if #release.fixes > 0 then
@@ -160,6 +181,7 @@ local function Create()
         button:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", x, 14)
         button:SetSize(w, 24)
         button:SetText(words)
+        if Window.FitButton then Window.FitButton(button) end
         button:SetScript("OnClick", click)
         ns.Sounds.Button(button)
         return button

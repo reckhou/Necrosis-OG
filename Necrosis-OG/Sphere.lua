@@ -25,7 +25,7 @@ local Core, Text = ns.Core, ns.Text
 local Sphere = {}
 ns.Sphere = Sphere
 
-local frame, fill, glow, arrivalFlash, countText, ring, needle
+local frame, body, fill, glow, arrivalFlash, countText, ring, needle
 local GLOW_ALPHA = 0.4
 local lastCount = 0
 local knownCount
@@ -206,10 +206,10 @@ function Sphere.UpdateThreat(snap)
 end
 
 local function CreateRing()
-    ring = CreateFrame("Frame", nil, frame)
+    ring = CreateFrame("Frame", nil, body)
     local size = Core.SPHERE_SIZE + Core.RING_THICKNESS * 2 + 20
     ring:SetSize(size, size)
-    ring:SetPoint("CENTER", frame, "CENTER", 0, 0)
+    ring:SetPoint("CENTER", body, "CENTER", 0, 0)
     ring:SetFrameLevel(frame:GetFrameLevel() + 2)
     ring.segments = {}
     for i, place in ipairs(Core.RingSegments(Core.SPHERE_SIZE)) do
@@ -320,21 +320,26 @@ local function Create()
     frame:RegisterForDrag("LeftButton")
     frame:RegisterForClicks("RightButtonUp")
 
-    fill = frame:CreateTexture(nil, "BACKGROUND")
+    body = CreateFrame("Frame", nil, frame)
+    body:SetAllPoints(frame)
+    body:SetFrameLevel(frame:GetFrameLevel())
+    if body.EnableMouse then body:EnableMouse(false) end
+
+    fill = body:CreateTexture(nil, "BACKGROUND")
     fill:SetAllPoints()
-    glow = frame:CreateTexture(nil, "ARTWORK")
+    glow = body:CreateTexture(nil, "ARTWORK")
     glow:SetAllPoints()
     glow:SetBlendMode("ADD")
     glow:SetAlpha(GLOW_ALPHA)
     glow:Hide()
-    arrivalFlash = frame:CreateTexture(nil, "ARTWORK", nil, 1)
+    arrivalFlash = body:CreateTexture(nil, "ARTWORK", nil, 1)
     arrivalFlash:SetAllPoints()
     arrivalFlash:SetBlendMode("ADD")
     arrivalFlash:SetAlpha(0)
     arrivalFlash:Hide()
 
-    countText = frame:CreateFontString(nil, "OVERLAY", ns.Media.Font("GameFontNormalSmall", nil, true))
-    countText:SetPoint("CENTER", frame, "CENTER", 0, 0)
+    countText = body:CreateFontString(nil, "OVERLAY", ns.Media.Font("GameFontNormalSmall", nil, true))
+    countText:SetPoint("CENTER", body, "CENTER", 0, 0)
 
     local function DragStart(self)
         if ns.db.locked then return end
@@ -511,7 +516,14 @@ function Sphere.SetHighlight(on)
     if glow then glow:SetShown(on == true) end
 end
 
+function Sphere.SetVisualAlpha(alpha)
+    if body then body:SetAlpha(alpha) end
+    local button = ns.Buttons and ns.Buttons.SphereButton and ns.Buttons.SphereButton()
+    if button then button:SetAlpha(alpha) end
+end
+
 Sphere.Frame = function() return frame, fill, countText, ring, needle, glow, arrivalFlash end
+Sphere.Visual = function() return body end
 Sphere.Overlay = function() return overlay end
 
 ns.OnSetting({ "sphere.showCount", "sphere.lowShards", "skin" }, function() Sphere.UpdateShards(true) end)

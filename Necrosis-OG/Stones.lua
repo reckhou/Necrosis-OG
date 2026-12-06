@@ -300,6 +300,7 @@ end
 local previousTarget
 
 function Stones.PreviousTarget() return previousTarget end
+function Stones.ForgetPreviousTarget() previousTarget = nil end
 
 local function IsSelf(name) return Core.SamePlayer(name, Stones.UnitFullName("player")) end
 
@@ -314,7 +315,7 @@ local function RosterName(members, name)
 end
 
 local function CheckPreviousTarget()
-    if not previousTarget then return end
+    if not previousTarget or ns.debugGroup then return end
     if not Stones.InGroup() then
         previousTarget = nil
         return
@@ -351,9 +352,10 @@ local function OnSoulstoneUsed()
     ns.db.buttons.soulstoneAt = (GetServerTime and GetServerTime()) or time()
     local recipient = pending and pending.recipient
     pending = nil
-    if recipient and Stones.InGroup() then
+    if recipient and (ns.debugGroup or Stones.InGroup()) then
+        local members = ns.debugGroup and ns.debugGroup.members or Stones.Group()
         local name = (IsSelf(recipient) and (Stones.UnitFullName("player") or recipient))
-            or RosterName((Stones.Group()), recipient)
+            or RosterName(members, recipient)
         if name then previousTarget = name end
     end
     ns.Fire(Stones.casts, "succeeded")

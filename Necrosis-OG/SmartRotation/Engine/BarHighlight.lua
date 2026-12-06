@@ -47,6 +47,8 @@ local scanPending = false
 local WRACK_IDS = Core.SpellIdSet({ "wrack" })
 local wrackKnown = false
 local channelling = false
+
+local otherChannel = false
 local wrackStart, wrackEnd, wrackGcdEnd
 local wrackEnds = {}
 local channelMode
@@ -55,6 +57,8 @@ local rotGlows = {}
 local rotShown = {}
 local dimGlows = {}
 local dimShown = {}
+local boltRingFrames = {}
+local boltRings = {}
 local blingFrames = {}
 local estimates = {}
 local lastDot
@@ -69,6 +73,7 @@ local siphonCastAt = -100
 local siphonSkipped = false
 local earlyPlace
 local demoSet
+local previewAll = false
 local lastCast
 local initialized = false
 local eventsFrame
@@ -427,6 +432,8 @@ local function TimeLeft(family, native, now)
     return nil
 end
 
+local CastTime
+
 local function SoonPlace(native, now)
     local latency = Game.Latency()
     local preset = AdapterPreset()
@@ -434,14 +441,19 @@ local function SoonPlace(native, now)
         local left, spellKey
         if not Skipped(place) then left, spellKey = TimeLeft(family, native, now) end
         if left and left > 0 then
-            local lead = Core.PresetFlashLead(family.key, spellKey, preset)
+            local lead
+            if otherChannel then
+                lead = CastTime(family, spellKey)
+            else
+                lead = Core.PresetFlashLead(family.key, spellKey, preset)
+            end
             if lead > 0 and left <= Core.AddLatency(lead, latency) then return place end
         end
     end
     return nil
 end
 
-local function CastTime(family, spellKey)
+function CastTime(family, spellKey)
     local id = family.brand
     if not id then
         local spell = family.spells[1]
@@ -686,34 +698,7 @@ local function SetSwipeHidden(dim, hidden)
     end
 end
 
-local function NewDimMask(button, place)
-    local family = families[place]
-    local width, height = button:GetSize()
-    local clip = CreateFrame("Frame", nil, button, LAYOUT)
-    clip:Hide()
-    clip:EnableMouse(false)
-    clip:SetClipsChildren(true)
-    clip:SetSize(width, height)
-    clip:SetPoint("CENTER", button, "CENTER", 0, 0)
-    local container = NewContainer(clip, family, Core.BAR_GLOW_STEP)
-    container:SetPoint("TOPLEFT", clip, "CENTER", -Core.BAR_GLOW_STEP, 0)
-    local mask = CreateFrame("Frame", nil, clip, LAYOUT)
-    mask:EnableMouse(false)
-    mask:SetSize(width, height)
-    local c = Core.DIM_COLOUR
-    if mask.CreateTexture then
-        local tex = mask:CreateTexture(nil, "OVERLAY")
-        if tex.SetColorTexture then tex:SetColorTexture(c[1], c[2], c[3], Core.DIM_ALPHA) end
-        if tex.SetBlendMode then tex:SetBlendMode("BLEND") end
-        if tex.SetAllPoints then
-            tex:SetAllPoints(mask)
-        else
-            tex:SetPoint("TOPLEFT", mask, "TOPLEFT", 0, 0)
-            tex:SetPoint("BOTTOMRIGHT", mask, "BOTTOMRIGHT", 0, 0)
-        end
-        if button.IconMask and tex.AddMaskTexture then pcall(tex.AddMaskTexture, tex, button.IconMask) end
-        mask.tex = tex
-    end
+local function NewRing(button, width, height)
     local ring = CreateFrame("Frame", nil, button)
     ring:Hide()
     ring:EnableMouse(false)
@@ -753,6 +738,70 @@ local function NewDimMask(button, place)
             end
         end
     end
+    return ring, ringAnim, ringScale, ringAlpha
+end
+
+local function StartRing(holder, rem, lead)
+    local dur = math.max(0.05, rem or 0.05)
+    local late = dur < (lead or Core.DIM_LIGHTUP_LEAD) - 0.15
+    if holder.ring then holder.ring:Show() end
+    if holder.ringAnim and holder.ringScale and holder.ringAlpha then
+        if holder.ringAnim:IsPlaying() then holder.ringAnim:Stop() end
+        if holder.ringScale.SetSmoothing then holder.ringScale:SetSmoothing(late and "NONE" or "IN") end
+        local endScale = 1 / Core.RING_SIZE_MULT
+        local startAlpha = Core.RING_ALPHA_MIN
+        if holder.ring.tex and holder.ring.tex.SetAlpha then holder.ring.tex:SetAlpha(startAlpha) end
+        if holder.ringScale.SetScaleFrom then holder.ringScale:SetScaleFrom(1, 1) end
+        if holder.ringScale.SetScaleTo then holder.ringScale:SetScaleTo(endScale, endScale) end
+        holder.ringScale:SetDuration(dur)
+        holder.ringAlpha:SetFromAlpha(startAlpha)
+        holder.ringAlpha:SetToAlpha(Core.RING_ALPHA_MAX)
+        holder.ringAlpha:SetDuration(dur)
+        holder.ringAnim:Play()
+    end
+end
+
+local function NewBoltRing(button)
+    local width, height = button:GetSize()
+    local ring, ringAnim, ringScale, ringAlpha = NewRing(button, width, height)
+    return { button = button, ring = ring, ringAnim = ringAnim, ringScale = ringScale, ringAlpha = ringAlpha }
+end
+
+local function StopRing(holder)
+    if holder.ringAnim and holder.ringAnim:IsPlaying() then holder.ringAnim:Stop() end
+    if holder.ring then holder.ring:Hide() end
+    holder.state = nil
+end
+
+local function NewDimMask(button, place)
+    local family = families[place]
+    local width, height = button:GetSize()
+    local clip = CreateFrame("Frame", nil, button, LAYOUT)
+    clip:Hide()
+    clip:EnableMouse(false)
+    clip:SetClipsChildren(true)
+    clip:SetSize(width, height)
+    clip:SetPoint("CENTER", button, "CENTER", 0, 0)
+    local container = NewContainer(clip, family, Core.BAR_GLOW_STEP)
+    container:SetPoint("TOPLEFT", clip, "CENTER", -Core.BAR_GLOW_STEP, 0)
+    local mask = CreateFrame("Frame", nil, clip, LAYOUT)
+    mask:EnableMouse(false)
+    mask:SetSize(width, height)
+    local c = Core.DIM_COLOUR
+    if mask.CreateTexture then
+        local tex = mask:CreateTexture(nil, "OVERLAY")
+        if tex.SetColorTexture then tex:SetColorTexture(c[1], c[2], c[3], Core.DIM_ALPHA) end
+        if tex.SetBlendMode then tex:SetBlendMode("BLEND") end
+        if tex.SetAllPoints then
+            tex:SetAllPoints(mask)
+        else
+            tex:SetPoint("TOPLEFT", mask, "TOPLEFT", 0, 0)
+            tex:SetPoint("BOTTOMRIGHT", mask, "BOTTOMRIGHT", 0, 0)
+        end
+        if button.IconMask and tex.AddMaskTexture then pcall(tex.AddMaskTexture, tex, button.IconMask) end
+        mask.tex = tex
+    end
+    local ring, ringAnim, ringScale, ringAlpha = NewRing(button, width, height)
     return { button = button, place = place, clip = clip, container = container, mask = mask,
         ring = ring, ringAnim = ringAnim, ringScale = ringScale, ringAlpha = ringAlpha }
 end
@@ -797,7 +846,7 @@ local function DimPhase(family, place, native, now, cue)
         return "ready", 0, 0, Core.DIM_LIGHTUP_LEAD
     end
     if cue and cue.mode == "prep" and cue.kind == "refresh" and cue.place == place then
-        return "lighting", cue.left, cue.left, Core.DIM_LIGHTUP_LEAD
+        return "lighting", cue.left, cue.left, Core.DIM_LIGHTUP_LEAD, true
     end
     local left, spellKey = TimeLeft(family, native, now)
     if not left then return "dim", nil, nil, Core.DIM_LIGHTUP_LEAD end
@@ -807,7 +856,7 @@ local function DimPhase(family, place, native, now, cue)
     end
     local latency = Game.Latency()
     local trigger
-    if HelperOn() then
+    if HelperOn() and not otherChannel then
         trigger = Core.AddLatency(Core.PresetFlashLead(family.key, spellKey, AdapterPreset()), latency)
     else
         local cast = CastTime(family, spellKey)
@@ -856,7 +905,7 @@ local function TraceChoice(mode, choice, place, native, now)
 end
 
 local function RefreshDims(native, now, cue, resync)
-    local target = TargetOk() and not demoSet
+    local target = TargetOk() and not demoSet and not previewAll
     for _, dim in ipairs(dimShown) do
         local family = families[dim.place]
         if not target or not family or Skipped(dim.place) then
@@ -866,7 +915,7 @@ local function RefreshDims(native, now, cue, resync)
                 EmitTrace("ROT_DIM", family.key, "off", "", "")
             end
         else
-            local phase, rem, left, lead = DimPhase(family, dim.place, native, now, cue)
+            local phase, rem, left, lead, held = DimPhase(family, dim.place, native, now, cue)
             if not native and IsOn(family) ~= true then phase = "ready" end
             if trace and lastTraceDims[family.key] ~= phase then
                 lastTraceDims[family.key] = phase
@@ -881,7 +930,7 @@ local function RefreshDims(native, now, cue, resync)
                 dim.state = "ready"
                 if wasDimmed then PlayBling(dim.button) end
             elseif phase == "lighting" then
-                if native then
+                if native and not held then
                     PlaceDim(dim, true)
                     if not dim.watching or resync then WatchDim(dim, true) end
                 else
@@ -890,25 +939,9 @@ local function RefreshDims(native, now, cue, resync)
                 end
                 dim.clip:Show()
                 SetSwipeHidden(dim, false)
-                local frac = math.max(0, math.min(1, (rem or 0) / math.max(0.05, lead or Core.DIM_LIGHTUP_LEAD)))
                 if dim.state ~= "lighting" then
                     dim.state = "lighting"
-                    local dur = math.max(0.05, rem or 0.05)
-                    if dim.ring then dim.ring:Show() end
-                    if dim.ringAnim and dim.ringScale and dim.ringAlpha then
-                        if dim.ringAnim:IsPlaying() then dim.ringAnim:Stop() end
-                        local endScale = 1 / Core.RING_SIZE_MULT
-                        local startScale = endScale + (1 - endScale) * frac
-                        local startAlpha = Core.RING_ALPHA_MIN + (Core.RING_ALPHA_MAX - Core.RING_ALPHA_MIN) * (1 - frac)
-                        if dim.ring.tex and dim.ring.tex.SetAlpha then dim.ring.tex:SetAlpha(startAlpha) end
-                        if dim.ringScale.SetScaleFrom then dim.ringScale:SetScaleFrom(startScale, startScale) end
-                        if dim.ringScale.SetScaleTo then dim.ringScale:SetScaleTo(endScale, endScale) end
-                        dim.ringScale:SetDuration(dur)
-                        dim.ringAlpha:SetFromAlpha(startAlpha)
-                        dim.ringAlpha:SetToAlpha(Core.RING_ALPHA_MAX)
-                        dim.ringAlpha:SetDuration(dur)
-                        dim.ringAnim:Play()
-                    end
+                    StartRing(dim, rem, lead)
                 end
             else
                 if native then
@@ -929,11 +962,38 @@ local function RefreshDims(native, now, cue, resync)
     end
 end
 
+local function RefreshBoltRings(cue)
+    local wanted = cue and cue.mode == "prep" and cue.kind == "bolt" and TargetOk() and not demoSet and not previewAll
+    for _, holder in ipairs(boltRings) do
+        if wanted then
+            if holder.state ~= "lighting" then
+                holder.state = "lighting"
+                StartRing(holder, cue.left, Core.DIM_LIGHTUP_LEAD)
+            end
+        elseif holder.state then
+            StopRing(holder)
+        end
+    end
+end
+
 local function BoltFirst()
     return HelperOn() and TargetOk() and not (not demoSet and channelling) and procActive.shadowTrance == true
 end
 
 local function RefreshRotation()
+    if previewAll then
+        local showWrack = HelperOn()
+        for _, glow in ipairs(rotShown) do
+            if glow.watching then Watch(glow, false) end
+            Place(glow, false)
+            local on = showWrack and glow.kind == "wrack"
+            glow.alert:SetShown(on)
+            glow.clip:SetShown(on)
+            if on then Play(glow, true) else ResetLit(glow) end
+        end
+        BarHighlight.choice = nil
+        return
+    end
     local active = HelperOn() and TargetOk()
     local native = not demoSet and (Game.InCombat() or nativeRequired)
     local choice, soon
@@ -989,12 +1049,13 @@ local function Tick()
         end
     end
     RefreshDims(native, now, cue)
+    RefreshBoltRings(cue)
 end
 
 local function UpdateTicker()
     local glowing = shown
     if HelperOn() then glowing = rotShown end
-    local wanted = not demoSet and TargetOk() and (#glowing > 0 or #dimShown > 0)
+    local wanted = not demoSet and not previewAll and TargetOk() and (#glowing > 0 or #dimShown > 0)
     if wanted and not rotationTicker and C_Timer and C_Timer.NewTicker then
         rotationTicker = C_Timer.NewTicker(0.1, Tick)
     elseif not wanted and rotationTicker then
@@ -1016,7 +1077,7 @@ end
 local function RefreshProcs()
     local enabled = AdapterEnabled()
     local helper = HelperOn()
-    local channel = not demoSet and channelling
+    local channel = not demoSet and not previewAll and channelling
     for _, glow in ipairs(procShown) do
         local allowed
         if type(config.procGlowEnabled) == "function" then
@@ -1024,7 +1085,8 @@ local function RefreshProcs()
         else
             allowed = enabled
         end
-        local on = allowed and procOn[glow.key] == true and not (helper and (channel or glow.key == "shadowTrance"))
+        local suppressed = not previewAll and helper and (channel or glow.key == "shadowTrance")
+        local on = allowed and procOn[glow.key] == true and not suppressed
         glow.alert:SetShown(on)
         if on then Play(glow, true) else ResetLit(glow) end
     end
@@ -1064,9 +1126,16 @@ Refresh = function(resync)
     if type(config.onWrackChannel) == "function" then
         config.onWrackChannel(wrackHold)
     end
+    local preview = previewAll and AdapterEnabled()
     local hold = wrackHold or BoltFirst()
     for _, glow in ipairs(shown) do
-        if not target then
+        if preview then
+            if glow.watching then Watch(glow, false) end
+            Place(glow, false)
+            glow.alert:Show()
+            glow.clip:Show()
+            Play(glow, true)
+        elseif not target then
             Stop(glow)
         elseif native then
             Place(glow, true, glow.place == earlyPlace)
@@ -1092,6 +1161,7 @@ Refresh = function(resync)
     RefreshProcs()
     RefreshRotation()
     RefreshDims(native, now, cue, resync)
+    RefreshBoltRings(cue)
     UpdateTicker()
 end
 
@@ -1099,7 +1169,7 @@ function BarHighlight.Redraw() Refresh() end
 
 local function Scan()
     scanPending = false
-    local wanted, missed, procWanted, rotWanted, dimWanted = {}, false, {}, {}, {}
+    local wanted, missed, procWanted, rotWanted, dimWanted, boltWanted = {}, false, {}, {}, {}, {}
     local helper = HelperOn()
     local allKeys = {}
     for i, family in ipairs(families) do allKeys[i] = family.key end
@@ -1123,7 +1193,16 @@ local function Scan()
         local spell = ActionSpell(ns.ActionButtons.Slot(button))
         if helper and spell then
             if WRACK_IDS[spell] then Helper(button, "wrack") end
-            if procIds[spell] == "shadowTrance" then Helper(button, "bolt") end
+            if procIds[spell] == "shadowTrance" then
+                Helper(button, "bolt")
+                local id = button:GetName() or tostring(button)
+                local holder = boltRingFrames[id]
+                if not holder then
+                    local ok, made = pcall(NewBoltRing, button)
+                    if ok then holder = made; boltRingFrames[id] = made else missed = true end
+                end
+                if holder then boltWanted[holder] = true end
+            end
             local place = PlaceOfSpell(spell)
             if place then Helper(button, "refresh", place) end
         end
@@ -1193,6 +1272,11 @@ local function Scan()
     end
     dimShown = {}
     for dim in pairs(dimWanted) do dimShown[#dimShown + 1] = dim end
+    for _, holder in ipairs(boltRings) do
+        if not boltWanted[holder] then StopRing(holder) end
+    end
+    boltRings = {}
+    for holder in pairs(boltWanted) do boltRings[#boltRings + 1] = holder end
     RefreshProcs()
     BarHighlight.retry = missed
     Refresh(true)
@@ -1226,6 +1310,13 @@ function BarHighlight.SetDemoSet(set)
     if initialized then Refresh(true) end
 end
 
+function BarHighlight.SetPreview(on)
+    local next = on == true
+    if previewAll == next then return end
+    previewAll = next
+    if initialized then Refresh(true) end
+end
+
 function BarHighlight.Configure(adapter)
     config = type(adapter) == "table" and adapter or {}
 end
@@ -1242,6 +1333,7 @@ function BarHighlight.Shown() return shown end
 function BarHighlight.ProcShown() return procShown end
 function BarHighlight.HelperShown() return rotShown end
 function BarHighlight.DimShown() return dimShown end
+function BarHighlight.BoltRings() return boltRings end
 function BarHighlight.BlingOf(button) return blingFrames[button] end
 
 function BarHighlight.Report()
@@ -1305,6 +1397,11 @@ function BarHighlight.Init(adapter)
             elseif event == "UNIT_SPELLCAST_CHANNEL_START" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
                 local wrack = type(spellID) == "number" and not IsSecret(spellID) and WRACK_IDS[spellID] == true
                 local now = event == "UNIT_SPELLCAST_CHANNEL_START" and wrack
+                local other = event == "UNIT_SPELLCAST_CHANNEL_START" and not wrack
+                if other ~= otherChannel then
+                    otherChannel = other
+                    if not (now ~= channelling and (wrack or not now)) then Refresh() end
+                end
                 if now ~= channelling and (wrack or not now) then
                     channelling = now
                     if now then
@@ -1339,6 +1436,7 @@ function BarHighlight.Init(adapter)
                     Refresh(true)
                 end)
             elseif event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_REGEN_DISABLED" then
+                if event == "PLAYER_REGEN_DISABLED" then previewAll = false end
                 if event == "PLAYER_REGEN_ENABLED" then PruneEstimates() end
                 if event == "PLAYER_REGEN_ENABLED" and BarHighlight.retry then
                     Scan()

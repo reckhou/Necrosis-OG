@@ -23,6 +23,7 @@ local Core, Text = ns.Core, ns.Text
 
 local Practice = {}
 ns.Practice = Practice
+local sent = {}
 
 local STATUS = Core.SUMMON_STATUS
 
@@ -31,9 +32,12 @@ function Practice.Mode() return ns.debugGroup and ns.debugGroup.mode or nil end
 function Practice.Set(mode)
     if InCombatLockdown() then return false end
     ns.debugGroup = mode and Core.PracticeGroup(mode, ns.Text.DEMO_ZONE) or nil
+    if ns.Stones then ns.Stones.ForgetPreviousTarget() end
     if ns.SoulstoneShortcut then ns.SoulstoneShortcut.Preview() end
     if ns.SummonQueue then ns.SummonQueue.PracticeChanged() end
     if ns.Controls and ns.Controls.Refresh then ns.Controls.Refresh() end
+    sent = {}
+    if ns.Assign then ns.Assign.PracticeChanged() end
     return true
 end
 
@@ -44,6 +48,11 @@ function Practice.Member(name)
         if member.name:lower() == wanted then return member end
     end
     return nil
+end
+
+function Practice.Sent(prefix, text)
+    sent[#sent + 1] = { prefix, text }
+    if #sent > 200 then table.remove(sent, 1) end
 end
 
 local FIELDS = { near = "visible", online = "online", dead = "dead", phased = "phased" }
@@ -97,6 +106,57 @@ end
 
 ACTIONS.state = function(name, field, value)
     return Practice.SetState(name, field, value == true or value == "true")
+end
+
+ACTIONS.addon = function(prefix, text, sender)
+    local member = Practice.Member(sender)
+    return member ~= nil and ns.Assign ~= nil and ns.Assign.PracticeReceive(prefix, text, member.name)
+end
+
+ACTIONS.hudset = function(sender, member, field, value)
+    if value == "none" then
+        value = nil
+    elseif field == "curse" then
+        local place = tonumber(value)
+        value = place and Core.ASSIGN_CURSES[place] or (type(value) == "string" and value:upper() or nil)
+        local known = false
+        for _, key in ipairs(Core.ASSIGN_CURSES) do known = known or key == value end
+        if not known then return false, "a curse is 1 to 5 or " .. table.concat(Core.ASSIGN_CURSES, ", ") .. " (or none)" end
+    elseif field == "mark" then
+        value = tonumber(value)
+        if not value or value < 1 or value > 8 or value ~= math.floor(value) then return false, "a mark is 1 to 8 (or none)" end
+    elseif field ~= "stone" then
+        return false, "the field is curse, mark or stone"
+    end
+    if not ns.Assign then return false end
+    return ns.Assign.PracticeHudSet(sender, member, field, value)
+end
+
+ACTIONS.kitset = function(sender, member, ctrl, mark)
+    if ctrl ~= "banish" and ctrl ~= "fear" and ctrl ~= "seduce" then return false, "the control spell is banish, fear or seduce" end
+    mark = tonumber(mark)
+    if not mark or mark < 1 or mark > 8 or mark ~= math.floor(mark) then return false, "a mark is 1 to 8" end
+    if not ns.Assign then return false end
+    return ns.Assign.PracticeKitSet(sender, member, ctrl, mark)
+end
+
+ACTIONS.rank = function(who, value)
+    local on = value == true or value == "true"
+    if who == "me" then
+        ns.debugGroup.meRanked = on
+    else
+        local member = Practice.Member(who)
+        if not member then return false end
+        member.ranked = on
+    end
+    if ns.Assign then ns.Assign.PracticeChanged() end
+    return true
+end
+
+ACTIONS.outbox = function()
+    local list = sent
+    sent = {}
+    return list
 end
 
 local function Bridge(addonName, action, ...)

@@ -104,8 +104,10 @@ end
 
 local function Tooltip(tooltip, key, button)
     Tips.Title(tooltip, ReminderTitle(key, button))
-    if button.warning then
-        Tips.Line(tooltip, string.format(Text.TIP_ALERT_EXPIRING, Core.WARN_SECONDS))
+    if button.warning and Controls.ReadyChecking() then
+        Tips.Line(tooltip, string.format(Text.TIP_ALERT_EXPIRING_MINUTES, Core.WarnWindow(true, nil, key) / 60))
+    elseif button.warning then
+        Tips.Line(tooltip, string.format(Text.TIP_ALERT_EXPIRING, Core.UsualWarnWindow(key)))
     else
         Tips.Line(tooltip, key == "demon" and button.guiding and Text.TIP_GUIDED_DEMON or Text[TIPS[key]])
     end
@@ -198,7 +200,7 @@ local function Create(key, header)
     if def.warn then
         local text = ns.Durations.NewTimeText(item.face, nil, ns.Durations.TimeFont(Core.ALERT_TIME_SIZE))
         button.warnTime = { text = text, span = ns.Durations.New(), binding = ns.Durations.Text(text, "aura", "") }
-        ns.Durations.ColourText(button.warnTime.binding, Core.TimeFlashPoints(Core.WARN_SECONDS))
+        ns.Durations.ColourText(button.warnTime.binding, Core.TimeFlashPoints(Core.UsualWarnWindow(key)))
     end
     if def.missing == "soulstoneReady" then
         local function Uses(self, mouse)
@@ -550,7 +552,22 @@ end
 
 -- remember when each buff end, for warn before expire
 local warnEnds = {}
+local warnSources = {}
 local seen = {}
+
+local function AuraEnd(def)
+    if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then return nil end
+    for _, id in ipairs(AuraIds(def)) do
+        local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
+        if not ok or IsSecret(aura) then return nil end
+        if type(aura) == "table" then
+            local ending = Plain(function() return aura.expirationTime end)
+            if type(ending) == "number" and ending > 0 then return true, ending, "aura" end
+            return false
+        end
+    end
+    return false
+end
 
 local function ReadEnd(key, def)
     if def.missing == "enchant" then
@@ -559,22 +576,16 @@ local function ReadEnd(key, def)
             local start, length = ns.Stones.EnchantSpan(kind)
             if start and length then ending = start + length end
         end
-        return ending ~= nil, ending
+        return ending ~= nil, ending, "enchant"
     end
-    if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then return nil end
-    for _, id in ipairs(AuraIds(def)) do
-        local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
-        if not ok or IsSecret(aura) then return nil end
-        if type(aura) == "table" then
-            local ending = Plain(function() return aura.expirationTime end)
-            if type(ending) == "number" and ending > 0 then return true, ending end
-            return false
-        end
-    end
-    return false
+    local on, ending, source = AuraEnd(def)
+    if def.missing ~= "soulstoneReady" or on ~= false then return on, ending, source end
+    local start, duration, hidden = ns.Stones.Cooldown("soulstone")
+    if hidden then return nil end
+    ending = Core.SoulstoneEnd(nil, start, duration, GetTime())
+    return ending ~= nil, ending, "cooldown"
 end
 
--- show only after player had the buff, then go away soon
 function SeenMissing(key, on)
     local state = seen[key]
     if not state then
@@ -632,7 +643,32 @@ local function CheckWarnAt(at)
     end)
 end
 
--- if the thing icon warns is missing, nil when hidden
+local readyCheckUntil
+
+function Controls.ReadyChecking()
+    return readyCheckUntil ~= nil and GetTime() < readyCheckUntil and not (inCombat or InCombat())
+end
+
+local function StartReadyCheck(seconds)
+    if inCombat or InCombat() then return false end
+    if IsSecret(seconds) or type(seconds) ~= "number" or seconds <= 0 then seconds = Core.READY_CHECK_FALLBACK_SECONDS end
+    local ending = GetTime() + seconds
+    readyCheckUntil = ending
+    C_Timer.After(seconds + 0.1, function()
+        if readyCheckUntil == ending and GetTime() >= ending then
+            readyCheckUntil = nil
+            UpdateShown()
+        end
+    end)
+    return true
+end
+
+function Controls.PreviewReadyCheck()
+    if not StartReadyCheck(Core.READY_CHECK_PREVIEW_SECONDS) then return false end
+    UpdateShown()
+    return true
+end
+
 local function Missing(key, soulstoneReady)
     local def = Core.CONTROL_BUTTONS[key]
     if def.missing == "soulstoneReady" then
@@ -732,6 +768,7 @@ function UpdateShown()
         end
     end
     local now = GetTime()
+    local checking = not combat and Controls.ReadyChecking()
     local instanceType = InstanceType()
     local placingOn
     if ns.placing == true and not demoOn then
@@ -748,7 +785,7 @@ function UpdateShown()
         local button = buttons[key]
         local def = Core.CONTROL_BUTTONS[key]
         local want
-        if not combat then button.warning = false end
+        if not combat then button.warning, button.checkOnly = false, false end
         if button.ready ~= true then
             want = false
             button.why = "not ready (switched off or not learned)"
@@ -771,15 +808,20 @@ function UpdateShown()
         else
             local missing = Missing(key, soulstoneReady)
             button.why = missing == nil and "hidden by the game" or (missing and "missing" or "not missing")
+            local usualWarning = false
             if def.warn and not combat then
-                local on, ending = ReadEnd(key, def)
-                if on ~= nil then warnEnds[key] = on and ending or nil end
-                button.warning = missing == false and Core.ExpiryWarnOn(now, warnEnds[key], Core.WARN_SECONDS)
-                if button.warning then button.why = "runs out soon" end
+                local on, ending, source = ReadEnd(key, def)
+                if on ~= nil then warnEnds[key], warnSources[key] = on and ending or nil, source end
+                local window = Core.WarnWindow(checking, warnSources[key], key)
+                button.warning = missing == false and Core.ExpiryWarnOn(now, warnEnds[key], window)
+                usualWarning = missing == false and Core.ExpiryWarnOn(now, warnEnds[key], Core.UsualWarnWindow(key))
+                if button.warning then button.why = usualWarning and "runs out soon" or "ready check: runs out soon" end
             elseif combat and castInFight[key] then
                 button.warning = false
             end
-            if combat and button.warning then
+            if combat and button.checkOnly then
+                want = false
+            elseif combat and button.warning then
                 want = true
             elseif combat and SHOWN_IN_COMBAT[key] then
                 want = missing ~= false
@@ -793,6 +835,9 @@ function UpdateShown()
             else
                 want = missing or button.warning == true
             end
+            if checking and want then
+                button.checkOnly = missing == false and not usualWarning
+            end
         end
         wanted[key] = want
         if demoWarn == key and want then
@@ -805,6 +850,7 @@ function UpdateShown()
         if not combat then
             button.showing = want
             button.item.wanted = want
+            button.item.checkOnly = button.checkOnly
         end
         button.faded = not want
         button:SetAlpha(want and 1 or 0)
@@ -825,7 +871,14 @@ function UpdateShown()
         for key, state in pairs(seen) do
             if state.endedAt then ends["seen:" .. key] = state.endedAt + Core.DETECT_INVIS_TIMEOUT + Core.WARN_SECONDS end
         end
-        CheckWarnAt(Core.NextWarnCheck(now, ends, Core.WARN_SECONDS))
+        local at = Core.NextWarnCheck(now, ends, Core.UsualWarnWindow)
+        if checking then
+            local checkAt = Core.NextWarnCheck(now, ends, function(key)
+                return Core.WarnWindow(true, warnSources[key], key)
+            end)
+            if checkAt and (not at or checkAt < at) then at = checkAt end
+        end
+        CheckWarnAt(at)
     end
 end
 
@@ -1004,6 +1057,7 @@ Buttons.OnCreate(function(_, header)
     Bars.AddDriver(bar, "demon")
     Bars.AddDriver(bar, "breath")
     Bars.AddDriver(bar, "soulLink")
+    Bars.AddDriver(bar, "fight")
     bar.frame:HookScript("OnAttributeChanged", function(_, name)
         if name == "serial" and (inCombat or InCombat()) then UpdateShown() end
     end)
@@ -1011,6 +1065,9 @@ Buttons.OnCreate(function(_, header)
     events:RegisterEvent("PLAYER_REGEN_DISABLED")
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
     events:RegisterEvent("MODIFIER_STATE_CHANGED")
+    events:RegisterEvent("READY_CHECK")
+    events:RegisterEvent("READY_CHECK_FINISHED")
+    events:RegisterEvent("GROUP_LEFT")
     events:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
     events:RegisterUnitEvent("UNIT_AURA", "player")
     events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
@@ -1021,14 +1078,21 @@ Buttons.OnCreate(function(_, header)
         "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD" }) do
         events:RegisterEvent(event)
     end
-    events:SetScript("OnEvent", function(_, event, _, _, spellID)
+    events:SetScript("OnEvent", function(_, event, _, secondsLeft, spellID)
         if event == "MODIFIER_STATE_CHANGED" then
             WeaponStonePicture(buttons.weaponStone)
             return
         end
         if event == "PLAYER_ENTERING_WORLD" then NotePet() end
-        if event == "PLAYER_REGEN_DISABLED" then
+        if event == "READY_CHECK" then
+            if not StartReadyCheck(secondsLeft) then return end
+        elseif event == "READY_CHECK_FINISHED" or event == "GROUP_LEFT" then
+            if not readyCheckUntil then return end
+            readyCheckUntil = nil
+        elseif event == "PLAYER_REGEN_DISABLED" then
             inCombat = true
+            readyCheckUntil = nil
+            bar.laidOutFor = nil
         elseif event == "PLAYER_REGEN_ENABLED" then
             inCombat = false
             lastCombatEnd = GetTime()

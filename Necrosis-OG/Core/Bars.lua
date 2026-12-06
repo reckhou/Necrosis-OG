@@ -41,13 +41,43 @@ function Core.PlacingReminders(keys, ready, needed, least)
 end
 
 -- warn before buff run out
-Core.WARN_SECONDS = 30
+Core.WARN_SECONDS = 60
+
+Core.WARN_KEYS = { soulstone = 60 }
+
+function Core.UsualWarnWindow(key)
+    return Core.WARN_KEYS[key] or Core.WARN_SECONDS
+end
 
 function Core.ExpiryWarnOn(now, ending, window)
     if type(now) ~= "number" or type(ending) ~= "number" then return false end
     local left = ending - now
     return left > 0 and left <= (window or Core.WARN_SECONDS)
 end
+
+Core.READY_CHECK_WARN_SECONDS = 600
+Core.READY_CHECK_WARN_KEYS = { detectInvisibility = 540 }
+Core.READY_CHECK_FALLBACK_SECONDS = 35
+Core.READY_CHECK_PREVIEW_SECONDS = 30
+
+function Core.WarnWindow(checking, source, key)
+    if checking and source ~= "cooldown" then
+        return Core.READY_CHECK_WARN_KEYS[key] or Core.READY_CHECK_WARN_SECONDS
+    end
+    return Core.UsualWarnWindow(key)
+end
+
+function Core.SoulstoneEnd(buffEnd, start, duration, now)
+    if type(now) ~= "number" then return nil end
+    if type(buffEnd) == "number" and buffEnd > now then return buffEnd end
+    if type(start) == "number" and type(duration) == "number" and duration > 0 and start + duration > now then
+        return start + duration
+    end
+    return nil
+end
+
+Core.PULSE_SECONDS = 60
+Core.STONE_PULSE, Core.STONE_PULSE_DIM = 1.2, 0.2
 
 Core.DETECT_INVIS_TIMEOUT = 60
 
@@ -65,9 +95,10 @@ end
 function Core.NextWarnCheck(now, ends, window)
     window = window or Core.WARN_SECONDS
     local soonest
-    for _, ending in pairs(ends) do
+    for key, ending in pairs(ends) do
         if type(ending) == "number" then
-            for _, at in ipairs({ ending - window, ending }) do
+            local seconds = type(window) == "function" and window(key) or window
+            for _, at in ipairs({ ending - seconds, ending }) do
                 if at > now and (not soonest or at < soonest) then soonest = at end
             end
         end
@@ -99,11 +130,13 @@ function Core.BarOffset(i, n, step) return (i - (n + 1) / 2) * step end
 Core.BAR_LAYOUT = [[
     local count = self:GetAttribute("count") or 0
     local step = self:GetAttribute("step") or 0
+    local fight = self:GetAttribute("fight")
     local shown = newtable()
     local n = 0
     for i = 1, count do
         local slot = self:GetFrameRef("slot" .. i)
-        if slot:GetAttribute("ready") and (slot:GetAttribute("wanted") or slot:GetAttribute("forced")) then
+        local wanted = slot:GetAttribute("wanted") and not (fight and slot:GetAttribute("checkonly"))
+        if slot:GetAttribute("ready") and (wanted or slot:GetAttribute("forced")) then
             n = n + 1
             shown[n] = slot
         else
@@ -125,6 +158,7 @@ Core.BAR_DRIVERS = {
     demon = "[combat,@pet,noexists,nomounted][combat,@pet,dead,nomounted] gone; ok",
     breath = "[combat,swimming] swim; dry",
     soulLink = "[nocombat] out; [@pet,exists,nodead] pet; nopet",
+    fight = "[combat] fight; calm",
 }
 Core.BAR_DRIVER_SNIPPETS = {
     demon = [[
@@ -143,6 +177,14 @@ Core.BAR_DRIVER_SNIPPETS = {
         slot:SetAttribute("forced", newstate == "pet" and (before == "nopet" or slot:GetAttribute("forced") == true))
         self:SetAttribute("petstate", newstate)
         self:RunAttribute("layout")
+    ]],
+    fight = [[
+        local fight = newstate == "fight"
+        self:SetAttribute("fight", fight)
+        if fight and self:GetAttribute("checkextras") then
+            self:SetAttribute("checkextras", false)
+            self:RunAttribute("layout")
+        end
     ]],
 }
 
@@ -164,6 +206,46 @@ Core.DECIMATION_RATIO = 0.81
 Core.ALERT_TIME_SIZE = 15
 Core.PROC_BUFFS = { shadowTrance = { 17941 }, decimation = { 440873 }, revelation = { 1248808 } }
 Core.PROC_LENGTH_GUESS = { shadowTrance = 10, decimation = 10, revelation = 15 }
+
+Core.SHADOW_VULNERABILITY = { talent = { 17793, 17796, 17801, 17802, 17803 },
+    debuff = { 17794, 17795, 17796, 17797, 17798, 17799, 17800 } }
+
+Core.SHADOW_AND_FLAME = {
+    length = 20,
+    talent = { 426316, 426449 },
+    buffs = { shadow = { 1293816 }, fire = { 426311 } },
+    casts = { conflagrate = { kind = "shadow", school = 4 }, shadowburn = { kind = "fire", school = 32 } },
+    kinds = { "shadow", "fire" },
+}
+
+function Core.NewSnfState() return { ends = {}, castAt = {} } end
+
+function Core.SnfCast(state, kind, now)
+    state.ends[kind] = now + Core.SHADOW_AND_FLAME.length
+    state.castAt[kind] = now
+end
+
+function Core.SnfResisted(state, kind, now)
+    local at = state.castAt[kind]
+    if not at or now - at > Core.TIMER_RESIST_WINDOW then return false end
+    state.ends[kind], state.castAt[kind] = nil, nil
+    return true
+end
+
+function Core.SnfSync(state, kind, endsAt)
+    state.ends[kind] = endsAt
+    state.castAt[kind] = nil
+end
+
+function Core.SnfMissing(state, kind, now)
+    local ending = state.ends[kind]
+    return ending == nil or ending <= now
+end
+
+function Core.SnfShows(learned, inFight, enemyTarget, missing)
+    return learned == true and inFight == true and enemyTarget == true and missing == true
+end
+
 Core.FEAR_SPELLS = { fear = true, howlOfTerror = true, deathCoil = true }
 
 Core.FEAR_IMMUNE_TYPES = { [6] = true, [9] = true }

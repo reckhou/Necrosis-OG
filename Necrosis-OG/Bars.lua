@@ -371,19 +371,23 @@ function Bars.Layout(bar)
             return false
         end
         local changed = not bar.laidOutFor
+        local extras = false
         for _, item in ipairs(bar.items) do
-            local ready, wanted = item.ready == true, item.wanted == true
-            if changed or item.laidReady ~= ready or item.laidWanted ~= wanted then
+            local ready, wanted, checkOnly = item.ready == true, item.wanted == true, item.checkOnly == true
+            if changed or item.laidReady ~= ready or item.laidWanted ~= wanted or item.laidCheckOnly ~= checkOnly then
                 changed = true
-                item.laidReady, item.laidWanted = ready, wanted
+                item.laidReady, item.laidWanted, item.laidCheckOnly = ready, wanted, checkOnly
             end
+            extras = extras or (ready and wanted and checkOnly)
         end
         if changed then
             bar.laidOutFor = true
             for _, item in ipairs(bar.items) do
                 item.button:SetAttribute("ready", item.laidReady)
                 item.button:SetAttribute("wanted", item.laidWanted)
+                item.button:SetAttribute("checkonly", item.laidCheckOnly)
             end
+            bar.frame:SetAttribute("checkextras", extras)
             bar.frame:Execute(Core.BAR_LAYOUT)
         end
     else

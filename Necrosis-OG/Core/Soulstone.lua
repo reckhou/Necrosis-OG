@@ -29,6 +29,11 @@ function Core.FullName(name, second, surnames)
     return name .. (surnames and " " or "-") .. second
 end
 
+function Core.FirstName(name)
+    if type(name) ~= "string" then return name end
+    return string.match(name, "^[^ %-]+") or name
+end
+
 function Core.SamePlayer(a, b)
     if type(a) ~= "string" or type(b) ~= "string" or a == "" or b == "" then return false end
     if a == b then return true end
@@ -49,8 +54,7 @@ end
 Core.SOULSTONE_REVIVERS = { PRIEST = true, PALADIN = true, SHAMAN = true, DRUID = true }
 Core.SOULSTONE_ROWS = 20
 
--- who to show in the list, healer and tank first
-function Core.SoulstoneCandidates(members, isRaid, selfMember)
+function Core.SoulstoneCandidates(members, isRaid, selfMember, assignedName)
     local assigned = false
     for _, member in ipairs(members) do
         if member.role == "TANK" or member.role == "HEALER" then assigned = true end
@@ -73,10 +77,31 @@ function Core.SoulstoneCandidates(members, isRaid, selfMember)
             if #list < Core.SOULSTONE_ROWS then list[#list + 1] = member end
         end
     end
-    if #list == 0 and selfMember and type(selfMember.name) == "string" and selfMember.name ~= "" then
-        list[1] = selfMember
+    local own = selfMember and type(selfMember.name) == "string" and selfMember.name ~= "" and selfMember or nil
+    local chosen
+    if type(assignedName) == "string" and assignedName ~= "" then
+        for _, member in ipairs(members) do
+            if Core.SamePlayer(member.name, assignedName) then chosen = member end
+        end
+        if not chosen and own and Core.SamePlayer(own.name, assignedName) then chosen = own end
     end
-    return list
+    local ordered = {}
+    if chosen then
+        local first = {}
+        for key, value in pairs(chosen) do first[key] = value end
+        first.assigned = true
+        ordered[1] = first
+    end
+    local last = own and chosen ~= own and own or nil
+    local room = Core.SOULSTONE_ROWS - (last and 1 or 0)
+    for _, member in ipairs(list) do
+        if #ordered < room and not (chosen and Core.SamePlayer(member.name, assignedName))
+            and not (own and Core.SamePlayer(member.name, own.name)) then
+            ordered[#ordered + 1] = member
+        end
+    end
+    if last then ordered[#ordered + 1] = last end
+    return ordered
 end
 
 function Core.SoulstoneOfCreate(createId)

@@ -237,6 +237,10 @@ local ALERT_NAMES = {
     decimation = function() return Text.SET_DECIMATION end,
     amplifyCurse = function() return SpellName(Core.SPELLS.amplifyCurse[1]) or Text.SET_AMPLIFY_CURSE end,
     revelation = function() return SpellName(Core.PROC_BUFFS.revelation[1]) or Text.SET_REVELATION end,
+    shadowVulnerability = function() return Text.SET_SHADOW_VULNERABILITY end,
+    shadowAndFlame = function() return Text.SET_SHADOW_AND_FLAME end,
+    shadowFlameShadow = function() return string.format(Text.SET_SHADOW_FLAME_KIND, Text.SET_SHADOW_AND_FLAME, Text.SET_KIND_SHADOW) end,
+    shadowFlameFire = function() return string.format(Text.SET_SHADOW_FLAME_KIND, Text.SET_SHADOW_AND_FLAME, Text.SET_KIND_FIRE) end,
 }
 
 function ns.AlertName(key) return ALERT_NAMES[key]() end

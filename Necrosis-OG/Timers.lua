@@ -325,12 +325,15 @@ function Timers.StartCustom(name, seconds)
     local length = Core.CustomTimerLength(seconds)
     if type(name) ~= "string" or name == "" or not length then return false end
     Start("control", "custom:" .. name, { name = name, icon = CUSTOM_ICON, start = GetTime(), length = length })
+    if ns.db and ns.db.timers and ns.db.timers.controlOn == false then
+        ns.Print(Text.TIMER_CONTROL_OFF_HINT)
+    end
     return true
 end
 
 -- global for player to call
 function NecrosisOG_Timer(name, seconds)
-    if not Timers.StartCustom(name, tonumber(seconds)) then ns.Print(Text.CUSTOM_TIMER_USAGE) end
+    if not Timers.StartCustom(name, tonumber(seconds)) then ns.Print(Text.TIMER_TIME_USAGE) end
 end
 
 local function StartDemoControl(def, now)

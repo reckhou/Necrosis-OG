@@ -29,6 +29,12 @@ Core.TIMER_RESIST_WINDOW = 1.5  -- sec after cast that resist text remove timer
 
 Core.TIMER_LISTS = { "focus", "multi" }
 
+function Core.MultiFrameLabel(multiOn, controlOn)
+    if multiOn and controlOn then return "TIMER_LIST_MULTI" end
+    if controlOn then return "SET_CONTROL_TIMERS" end
+    return "SET_DEBUFF_TRACKER"
+end
+
 Core.TIMER_LIST_SETTINGS = { "timers.focusOn", "timers.focusOff", "timers.controlOn", "timers.multiOn", "timers.grow",
     "timers.trackOff", "timers.trackOrder", "timers.plateReminder.on" }
 
@@ -319,9 +325,24 @@ end
 
 function Core.ParseTimerCommand(rest)
     if type(rest) ~= "string" then return nil, nil end
-    local seconds, name = rest:match("^(%d+)%s*(.-)%s*$")
+    local token, name = rest:match("^(%S+)%s*(.-)%s*$")
+    if not token then return nil, nil end
+    local seconds
+    local m, s2 = token:match("^(%d+):(%d%d)$")
+    if m then
+        if tonumber(s2) < 60 then seconds = tonumber(m) * 60 + tonumber(s2) end
+    else
+        local minutes, extra = token:match("^(%d+)[mM](%d*)[sS]?$")
+        if minutes then
+            if extra == "" and token:find("[sS]$") then return nil, nil end
+            seconds = tonumber(minutes) * 60 + (tonumber(extra) or 0)
+        else
+            local plain = token:match("^(%d+)[sS]?$")
+            seconds = plain and tonumber(plain)
+        end
+    end
     if not seconds then return nil, nil end
-    return Core.CustomTimerLength(tonumber(seconds)), name ~= "" and name or nil
+    return Core.CustomTimerLength(seconds), name ~= "" and name or nil
 end
 
 function Core.TimerText(remaining)
@@ -357,3 +378,55 @@ end
 Core.ALERT_SIZE = 62
 
 Core.CONTROL_ICON_SCALE = Core.ALERT_SIZE / Core.BUTTON_SIZE
+
+function Core.SwapTrackSlot(timers, slot)
+    if not Core.IsNumber(slot) or slot < 1 or slot ~= math.floor(slot) then return false, false end
+    if type(timers.trackOff) ~= "table" then timers.trackOff = {} end
+    if type(timers.trackOrder) ~= "table" then timers.trackOrder = {} end
+    local current = timers.slot
+    if current == slot then return false, false end
+    if type(timers.slots) ~= "table" then timers.slots = {} end
+    if Core.IsNumber(current) then
+        timers.slots[current] = { off = Core.Copy(timers.trackOff), order = Core.Copy(timers.trackOrder),
+            auto = timers.immolateAuto == true }
+    end
+    timers.slot = slot
+    local stored = timers.slots[slot]
+    if type(stored) == "table" and type(stored.off) == "table" and type(stored.order) == "table" then
+        timers.trackOff, timers.trackOrder = Core.Copy(stored.off), Core.Copy(stored.order)
+        timers.immolateAuto = stored.auto == true
+        return true, true
+    end
+    return true, false
+end
+
+function Core.TrackSlotsSeen(timers)
+    if Core.IsNumber(timers.slot) and timers.slot > 1 then return true end
+    return type(timers.slots) == "table" and timers.slots[2] ~= nil
+end
+
+function Core.WrackRuleStep(timers, running)
+    running = running == true
+    local was = timers.wrackRan
+    timers.wrackRan = running
+    if was == nil or was == running then return nil end
+    if type(timers.trackOff) ~= "table" then timers.trackOff = {} end
+    local off = timers.trackOff
+    if running then
+        if off.immolate == true then return nil end
+        off.immolate = true
+        timers.immolateAuto = true
+        return "off"
+    end
+    if timers.immolateAuto == true and off.immolate == true then
+        off.immolate = nil
+        timers.immolateAuto = false
+        return "on"
+    end
+    timers.immolateAuto = false
+    return nil
+end
+
+function Core.TrackTouched(timers)
+    timers.immolateAuto = false
+end

@@ -187,7 +187,8 @@ local function Create()
             local gear = Gear(page, key)
             gear:SetPoint("TOPLEFT", page, "TOPLEFT", INNER_WIDTH - (#popouts - n + 1) * (GEAR_SIZE + GEAR_GAP) + GEAR_GAP,
                 -(y + (i - 1) * FRAME_STEP + 3))
-            panel.gears[key] = gear
+            local gearKey = (#popouts == 1) and entry.key or key
+            panel.gears[gearKey] = gear
         end
         local box = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
         box:SetSize(22, 22)
@@ -280,8 +281,10 @@ function Panel.Refresh()
             box:SetEnabled(not entry.locked)
             if box.label then box.label:SetAlpha(on and 1 or 0.5) end
         end
-        for _, key in ipairs(entry.popouts or {}) do
-            local gear = panel.gears[key]
+        local popouts = entry.popouts or {}
+        for _, key in ipairs(popouts) do
+            local gearKey = (#popouts == 1) and entry.key or key
+            local gear = panel.gears[gearKey]
             if gear then
                 gear:SetAlpha(on and 1 or 0.5)
                 gear:SetEnabled(on)

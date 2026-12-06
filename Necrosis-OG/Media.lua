@@ -153,6 +153,7 @@ function Media.DragLabel(parent, anchor, text)
     local label = holder:CreateFontString(nil, "OVERLAY", Media.Font("GameFontNormalSmall", Core.DRAG_LABEL_SIZE, true))
     label:SetPoint("BOTTOM", holder, "BOTTOM", 0, 2)
     label:SetText(Core.Gradient(text, Core.GRADIENT_HEADING))
+    holder.label = label
     return holder, label
 end
 

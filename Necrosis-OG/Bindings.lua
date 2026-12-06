@@ -37,6 +37,7 @@ local entries = {
     { key = "baneOfAgony", spell = "baneOfAgony", macro = true },
     { key = "curseOfWeakness", spell = "curseOfWeakness", macro = true },
     { key = "curseOfExhaustion", spell = "curseOfExhaustion", macro = true },
+    { key = "mark", label = "MARK_TITLE" },
     { key = "soulstone", label = "BIND_SOULSTONE" },
     { key = "mount", label = "BIND_MOUNT" },
     { key = "lifeTap", spell = "lifeTap" },
@@ -132,6 +133,8 @@ Buttons.OnRefresh(function()
             actions = body and { type1 = "macro", spell1 = false, macrotext1 = body } or Buttons.CastActions(nil)
         elseif key == "hearthstone" then
             actions = { type1 = "item", item1 = "item:" .. Core.HEARTHSTONE_ITEM }
+        elseif key == "mark" then
+            actions = { type1 = "macro", spell1 = false, macrotext1 = "/click " .. Core.MARK_BUTTON }
         elseif key == "mount" then
             -- mount button pick, second press dismount
             actions = { type1 = "macro", spell1 = false, macrotext1 = ns.Mount.Macro() }

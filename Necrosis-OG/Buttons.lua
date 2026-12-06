@@ -310,6 +310,9 @@ local held, equipped = Stones.State()
 
 local UpdateCooldowns
 local cooldownEnds = Durations.NewSchedule(function() UpdateCooldowns() end)
+local pulseStarts = Durations.NewSchedule(function() UpdateCooldowns() end)
+local pulseEnds = {}
+local PULSE_KINDS = { soulstone = true, firestone = true, spellstone = true }
 local demoCooldowns = {}
 
 -- dim stone picture while cooldown
@@ -319,6 +322,36 @@ local function DimWhileCooling(button)
         local value = dim or 1
         button.icon:SetVertexColor(value, value, value)
     end
+end
+
+local function ShowPulse(kind, ending)
+    local button = stoneButtons[kind]
+    local pulse = button and button.pulse
+    if not pulse then return end
+    local now = GetTime()
+    local on = Core.ExpiryWarnOn(now, ending, Core.PULSE_SECONDS)
+    pulse:SetShown(on)
+    if on then
+        if not pulse.beat:IsPlaying() then pulse.beat:Play() end
+    else
+        pulse.beat:Stop()
+    end
+    if ending and ending - Core.PULSE_SECONDS > now then
+        pulseStarts.At(KIND_KEYS[kind], ending - Core.PULSE_SECONDS)
+    else
+        pulseStarts.Cancel(KIND_KEYS[kind])
+    end
+end
+
+local function NotePulseEnd(kind, ending, hidden)
+    if not PULSE_KINDS[kind] then return end
+    if not hidden then pulseEnds[kind] = ending end
+    local kept = pulseEnds[kind]
+    if kept and kept <= GetTime() then
+        kept = nil
+        pulseEnds[kind] = nil
+    end
+    ShowPulse(kind, kept)
 end
 
 local UpdateCooldownParts
@@ -343,6 +376,7 @@ UpdateCooldownParts = function(kind)
         Durations.HideText(button.binding, button.timeText)
         button.cooling = true
         cooldownEnds.At(KIND_KEYS[kind], GetTime() + 1)
+        NotePulseEnd(kind, nil, true)
         return
     end
     local left = ending and math.max(0, ending - GetTime()) or Core.CooldownLeft(start, duration, GetTime())
@@ -363,6 +397,7 @@ UpdateCooldownParts = function(kind)
         Durations.HideText(button.binding, button.timeText)
         cooldownEnds.Cancel(KIND_KEYS[kind])
     end
+    NotePulseEnd(kind, left > 0 and (ending or start + duration) or nil, false)
 end
 
 local function AnimateSwitch(button, oldPicture)
@@ -579,7 +614,9 @@ end
 local function StoneTooltip(kind)
     return function(tooltip)
         local button = stoneButtons[kind]
-        Tips.Title(tooltip, StoneName(kind))
+        local ritual = kind == "soulstone" and Core.HighestKnown(Core.SPELLS.ritualOfSummoning, Buttons.IsKnown)
+        local shiftName = ritual and IsShiftKeyDown() and SpellName(ritual)
+        Tips.Title(tooltip, shiftName or StoneName(kind))
         if kind == "healthstone" then
             Tips.Click(tooltip, "left", InCombat() and Text.ACT_USE or Text.ACT_USE_CREATE_OR_TRADE)
             Tips.Click(tooltip, "right", Text.ACT_CREATE)
@@ -594,15 +631,14 @@ local function StoneTooltip(kind)
             Tips.Click(tooltip, "left", listing and Text.ACT_SOULSTONE_TARGET
                 or (held.soulstone or not button.createId) and Text.ACT_USE_FRIEND or Text.ACT_CREATE)
             Tips.Click(tooltip, "right", Text.ACT_CREATE)
-            local ritual = Core.HighestKnown(Core.SPELLS.ritualOfSummoning, Buttons.IsKnown)
             if ritual then Tips.Click(tooltip, "shift", SpellName(ritual) or "?") end
             if button:GetAttribute("shift-type2") == "none" then
                 Tips.Click(tooltip, "shiftRight", Text.ACT_SUMMON_QUEUE)
             end
             local target, at = ns.db.buttons.soulstoneTarget, ns.db.buttons.soulstoneAt
             if type(target) == "string" and target ~= "" and type(at) == "number" and at > 0 then
-                local minutes = math.max(0, math.floor(((GetServerTime and GetServerTime() or time()) - at) / 60))
-                Tips.Note(tooltip, string.format(Text.TIP_SOULSTONE_LAST, target, minutes))
+                local ago = Core.AgoText((GetServerTime and GetServerTime() or time()) - at)
+                if ago then Tips.Note(tooltip, string.format(Text.TIP_SOULSTONE_AGO, target, ago)) end
             end
         end
     end
@@ -670,6 +706,18 @@ local function CreateStoneButton(kind)
 
     if kind == "soulstone" and ns.RangeCover then ns.RangeCover.AddSoulstone(button) end
 
+    if PULSE_KINDS[kind] then
+        local pulse = ns.Rings.NewGlow(button, stone.art, true)
+        pulse:SetFrameLevel(button:GetFrameLevel() + 6)
+        pulse:Hide()
+        pulse.beat = pulse:CreateAnimationGroup()
+        pulse.beat:SetLooping("BOUNCE")
+        local fade = pulse.beat:CreateAnimation("Alpha")
+        fade:SetFromAlpha(1)
+        fade:SetToAlpha(Core.STONE_PULSE_DIM)
+        fade:SetDuration(Core.STONE_PULSE)
+        button.pulse = pulse
+    end
     button.cooldown = Durations.NewSwipe(button, { level = 4 })
     button.timeText, button.timeOverlay = Durations.NewTimeText(button, button.cooldown)
     button.span = Durations.New()
@@ -984,7 +1032,18 @@ end
 
 local SHOW_TOOLTIP = "#showtooltip\n"
 
+local function MarkPicture()
+    local mark = ns.Assign and ns.Assign.MyMark()
+    local path = mark and (Core.ASSIGN_ICON_PATH .. mark) or Core.ASSIGN_NONE_ICON
+    local id = Plain(GetFileIDFromPath, path)
+    if type(id) == "number" and id > 0 then return id end
+    return Core.MARK_MACRO_ICON
+end
+
 local function MacroText(key)
+    if key == "mark" then
+        return Core.MARK_MACROS[key], Core.MarkMacroBody(), MarkPicture()
+    end
     if key == "hearthstone" then
         return Core.STONE_MACROS[key], "#showtooltip item:" .. Core.HEARTHSTONE_ITEM .. "\n/click NecrosisOGBinding_hearthstone"
     end
@@ -1026,9 +1085,17 @@ function Buttons.MacroBody(key)
     return body and (string.gsub(body, "^#[^\n]*\n", ""))
 end
 
-local function UpdateMacro(index, body, icon)
+local markIcons = {}
+
+local function UpdateMacro(index, body, icon, followIcon)
     local _, _, old = GetMacroInfo(index)
-    if old ~= body then pcall(EditMacro, index, nil, icon, body) end
+    if old ~= body then
+        pcall(EditMacro, index, nil, icon, body)
+        if followIcon then markIcons[index] = icon end
+    elseif followIcon and markIcons[index] ~= icon then
+        markIcons[index] = icon
+        pcall(EditMacro, index, nil, icon, body)
+    end
 end
 
 -- update one focus macro, create it if create is true
@@ -1036,8 +1103,9 @@ local function SyncFocusMacro(key, create)
     local macro, body, icon = MacroText(key)
     if not macro then return nil end
     local general, own = FindMacros(macro)
-    if general then UpdateMacro(general, body, icon) end
-    if own then UpdateMacro(own, body, icon) end
+    local followIcon = Core.MARK_MACROS[key] ~= nil
+    if general then UpdateMacro(general, body, icon, followIcon) end
+    if own then UpdateMacro(own, body, icon, followIcon) end
     if general or own then
         return general or own
     elseif create then
@@ -1057,6 +1125,7 @@ function Buttons.SyncFocusMacros()
     for _, key in ipairs(Core.STONE_MACRO_KEYS) do SyncFocusMacro(key, false) end
     for _, key in ipairs(Core.CURSE_MACRO_KEYS) do SyncFocusMacro(key, false) end
     for _, key in ipairs(Core.PET_MACRO_KEYS) do SyncFocusMacro(key, false) end
+    for _, key in ipairs(Core.MARK_MACRO_KEYS) do SyncFocusMacro(key, false) end
 end
 
 Buttons.OnRefresh(Buttons.SyncFocusMacros)
@@ -1071,7 +1140,8 @@ end)
 
 -- pick up focus macro
 function Buttons.PickupFocusMacro(key)
-    if not (Core.FOCUS_MACROS[key] or Core.STONE_MACROS[key] or Core.CURSE_MACROS[key] or Core.PET_MACROS[key])
+    if not (Core.FOCUS_MACROS[key] or Core.STONE_MACROS[key] or Core.CURSE_MACROS[key] or Core.PET_MACROS[key]
+        or Core.MARK_MACROS[key])
         or not macrosReady or InCombat() or not MacrosAvailable() then return false end
     if type(PickupMacro) ~= "function" then return false end
     local index = SyncFocusMacro(key, true)
@@ -1110,6 +1180,7 @@ handlers.MODIFIER_STATE_CHANGED = function(key)
     UpdateSpherePreview()
     if stoneButtons.soulstone and (key == "LSHIFT" or key == "RSHIFT") then
         UpdatePicture("soulstone")
+        Tips.Redraw(stoneButtons.soulstone)
     end
 end
 

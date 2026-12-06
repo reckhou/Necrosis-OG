@@ -890,11 +890,12 @@ local function Layout(rows)
     local multi = lists.multi
     if not multi then return end
     local multiOn = On("multi")
+    local controlOn = ns.db.timers.controlOn ~= false
     for _, line in ipairs(AllLines(multi)) do
         if line.demo then line:SetShown(ns.demoData == true and multiOn) end
     end
     Stack()
-    local anyOn = multiOn or ns.db.timers.controlOn ~= false
+    local anyOn = multiOn or controlOn
     local count = 0
     for _, line in ipairs(AllLines(multi)) do
         if line:IsShown() and line.seq then count = count + 1 end
@@ -903,6 +904,9 @@ local function Layout(rows)
     local placing = ns.placing and anyOn
     multi.frame.shade:SetShown(placing)
     multi.frame.title:SetShown(placing and count + #controls == 0)
+    if multi.frame.title and multi.frame.title.label then
+        multi.frame.title.label:SetText(Core.Gradient(Text[Core.MultiFrameLabel(multiOn, controlOn)], Core.GRADIENT_HEADING))
+    end
     local drag = placing and not ns.db.locked
     multi.frame:EnableMouse(drag)
     for _, line in ipairs(AllLines(multi)) do DragsList(line, multi, drag) end
@@ -1468,13 +1472,21 @@ end
 local function RegisterPopouts()
     if not ns.FramePopout then return end
     ns.FramePopout.Register("multi", {
-        title = "SET_DEBUFF_TRACKER",
+        title = function() return Core.MultiFrameLabel(On("multi"), ns.db.timers.controlOn ~= false) end,
         anchor = lists.multi.frame,
         reset = function() ns.Fire(ns.onRecall, "multi") end,
         info = function(tooltip)
-            ns.Tips.Line(tooltip, Text.TIP_TRACKER_NAMEPLATES)
-            ns.Tips.Line(tooltip, " ")
-            ns.Tips.Line(tooltip, Text.TIP_CONTROL_TIMERS)
+            local multiOn = On("multi")
+            local controlOn = ns.db.timers.controlOn ~= false
+            if multiOn or not controlOn then
+                ns.Tips.Line(tooltip, Text.TIP_TRACKER_NAMEPLATES)
+            end
+            if multiOn and controlOn then
+                ns.Tips.Line(tooltip, " ")
+            end
+            if controlOn then
+                ns.Tips.Line(tooltip, Text.TIP_CONTROL_TIMERS)
+            end
         end,
         build = function(rows)
             ScaleRow(rows, "multi")

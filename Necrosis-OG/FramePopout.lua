@@ -47,7 +47,10 @@ function Popout.Register(key, def)
 end
 
 function Popout.Title(key)
-    return defs[key] and Text[defs[key].title] or nil
+    local def = defs[key]
+    if not def then return nil end
+    local titleKey = type(def.title) == "function" and def.title() or def.title
+    return titleKey and Text[titleKey] or nil
 end
 
 function Popout.IsRegistered(key) return defs[key] ~= nil end
@@ -134,7 +137,15 @@ local function ReturnEditFrames()
     table.insert(UISpecialFrames, EDIT_FRAMES)
 end
 
--- make the window, only one time
+local function UpdateHeading()
+    if not (window and current) then return end
+    local hasInfo = defs[current] and defs[current].info ~= nil
+    window.heading:ClearAllPoints()
+    window.heading:SetPoint("TOP", window, "TOP", hasInfo and -9 or 0, -PADDING)
+    window.heading:SetText(Core.Gradient(Popout.Title(current), Core.GRADIENT_TITLE))
+    ns.SettingsWindow.FitText(window.heading, WIDTH - (hasInfo and 58 or 40))
+end
+
 local function Create()
     window = CreateFrame("Frame", NAME, UIParent, "BackdropTemplate")
     ns.SettingsWindow.TrackScale(window)
@@ -200,7 +211,10 @@ local function Create()
 
     ns.SettingsWindow.Watch(function()
         Refresh()
-        if window:IsShown() then Fit() end
+        if window:IsShown() then
+            UpdateHeading()
+            Fit()
+        end
     end)
 end
 
@@ -213,7 +227,7 @@ local function Page(key)
     page = { body = body, rows = setmetatable({ body = body, list = {} }, Rows) }
     def.build(page.rows)
     if def.info then
-        page.info = ns.SettingsWindow.InfoIcon(window, window.heading, Popout.Title(key), def.info)
+        page.info = ns.SettingsWindow.InfoIcon(window, window.heading, function() return Popout.Title(key) end, def.info)
     end
     pages[key] = page
     return page
@@ -251,8 +265,7 @@ function Popout.Open(key, anchor)
         if each.info then each.info:SetShown(other == key) end
     end
     current = key
-    window.heading:SetText(Core.Gradient(Popout.Title(key), Core.GRADIENT_TITLE))
-    ns.SettingsWindow.FitText(window.heading, WIDTH - 40)
+    UpdateHeading()
     window:Show()
     ns.SettingsWindow.RefreshControls()
     Fit()
@@ -270,6 +283,14 @@ end
 
 table.insert(ns.onPlacing, function(on)
     if not on then Popout.Close() end
+end)
+
+ns.OnSetting("", function()
+    if window and window:IsShown() then
+        Refresh()
+        UpdateHeading()
+        Fit()
+    end
 end)
 
 function Popout.Frame() return window end

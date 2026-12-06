@@ -53,6 +53,8 @@ Core.SPELLS = {
     felsteed = { 5784 }, dreadsteed = { 23161 },
     shadowBolt = { 686, 695, 705, 1088, 1106, 7641, 11659, 11660, 11661, 25307 },
     soulFire = { 6353, 17924 },
+    conflagrate = { 17962, 18930, 18931, 18932, 1293817, 1293818 },
+    shadowburn = { 17877, 18867, 18868, 18869, 18870, 18871 },
     wrack = { 1316697 },
     amplifyCurse = { 18288 },
     curseOfWeakness = { 702, 1108, 6205, 7646, 11707, 11708 },
@@ -302,12 +304,22 @@ Core.CURSE_MACROS = { curseOfWeakness = "NOG Weakness", baneOfAgony = "NOG Agony
 
 Core.PET_MACRO_KEYS = { "sacrifice" }
 Core.PET_MACROS = { sacrifice = "NOG Sacrifice" }
+
+Core.MARK_MACRO_KEYS = { "mark" }
+Core.MARK_MACROS = { mark = "NOG Mark" }
+Core.MARK_BUTTON = "NecrosisOGMark"
+Core.ASSIGN_TOGGLE_BUTTON = "NecrosisOGAssignToggle"
+
+Core.MARK_MACRO_ICON = "Ability_Hunter_SniperShot"
+
+function Core.MarkMacroBody() return "/click [btn:2] " .. Core.ASSIGN_TOGGLE_BUTTON .. "; " .. Core.MARK_BUTTON end
+
 Core.MACRO_ROW = { "banish", "enslaveDemon", "fear", "deathCoil", "seduction", "sacrifice", "healthstone", "hearthstone",
-    "baneOfAgony", "curseOfWeakness", "curseOfExhaustion" }
+    "baneOfAgony", "curseOfWeakness", "curseOfExhaustion", "mark" }
 
 -- find the macro key from the macro name
 function Core.MacroKeyOfName(name)
-    for _, names in ipairs({ Core.FOCUS_MACROS, Core.STONE_MACROS, Core.CURSE_MACROS, Core.PET_MACROS }) do
+    for _, names in ipairs({ Core.FOCUS_MACROS, Core.STONE_MACROS, Core.CURSE_MACROS, Core.PET_MACROS, Core.MARK_MACROS }) do
         for key, macro in pairs(names) do
             if macro == name then return key end
         end
@@ -709,6 +721,12 @@ Core.UTILITY_MENU = {
     { keys = { "howlOfTerror" }, art = "Ring", gameIcon = true },
     { keys = { "fear" }, art = "Ring", gameIcon = true },
 }
+
+Core.UTILITY_WINDOW = { keys = { "raidAssignments" } }
+
+Core.UTILITY_ORDER = {}
+for i, entry in ipairs(Core.UTILITY_MENU) do Core.UTILITY_ORDER[i] = entry end
+Core.UTILITY_ORDER[#Core.UTILITY_ORDER + 1] = Core.UTILITY_WINDOW
 
 Core.CURSE_MENU = {
     { keys = { "amplifyCurse" }, art = "Ring", gameIcon = true },

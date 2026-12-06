@@ -31,6 +31,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
     <Binding name="CLICK NecrosisOGBinding_baneOfAgony:LeftButton" category="BINDING_HEADER_NECROSISOG" />
     <Binding name="CLICK NecrosisOGBinding_curseOfWeakness:LeftButton" category="BINDING_HEADER_NECROSISOG" />
     <Binding name="CLICK NecrosisOGBinding_curseOfExhaustion:LeftButton" category="BINDING_HEADER_NECROSISOG" />
+    <Binding name="CLICK NecrosisOGBinding_mark:LeftButton" category="BINDING_HEADER_NECROSISOG" />
     <Binding name="CLICK NecrosisOGBinding_soulstone:LeftButton" category="BINDING_HEADER_NECROSISOG" />
     <Binding name="CLICK NecrosisOGBinding_mount:LeftButton" category="BINDING_HEADER_NECROSISOG" />
     <Binding name="CLICK NecrosisOGBinding_lifeTap:LeftButton" category="BINDING_HEADER_NECROSISOG" />

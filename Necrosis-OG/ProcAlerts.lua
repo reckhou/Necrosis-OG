@@ -36,6 +36,12 @@ local PROCS = {
     { key = "amplifyCurse", spells = "amplifyCurse", icons = { Core.SPELLS.amplifyCurse[1] }, mute = true },
     { key = "revelation", icons = Core.PROC_BUFFS.revelation, mute = true, buff = Core.PROC_BUFFS.revelation,
         aura = true },
+    { key = "shadowVulnerability", icons = { Core.SHADOW_VULNERABILITY.debuff[1], Core.SPELLS.shadowBolt[1] },
+        mute = true, game = "target", talent = Core.SHADOW_VULNERABILITY.talent },
+    { key = "shadowFlameShadow", switch = "shadowAndFlame", snf = "shadow", icons = Core.SPELLS.conflagrate, mute = true,
+        noTime = true, talent = Core.SHADOW_AND_FLAME.talent },
+    { key = "shadowFlameFire", switch = "shadowAndFlame", snf = "fire", icons = Core.SPELLS.shadowburn, mute = true,
+        noTime = true, talent = Core.SHADOW_AND_FLAME.talent },
     { key = "antiFear", picture = "AntiFearImmune-01", ring = "AntiFearImmune", sound = "Fear" },
 }
 ProcAlerts.PROCS = PROCS
@@ -151,7 +157,13 @@ end
 
 -- in combat game draw the buff icon itself
 local fighting = false
-local auraIcon
+
+local AURA_SPECS = {
+    { key = "revelation", unit = "player", filter = "HELPFUL", ids = Core.PROC_BUFFS.revelation, candidate = {} },
+    { key = "shadowVulnerability", unit = "target", filter = "HARMFUL", ids = Core.SHADOW_VULNERABILITY.debuff,
+        candidate = { isFromPlayerOrPlayerPet = true } },
+}
+local auraIcons = {}
 
 local function EnumValue(group, key, fallback)
     local value = type(group) == "table" and group[key]
@@ -164,13 +176,13 @@ local function Call(object, method, ...)
     return (pcall(object[method], object, ...))
 end
 
-local function DressAuraButton(button)
+local function DressAuraButton(spec, button)
     local size = Core.BUTTON_SIZE
     button:SetSize(size, size)
     Call(button, "EnableMouse", false)
-    ns.Alerts.DressIcon(button, size, Core.PROC_BUFFS.revelation)
+    ns.Alerts.DressIcon(button, size, BY_KEY[spec.key].icons)
     Call(button, "SetIcon", button.texture)
-    ns.Rings.NewGlow(button, "revelation")
+    ns.Rings.NewGlow(button, spec.key)
     local swipe = ns.Durations.NewSwipe(button, { optional = true, reverse = true, shape = "mask", level = 4,
         place = function(cooldown) cooldown:SetAllPoints(button.texture) end })
     if swipe then Call(button, "SetDurationCooldown", swipe) end
@@ -181,7 +193,7 @@ local function DressAuraButton(button)
     if not Call(button, "SetDurationText", text, options) then Call(button, "SetDurationText", text) end
 end
 
-local function NewAuraIcon(parent)
+local function NewAuraIcon(parent, spec)
     local holder = CreateFrame("Frame", nil, parent)
     holder:SetSize(Core.BUTTON_SIZE, Core.BUTTON_SIZE)
     holder:SetFrameStrata("HIGH")
@@ -195,47 +207,81 @@ local function NewAuraIcon(parent)
     Call(container, "SetFlowLayoutAnchorPoint", "TOPLEFT")
     Call(container, "SetFlowLayoutGrowthDirection", EnumValue(flow, "Right", 1), EnumValue(flow, "Down", -1))
     container:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
-    local added = Call(container, "AddAuraGroup", "revelation", "HELPFUL", {
-        maxFrameCount = 1, candidateFilters = { includeSpellIDs = Core.PROC_BUFFS.revelation },
+    local filters = { includeSpellIDs = spec.ids }
+    for name, value in pairs(spec.candidate) do filters[name] = value end
+    local added = Call(container, "AddAuraGroup", spec.key, spec.filter, {
+        maxFrameCount = 1, candidateFilters = filters,
         layout = { elementWidth = Core.BUTTON_SIZE, elementHeight = Core.BUTTON_SIZE, elementSpacing = 0,
             lineSpacing = 0 },
-        initializeFrame = DressAuraButton,
+        initializeFrame = function(button) DressAuraButton(spec, button) end,
     })
     if not added then return nil end
     Call(container, "SetEnabled", false)
     return { holder = holder, container = container, on = false }
 end
 
-local function StopAuraIcon()
-    if not (auraIcon and auraIcon.on) then return end
-    Call(auraIcon.container, "SetEnabled", false)
-    auraIcon.holder:Hide()
-    auraIcon.on = false
+local function StopAuraIcon(icon)
+    if not (icon and icon.on) then return end
+    Call(icon.container, "SetEnabled", false)
+    icon.holder:Hide()
+    icon.on = false
 end
 
--- put aura icon right side of other icon
-local function PlaceAuraIcon(wanted, shownCount)
-    if not auraIcon then return end
-    if not wanted then return StopAuraIcon() end
-    local holder = auraIcon.holder
+local function PlaceAuraIcon(spec, wanted, offset)
+    local icon = auraIcons[spec.key]
+    if not icon then return end
+    if not wanted then return StopAuraIcon(icon) end
+    local holder = icon.holder
     holder:SetScale(bar.iconScale or 1)
     holder:ClearAllPoints()
-    holder:SetPoint("CENTER", bar.frame, "CENTER", shownCount > 0 and (shownCount + 1) / 2 * bar.step or 0, 0)
-    if auraIcon.on then return end
-    auraIcon.on = true
+    holder:SetPoint("CENTER", bar.frame, "CENTER", offset * bar.step, 0)
+    if icon.on then return end
+    icon.on = true
     holder:Show()
-    Call(auraIcon.container, "SetUnit", "player")
-    Call(auraIcon.container, "SetEnabled", true)
-    Call(auraIcon.container, "UpdateAllAuras")
+    Call(icon.container, "SetUnit", spec.unit)
+    Call(icon.container, "SetEnabled", true)
+    Call(icon.container, "UpdateAllAuras")
 end
+
+local function TreeKnows(id)
+    if type(GetNumTalents) ~= "function" or type(GetTalentInfo) ~= "function" then return nil end
+    local name = Plain(C_Spell.GetSpellName, id)
+    if type(name) ~= "string" then return nil end
+    local ok, count = pcall(GetNumTalents, 3)
+    if not ok or type(count) ~= "number" then return nil end
+    for index = 1, count do
+        local found, talent, _, _, _, rank = pcall(GetTalentInfo, 3, index)
+        if found and not IsSecret(talent) and talent == name then return type(rank) == "number" and rank > 0 end
+    end
+    return nil
+end
+
+local talentKnown = {}
+
+local function TalentKnown(list)
+    if talentKnown[list] == nil then
+        local known = false
+        for _, id in ipairs(list) do
+            if ns.Buttons.IsKnown(id) or Plain(IsPlayerSpell, id) == true then known = true break end
+        end
+        if not known and list[1] then known = TreeKnows(list[1]) == true end
+        talentKnown[list] = known
+    end
+    return talentKnown[list]
+end
+
+ProcAlerts.TalentKnown = TalentKnown
 
 local function Usable(key)
     local proc = BY_KEY[key]
-    return not proc.needsSpell or ns.demoData == true or Known(proc.spells) ~= nil
+    if ns.demoData == true then return true end
+    if proc.talent and not TalentKnown(proc.talent) then return false end
+    return not proc.needsSpell or Known(proc.spells) ~= nil
 end
 
--- if icon can show on alert bar
-local function IconOn(key) return Usable(key) and ns.db.alerts[key .. "On"] ~= false and ns.db.procBar.on ~= false end
+local function IconOn(key)
+    return Usable(key) and ns.db.alerts[(BY_KEY[key].switch or key) .. "On"] ~= false and ns.db.procBar.on ~= false
+end
 
 local function GlowOn(key)
     return BY_KEY[key] ~= nil and BY_KEY[key].glows == true and Usable(key)
@@ -259,9 +305,16 @@ local function RefreshAll()
     Bars.Layout(bar)
     local shownCount = 0
     for _, item in ipairs(bar.items) do
-        if item.key ~= "revelation" and item.ready and item.wanted then shownCount = shownCount + 1 end
+        if not (item.key == "revelation" and fighting) and item.ready and item.wanted then shownCount = shownCount + 1 end
     end
-    PlaceAuraIcon(fighting and IconOn("revelation") and not ns.demoData and not previewKey, shownCount)
+    local quiet = not ns.demoData and not previewKey
+    local slot = 0
+    for _, spec in ipairs(AURA_SPECS) do
+        local wanted = IconOn(spec.key) and quiet and (spec.key == "revelation" and fighting
+            or spec.key ~= "revelation" and not ns.placing)
+        PlaceAuraIcon(spec, wanted, (shownCount > 0 and (shownCount + 1) / 2 or 0) + slot)
+        if wanted then slot = slot + 1 end
+    end
     if ns.BarHighlight then
         local glowing, procs = {}, {}
         for _, proc in ipairs(PROCS) do
@@ -294,6 +347,7 @@ function ProcAlerts.StopPreview()
     if previewKey and not active[previewKey] then HideTime(previewKey) end
     previewKey = nil
     glowPreviewKeys = {}
+    if ns.BarHighlight and ns.BarHighlight.SetPreview then ns.BarHighlight.SetPreview(false) end
     if ns.SacrificeGlow and ns.SacrificeGlow.SetPreview then ns.SacrificeGlow.SetPreview(nil) end
     RefreshAll()
 end
@@ -330,6 +384,9 @@ function ProcAlerts.TestGlows()
     if not bar or ns.demoData or ns.Game.InCombat() or ns.db.alerts.glows.on == false then return end
     previewMode = "glows"
     for _, proc in ipairs(PROCS) do glowPreviewKeys[proc.key] = true end
+    if ns.BarHighlight and ns.BarHighlight.SetPreview then
+        ns.BarHighlight.SetPreview(true)
+    end
     if ns.SacrificeGlow and ns.SacrificeGlow.SetPreview then
         ns.SacrificeGlow.SetPreview({ sacrifice = true, healthFunnel = true })
     end
@@ -362,6 +419,9 @@ local TIPS = {
         return ns.Alerts.Active() == "type" and Text.TIP_ANTI_FEAR_TYPE or Text.TIP_ANTI_FEAR_IMMUNE
     end,
     revelation = function() return Text.TIP_PROC_REVELATION end,
+    shadowVulnerability = function() return Text.TIP_PROC_SHADOW_VULNERABILITY end,
+    shadowFlameShadow = function() return string.format(Text.TIP_PROC_SHADOW_FLAME, SpellName(Core.SPELLS.conflagrate[1]) or "?") end,
+    shadowFlameFire = function() return string.format(Text.TIP_PROC_SHADOW_FLAME, SpellName(Core.SPELLS.shadowburn[1]) or "?") end,
 }
 
 local function CreateIcon(proc)
@@ -378,7 +438,7 @@ local function CreateIcon(proc)
     ns.Rings.SetIcon(item.face, item.face.texture)
     Bars.SetRing(item, proc.ring or proc.key)
     icons[proc.key] = item
-    if proc.key ~= "antiFear" then AddTime(item) end
+    if proc.key ~= "antiFear" and not proc.noTime then AddTime(item) end
 end
 
 function ProcAlerts.Check(silent)
@@ -442,6 +502,64 @@ local function CheckAuras()
     end
 end
 
+local snf = Core.NewSnfState()
+local snfSchedule
+local SNF_CASTS = {}
+for key, cast in pairs(Core.SHADOW_AND_FLAME.casts) do
+    for _, id in ipairs(Core.SPELLS[key]) do SNF_CASTS[id] = cast end
+end
+
+local SNF_SLOT = {}
+for index, kind in ipairs(Core.SHADOW_AND_FLAME.kinds) do SNF_SLOT[kind] = index end
+
+local function EnemyTarget()
+    return Plain(UnitExists, "target") == true and Plain(UnitCanAttack, "player", "target") == true
+        and Plain(UnitIsDead, "target") ~= true
+end
+
+local function UpdateSnf()
+    local now, enemy = GetTime(), EnemyTarget()
+    for _, proc in ipairs(PROCS) do
+        if proc.snf then
+            SetActive(proc, Core.SnfShows(IconOn(proc.key), fighting, enemy, Core.SnfMissing(snf, proc.snf, now)), true)
+        end
+    end
+end
+
+local function OnSnfCast(cast)
+    local ending = GetTime() + Core.SHADOW_AND_FLAME.length
+    Core.SnfCast(snf, cast.kind, GetTime())
+    snfSchedule.At(SNF_SLOT[cast.kind], ending)
+    UpdateSnf()
+end
+
+local function OnTargetCombat(action, school)
+    if IsSecret(action) or IsSecret(school) or not Core.IsResist(action, school) then return end
+    local now, changed = GetTime(), false
+    for _, cast in pairs(Core.SHADOW_AND_FLAME.casts) do
+        if cast.school == school and Core.SnfResisted(snf, cast.kind, now) then
+            snfSchedule.Cancel(SNF_SLOT[cast.kind])
+            changed = true
+        end
+    end
+    if changed then UpdateSnf() end
+end
+
+local function SyncSnf()
+    if fighting or not (#Core.SHADOW_AND_FLAME.buffs.shadow > 0 or #Core.SHADOW_AND_FLAME.buffs.fire > 0) then return end
+    for _, kind in ipairs(Core.SHADOW_AND_FLAME.kinds) do
+        local ids = Core.SHADOW_AND_FLAME.buffs[kind]
+        if #ids > 0 then
+            local ending
+            local start, length = ReadBuff({ buff = ids })
+            if start then ending = start + length end
+            Core.SnfSync(snf, kind, ending)
+            if ending then snfSchedule.At(SNF_SLOT[kind], ending) else snfSchedule.Cancel(SNF_SLOT[kind]) end
+        end
+    end
+    UpdateSnf()
+end
+
 local function EndAmplify()
     amplifyEnd.Cancel(1)
     SetActive(BY_KEY.amplifyCurse, false)
@@ -450,6 +568,7 @@ end
 -- amplify curse show from cast until curse cast
 local function OnPlayerSpell(spellID)
     if IsSecret(spellID) or type(spellID) ~= "number" then return end
+    if SNF_CASTS[spellID] then OnSnfCast(SNF_CASTS[spellID]) end
     if AMPLIFY[spellID] then
         local length = Core.ParseSpellLength(Plain(C_Spell.GetSpellDescription, spellID))
         if length then amplifyEnd.At(1, GetTime() + length) else amplifyEnd.Cancel(1) end
@@ -470,6 +589,11 @@ local function OnEvent(_, event, ...)
         OnPlayerSpell(arg3)
     elseif event == "UNIT_AURA" then
         CheckAuras()
+        SyncSnf()
+    elseif event == "PLAYER_TARGET_CHANGED" then
+        UpdateSnf()
+    elseif event == "UNIT_COMBAT" then
+        OnTargetCombat(select(2, ...), select(5, ...))
     elseif event == "PLAYER_REGEN_DISABLED" then
         ProcAlerts.StopPreview()
         fighting = true
@@ -477,6 +601,7 @@ local function OnEvent(_, event, ...)
             if proc.aura then SetActive(proc, false) end
         end
         RefreshAll()
+        UpdateSnf()
     elseif event == "PLAYER_REGEN_ENABLED" then
         fighting = false
         for _, proc in ipairs(PROCS) do
@@ -484,6 +609,7 @@ local function OnEvent(_, event, ...)
         end
         CheckAuras()
         RefreshAll()
+        SyncSnf()
     end
 end
 
@@ -492,10 +618,11 @@ local function Create()
         noClicks = true })
     for _, proc in ipairs(PROCS) do CreateIcon(proc) end
     if C_AddOns and C_AddOns.LoadAddOn then pcall(C_AddOns.LoadAddOn, "Blizzard_AuraContainer") end
-    auraIcon = NewAuraIcon(bar.frame)
+    for _, spec in ipairs(AURA_SPECS) do auraIcons[spec.key] = NewAuraIcon(bar.frame, spec) end
     Bars.Apply(bar)
     RefreshAll()
     amplifyEnd = ns.Durations.NewSchedule(function() EndAmplify() end)
+    snfSchedule = ns.Durations.NewSchedule(function() UpdateSnf() end)
     local events = CreateFrame("Frame")
     events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     events:RegisterUnitEvent("UNIT_AURA", "player")
@@ -503,16 +630,21 @@ local function Create()
     events:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE")
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
     events:RegisterEvent("PLAYER_REGEN_DISABLED")
+    events:RegisterEvent("PLAYER_TARGET_CHANGED")
+    events:RegisterUnitEvent("UNIT_COMBAT", "target")
     events:SetScript("OnEvent", OnEvent)
     CheckGlowsNow()
     fighting = ns.Game.InCombat()
     CheckAuras()
+    SyncSnf()
     UpdateReading()
     table.insert(ns.onPlacing, RefreshAll)
     table.insert(ns.onSpellsChanged, function()
         for key in pairs(knownRank) do knownRank[key] = nil end
+        for list in pairs(talentKnown) do talentKnown[list] = nil end
         UpdateReading()
         RefreshAll()
+        UpdateSnf()
     end)
 end
 
@@ -562,6 +694,7 @@ function ProcAlerts.Refresh()
     RefreshAll()
     UpdateReading()
     ProcAlerts.Check(true)
+    UpdateSnf()
 end
 
 ProcAlerts.Icons = function() return icons end  -- for tests
@@ -571,6 +704,8 @@ ProcAlerts.DemoOn = function() return demoOn end
 ProcAlerts.GlowSeen = function() return glowSeen end
 ProcAlerts.Reading = function() return reading ~= nil end
 ProcAlerts.Time = function(key) return icons[key] and icons[key].time end
-ProcAlerts.AuraIcon = function() return auraIcon end
+ProcAlerts.AuraIcon = function(key) return auraIcons[key or "revelation"] end
+ProcAlerts.SnfState = function() return snf end
+
 ns.OnSetting({ "procBar.on", "procBar.scale", "procBar.spacing", "alerts.glows",
     "timers.barHighlight.on", "timers.wrackHelper.on" }, function() ProcAlerts.Refresh() end)
