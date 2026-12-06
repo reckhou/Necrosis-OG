@@ -98,7 +98,7 @@ local function NewFace(bar, item)
 
     face.pulse = face.glow:CreateAnimationGroup()
     face.pulse:SetLooping("BOUNCE")
-    AlphaStep(face.pulse, 1, Core.BAR_PULSE_DIM, Core.BAR_PULSE)
+    AlphaStep(face.pulse, 1, Core.BAR_PULSE_DIM, Core.BAR_PULSE):SetSmoothing("IN_OUT")
 
     for _, group in ipairs({ face.appear, face.go, face.slide, face.fade }) do ns.PopUpAnimation(group) end
 

@@ -30,9 +30,9 @@ local CHECK_EVERY = 0.2
 
 local PROCS = {
     { key = "shadowTrance", spells = "shadowBolt", icons = { Core.SHADOW_TRANCE_ID, Core.SPELLS.shadowBolt[1] },
-        sound = "ShadowTrance", glows = true, buff = Core.PROC_BUFFS.shadowTrance },
+        sound = "ShadowTrance", glows = true, talent = Core.NIGHTFALL_TALENTS, buff = Core.PROC_BUFFS.shadowTrance },
     { key = "decimation", spells = "soulFire", needsSpell = true, icons = { Core.SPELLS.soulFire[1] }, glows = true,
-        kit = { "ALARM_CLOCK_WARNING_3", 12889 }, buff = Core.PROC_BUFFS.decimation },
+        talent = { Core.DECIMATION_TALENT }, kit = { "ALARM_CLOCK_WARNING_3", 12889 }, buff = Core.PROC_BUFFS.decimation },
     { key = "amplifyCurse", spells = "amplifyCurse", icons = { Core.SPELLS.amplifyCurse[1] }, mute = true },
     { key = "revelation", icons = Core.PROC_BUFFS.revelation, mute = true, buff = Core.PROC_BUFFS.revelation,
         aura = true },
@@ -247,11 +247,14 @@ local function TreeKnows(id)
     if type(GetNumTalents) ~= "function" or type(GetTalentInfo) ~= "function" then return nil end
     local name = Plain(C_Spell.GetSpellName, id)
     if type(name) ~= "string" then return nil end
-    local ok, count = pcall(GetNumTalents, 3)
-    if not ok or type(count) ~= "number" then return nil end
-    for index = 1, count do
-        local found, talent, _, _, _, rank = pcall(GetTalentInfo, 3, index)
-        if found and not IsSecret(talent) and talent == name then return type(rank) == "number" and rank > 0 end
+    for tab = 1, 3 do
+        local ok, count = pcall(GetNumTalents, tab)
+        if ok and type(count) == "number" then
+            for index = 1, count do
+                local found, talent, _, _, _, rank = pcall(GetTalentInfo, tab, index)
+                if found and not IsSecret(talent) and talent == name then return type(rank) == "number" and rank > 0 end
+            end
+        end
     end
     return nil
 end

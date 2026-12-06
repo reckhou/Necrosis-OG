@@ -329,6 +329,7 @@ local function Create(sphere)
     fade:SetFromAlpha(1)
     fade:SetToAlpha(Core.SHARD_PULSE_DIM)
     fade:SetDuration(Core.SHARD_PULSE)
+    fade:SetSmoothing("IN_OUT")
     local cooldown = ns.Durations.NewSwipe(button, { level = 5, reverse = true })
     button.cooldown = cooldown
     cooldown:SetAlpha(0)

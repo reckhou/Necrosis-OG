@@ -23,10 +23,18 @@ local _, ns = ...
 local Core = ns.Core
 
 ns.ReleaseNotes = {
-    version = "3.0.0",
+    version = "3.0.1",
     featureVersion = "3.0.0",
     intro = "NEWS_INTRO",
-    fixes = {},
+    fixes = {
+        { version = "3.0.1", rows = {
+            { "NEWS_FIX_WRACK", "NEWS_FIX_WRACK_BODY" },
+            { "NEWS_FIX_STONE", "NEWS_FIX_STONE_BODY" },
+            { "NEWS_FIX_ALERTS", "NEWS_FIX_ALERTS_BODY" },
+            { "NEWS_FIX_ANIM", "NEWS_FIX_ANIM_BODY" },
+            { "NEWS_FIX_ROTATION", "NEWS_FIX_ROTATION_BODY" },
+        } },
+    },
     highlights = {
         { "NEWS_DEBUFFS", "NEWS_DEBUFFS_BODY" },
         { "NEWS_INTERFACE", "NEWS_INTERFACE_BODY" },

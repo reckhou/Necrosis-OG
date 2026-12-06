@@ -714,7 +714,7 @@ function Summon.AddCue(parent, when, cooldownText)
     if cooldownText then cue.glow:SetFrameLevel(cooldownText:GetFrameLevel() + 1) end
     cue.pulse = cue.glow:CreateAnimationGroup()
     cue.pulse:SetLooping("BOUNCE")
-    ns.Bars.AlphaStep(cue.pulse, 1, Core.BAR_PULSE_DIM, Core.BAR_PULSE)
+    ns.Bars.AlphaStep(cue.pulse, 1, Core.BAR_PULSE_DIM, Core.BAR_PULSE):SetSmoothing("IN_OUT")
     cue.count = cue.glow:CreateFontString(nil, "OVERLAY", ns.Media.Font("GameFontNormal", nil, true))
     cue.count:SetPoint("CENTER", cue.glow, "CENTER", 0, 0)
     ns.Rings.ShowGlow(cue.glow, false)

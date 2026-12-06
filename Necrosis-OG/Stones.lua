@@ -41,10 +41,6 @@ Stones.KINDS = { "firestone", "spellstone", "healthstone", "soulstone" }
 local function StoneList(kind)
     local list = {}
     for _, id in ipairs(STONES[kind].list) do list[#list + 1] = id end
-    local learned = ns.db and ns.db.buttons.learnedStones[kind]
-    if type(learned) == "table" then
-        for _, id in ipairs(learned) do if type(id) == "number" then list[#list + 1] = id end end
-    end
     return list
 end
 
@@ -58,18 +54,11 @@ local function BuildStoneLists()
     end
 end
 
-local CREATE_SPELLS = {}
-for kind, stone in pairs(STONES) do
-    for _, id in ipairs(Core.SPELLS[stone.create]) do CREATE_SPELLS[id] = kind end
-end
-
 local held = {}
 local equipped = {}
-local bagItems = {}
-local awaiting = {}
 
 local function ScanBags()
-    local found, items = {}, {}
+    local found = {}
     local lastBag = type(NUM_BAG_SLOTS) == "number" and NUM_BAG_SLOTS or 4
     for bag = 0, lastBag do
         local count = Plain(C_Container.GetContainerNumSlots, bag)
@@ -77,7 +66,6 @@ local function ScanBags()
             for slot = 1, count do
                 local id = Plain(C_Container.GetContainerItemID, bag, slot)
                 if type(id) == "number" then
-                    items[id] = true
                     for kind, stone in pairs(STONES) do
                         if stone.items[id] and not found[kind] then found[kind] = { id = id, bag = bag, slot = slot } end
                     end
@@ -85,26 +73,7 @@ local function ScanBags()
             end
         end
     end
-    return found, items
-end
-
--- new item after Create cast is that stone, save it
-local function LearnNewStone(kind, items)
-    local started = awaiting[kind]
-    if not started then return false end
-    if held[kind] then
-        awaiting[kind] = nil
-        return false
-    end
-    local learned = false
-    for id in pairs(items) do
-        if not bagItems[id] then
-            table.insert(ns.db.buttons.learnedStones[kind], id)
-            learned = true
-        end
-    end
-    if learned or GetTime() - started > 5 then awaiting[kind] = nil end
-    return learned
+    return found
 end
 
 -- if weapon has temp enchant and the sec left
@@ -152,20 +121,10 @@ local function CooldownItem(kind)
 end
 
 function Stones.Refresh()
-    local found, items = ScanBags()
-    local learned = false
-    held = found
-    for kind in pairs(STONES) do
-        if LearnNewStone(kind, items) then learned = true end
-    end
-    if learned then
-        BuildStoneLists()
-        found, items = ScanBags()
-    end
+    local found = ScanBags()
     held = found
     equipped = ReadEquipped()
     for kind, stone in pairs(held) do ns.db.buttons[kind] = stone.id end
-    bagItems = items
     ns.Fire(Stones.changed)
 end
 
@@ -366,9 +325,6 @@ events:SetScript("OnEvent", function(_, event, unit, arg2, arg3, arg4)
         if unit == "player" and IsSoulstoneUse(arg4) then OnSoulstoneSent(arg2, arg3) end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         local spellID = arg3
-        if unit == "player" and not IsSecret(spellID) and CREATE_SPELLS[spellID] then
-            awaiting[CREATE_SPELLS[spellID]] = GetTime()
-        end
         if unit == "player" and IsSoulstoneUse(spellID) then OnSoulstoneUsed() end
     elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_INTERRUPTED"
         or event == "UNIT_SPELLCAST_FAILED" then

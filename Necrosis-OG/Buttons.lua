@@ -324,12 +324,12 @@ local function DimWhileCooling(button)
     end
 end
 
-local function ShowPulse(kind, ending)
+local function ShowPulse(kind, ending, steady)
     local button = stoneButtons[kind]
     local pulse = button and button.pulse
     if not pulse then return end
     local now = GetTime()
-    local on = Core.ExpiryWarnOn(now, ending, Core.PULSE_SECONDS)
+    local on = steady or Core.ExpiryWarnOn(now, ending, Core.PULSE_SECONDS)
     pulse:SetShown(on)
     if on then
         if not pulse.beat:IsPlaying() then pulse.beat:Play() end
@@ -343,15 +343,20 @@ local function ShowPulse(kind, ending)
     end
 end
 
+local readyPulse = {}
+
 local function NotePulseEnd(kind, ending, hidden)
     if not PULSE_KINDS[kind] then return end
-    if not hidden then pulseEnds[kind] = ending end
+    if not hidden then
+        pulseEnds[kind] = ending
+        if kind == "soulstone" then readyPulse[kind] = ending == nil and (ns.demo or held.soulstone ~= nil) or nil end
+    end
     local kept = pulseEnds[kind]
     if kept and kept <= GetTime() then
         kept = nil
         pulseEnds[kind] = nil
     end
-    ShowPulse(kind, kept)
+    ShowPulse(kind, kept, readyPulse[kind])
 end
 
 local UpdateCooldownParts
@@ -625,7 +630,6 @@ local function StoneTooltip(kind)
             Tips.Click(tooltip, "left", Text.ACT_PUT_ON)
             Tips.Click(tooltip, "right", Text.ACT_CREATE)
             Tips.Note(tooltip, Text.TIP_WEAPON_STONE_SHIFT)
-            if not ns.db.buttons.skipReplaceEnchant then Tips.Note(tooltip, Text.TIP_REPLACE_ASKS) end
         else
             local listing = ns.SoulstoneShortcut ~= nil and ns.SoulstoneShortcut.Listing(button:GetAttribute("ssShortcut"))
             Tips.Click(tooltip, "left", listing and Text.ACT_SOULSTONE_TARGET
@@ -716,6 +720,7 @@ local function CreateStoneButton(kind)
         fade:SetFromAlpha(1)
         fade:SetToAlpha(Core.STONE_PULSE_DIM)
         fade:SetDuration(Core.STONE_PULSE)
+        if fade.SetSmoothing then fade:SetSmoothing("IN_OUT") end
         button.pulse = pulse
     end
     button.cooldown = Durations.NewSwipe(button, { level = 4 })

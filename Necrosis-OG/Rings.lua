@@ -129,6 +129,7 @@ function Rings.SetIcon(visual, icon)
     fade:SetFromAlpha(1)
     fade:SetToAlpha(Core.BAR_PULSE_DIM)
     fade:SetDuration(Core.BAR_PULSE)
+    fade:SetSmoothing("IN_OUT")
     if type(hooksecurefunc) == "function" then
         local function Follow() if fx.glowLift:IsShown() then Copy(icon, fx.glowLift) end end
         pcall(hooksecurefunc, icon, "SetTexture", Follow)

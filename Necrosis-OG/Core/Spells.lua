@@ -22,6 +22,11 @@
 local _, ns = ...
 local Core = ns.Core
 
+Core.DECIMATION_TALENT = Core.DECIMATION_TALENT or 440870
+
+Core.NIGHTFALL_TALENT = Core.NIGHTFALL_TALENT or 18094
+Core.NIGHTFALL_TALENTS = { Core.NIGHTFALL_TALENT, 18095 }
+
 Core.SPELLS = {
     createHealthstone = { 6201, 6202, 5699, 11729, 11730 },
     createSoulstone = { 693, 20752, 20755, 20756, 20757 },

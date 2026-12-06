@@ -170,11 +170,13 @@ local function Create()
         end
     end
     if #release.fixes > 0 then
-        Line(Core.Gradient(string.format(Text.NEWS_FIXES, release.version), Core.GRADIENT_HEADING), "GameFontNormalLarge", 6)
-        Rows(release.fixes)
         Line(Core.Gradient(string.format(Text.NEWS_HIGHLIGHTS, release.featureVersion), Core.GRADIENT_HEADING), "GameFontNormalLarge", 6)
     end
     Rows(release.highlights)
+    for _, group in ipairs(release.fixes) do
+        Line(Core.Gradient(string.format(Text.NEWS_FIXES, group.version), Core.GRADIENT_HEADING), "GameFontNormalLarge", 6)
+        Rows(group.rows)
+    end
     body:SetHeight(math.max(1, y))
     local function Button(words, x, w, click)
         local button = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")

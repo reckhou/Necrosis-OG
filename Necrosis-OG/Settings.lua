@@ -1106,12 +1106,12 @@ end
 
 local ALERT_TALENTS = {
     shadowTrance = 18094,
-    decimation = 440870,
+    decimation = Core.DECIMATION_TALENT,
     amplifyCurse = Core.SPELLS.amplifyCurse[1],
 }
 local ALERT_SPELLS = { decimation = Core.SPELLS.soulFire }
 
-local ALERT_TALENT_LISTS = { shadowVulnerability = Core.SHADOW_VULNERABILITY.talent,
+local ALERT_TALENT_LISTS = { shadowTrance = Core.NIGHTFALL_TALENTS, decimation = { Core.DECIMATION_TALENT }, shadowVulnerability = Core.SHADOW_VULNERABILITY.talent,
     shadowAndFlame = Core.SHADOW_AND_FLAME.talent }
 
 local ALERT_ICONS = {

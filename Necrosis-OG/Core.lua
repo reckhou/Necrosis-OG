@@ -24,7 +24,7 @@ local Core = {}
 ns.Core = Core
 
 Core.DEFAULTS = {
-    version = 37,
+    version = 38,
     locked = false,
     soundsOn = true,
     sounds = { impSpeech = true },
@@ -47,8 +47,8 @@ Core.DEFAULTS = {
         distance = 1,
         buttonSize = 1.0,
         clicks = { left = "demonSkin", middle = "bags", ctrlLeft = "shadowWard", shiftLeft = "none" },
-        autoHide = { hideInCombat = false, hideOutOfCombat = false, fadedAlpha = 0.3, delay = 2 },
-        autoHideSphere = { fadedAlpha = 1, syncButtons = true },
+        autoHide = { hideInCombat = true, hideOutOfCombat = false, fadedAlpha = 0, delay = 2 },
+        autoHideSphere = { fadedAlpha = 0.75, syncButtons = true },
     },
     buttons = {
         weaponStone = "",
@@ -72,7 +72,6 @@ Core.DEFAULTS = {
         show = { weaponStone = true, healthstone = true, soulstone = true, utility = true,
             mount = true, demons = true, curses = true, shards = true },
         firestone = 0, spellstone = 0,
-        learnedStones = { healthstone = {}, soulstone = {}, firestone = {}, spellstone = {} },
         menuDirection = { demons = "up", utility = "up", curses = "up" },
         menuOffset = { demons = { x = 0, y = 0 }, utility = { x = 0, y = 0 }, curses = { x = 0, y = 0 } },
         menuCloses = true,
@@ -301,6 +300,9 @@ Core.MIGRATIONS = {
         if type(helper) == "table" and helper.on == false then return end
         glows.on, glows.shadowTrance, glows.decimation = true, false, false
         alerts.sacrificeOn, alerts.healthFunnelOn = false, false
+    end,
+    [37] = function(saved)
+        if type(saved.buttons) == "table" then saved.buttons.learnedStones = nil end
     end,
 }
 

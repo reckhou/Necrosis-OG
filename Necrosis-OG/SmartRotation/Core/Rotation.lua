@@ -33,7 +33,10 @@ end
 function Core.WrackChannelPlan(state)
     local now, start, stop = state.now, state.wrackStart, state.wrackEnd
     if not (now and start and stop) then
-        return { mode = state.unestimated and "break" or "hold" }
+        if state.unestimated then
+            return state.bolt and { mode = "break", kind = "bolt" } or { mode = "break" }
+        end
+        return { mode = "hold" }
     end
     local preset = type(state.preset) == "table" and state.preset or Core.Preset(state.preset)
     local tick = state.tick or Core.WRACK_TICK or 1
@@ -54,10 +57,16 @@ function Core.WrackChannelPlan(state)
         local breakTick = start + step * tick
         if breakTick < stop - 1e-6 then
             if now >= breakTick - 1e-9 then
+                if state.bolt then
+                    return { mode = "break", kind = "bolt", at = breakTick, elapsed = elapsed }
+                end
                 return { mode = "break", place = earliest.place, at = breakTick, elapsed = elapsed,
                     family = earliest.family, spellKey = earliest.spellKey }
             end
             if prepLead > 0 and now >= breakTick - prepLead then
+                if state.bolt then
+                    return { mode = "prep", kind = "bolt", left = breakTick - now }
+                end
                 return { mode = "prep", kind = "refresh", place = earliest.place, left = breakTick - now }
             end
             return { mode = "hold" }
@@ -81,6 +90,9 @@ function Core.WrackChannelPlan(state)
         local step = math.max(minTicks, math.ceil(elapsed / tick - 1e-9))
         local breakTick = start + step * tick
         if breakTick < stop - 1e-6 and now >= breakTick - 1e-9 then
+            if state.bolt then
+                return { mode = "break", kind = "bolt", at = breakTick, elapsed = elapsed }
+            end
             return { mode = "break", at = breakTick, elapsed = elapsed }
         end
     end

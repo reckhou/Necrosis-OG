@@ -112,7 +112,7 @@ function Durations.Text(fontString, kind, zeroText)
     if formatter then Call(binding, "SetFormatter", formatter) end
     Call(binding, "SetZeroDurationText", zeroText)
     Call(binding, "SetExpiredText", zeroText)
-    Call(binding, "SetUpdateInterval", 0.1)
+    Call(binding, "SetUpdateInterval", 0.02)
     Call(binding, "SetEnabled", false)
     return binding
 end

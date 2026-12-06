@@ -305,7 +305,7 @@ end
 function Core.CooldownText(remaining)
     if not isNumber(remaining) or remaining <= 0 then return "" end
     local units = Core.TIME_UNITS
-    if remaining >= 3600 then return math.floor(remaining / 3600) .. units.hour end
+    if remaining >= 3600 then return math.floor(remaining / 3600 + 0.5) .. units.hour end
     if remaining >= 60 then return math.floor(remaining / 60) .. units.min end
     return tostring(math.ceil(remaining))
 end
@@ -329,7 +329,7 @@ Core.AURA_TEXT_RULES = {
 Core.COOLDOWN_TEXT_RULES = {
     { threshold = 0, step = 1, rounding = "Up", format = "%d" },
     { threshold = 60, format = "%dm", components = { { div = 60, step = 1, rounding = "Down" } } },
-    { threshold = 3600, format = "%dh", components = { { div = 3600, step = 1, rounding = "Down" } } },
+    { threshold = 3600, format = "%dh", components = { { div = 3600, step = 1, rounding = "Nearest" } } },
 }
 
 local UNIT_RULES = {
@@ -392,8 +392,9 @@ function Core.FadedAlphaMin(free)
 end
 
 function Core.ClampFadedAlpha(value, free)
-    return Clamp(value, Core.FadedAlphaMin(free), Core.FADED_ALPHA_MAX, Core.FADED_ALPHA_STEP,
-        Core.DEFAULTS.sphere.autoHide.fadedAlpha)
+    local low = Core.FadedAlphaMin(free)
+    return Clamp(value, low, Core.FADED_ALPHA_MAX, Core.FADED_ALPHA_STEP,
+        math.max(low, Core.DEFAULTS.sphere.autoHide.fadedAlpha))
 end
 
 function Core.AutoHideHeld(state)

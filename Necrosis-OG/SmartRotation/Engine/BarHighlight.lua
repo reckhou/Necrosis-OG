@@ -588,16 +588,31 @@ local function TargetOk()
         and Plain(UnitIsDeadOrGhost, "target") == false
 end
 
+local function ReadChannelTimes()
+    if type(UnitChannelInfo) ~= "function" then return nil end
+    local ok, _, _, _, startMS, endMS = pcall(UnitChannelInfo, "player")
+    if ok and type(startMS) == "number" and type(endMS) == "number"
+        and not IsSecret(startMS) and not IsSecret(endMS) and endMS > startMS then
+        return startMS / 1000, endMS / 1000
+    end
+    return nil
+end
+
+local function UpdateWrackEnd()
+    if not (channelling and wrackStart) then return false end
+    local _, stop = ReadChannelTimes()
+    if not stop or stop <= wrackStart or math.abs(stop - (wrackEnd or 0)) < 1e-3 then return false end
+    wrackEnd = stop
+    if trace then
+        lastTraceChan = nil
+        EmitTrace("ROT_CHAN", "update", "", wrackStart, wrackEnd, wrackGcdEnd, "", Game.Latency())
+    end
+    return true
+end
+
 local function ReadWrackChannel()
     local now = Now()
-    local start, stop
-    if type(UnitChannelInfo) == "function" then
-        local ok, _, _, _, startMS, endMS = pcall(UnitChannelInfo, "player")
-        if ok and type(startMS) == "number" and type(endMS) == "number"
-            and not IsSecret(startMS) and not IsSecret(endMS) and endMS > startMS then
-            start, stop = startMS / 1000, endMS / 1000
-        end
-    end
+    local start, stop = ReadChannelTimes()
     if not start then
         start, stop = now, now + Core.WRACK_DURATION
     end
@@ -842,6 +857,10 @@ local function StopDim(dim)
 end
 
 local function DimPhase(family, place, native, now, cue)
+    if HelperOn() and procActive.shadowTrance == true then
+        local left = TimeLeft(family, native, now)
+        return "dim", left, left, Core.DIM_LIGHTUP_LEAD, true
+    end
     if cue and cue.mode == "break" and cue.place == place then
         return "ready", 0, 0, Core.DIM_LIGHTUP_LEAD
     end
@@ -875,7 +894,8 @@ local function TraceChannelCue(cue)
         lastTraceChan = nil
         return
     end
-    local fam = cue.family or (cue.place and families[cue.place] and families[cue.place].key) or ""
+    local fam = cue.family or (cue.place and families[cue.place] and families[cue.place].key)
+        or (cue.kind == "bolt" and "shadowTrance") or ""
     local key = tostring(cue.mode) .. "|" .. fam .. "|" .. tostring(cue.place or "") .. "|" .. tostring(cue.at or "")
     if key == lastTraceChan then return end
     lastTraceChan = key
@@ -916,7 +936,7 @@ local function RefreshDims(native, now, cue, resync)
             end
         else
             local phase, rem, left, lead, held = DimPhase(family, dim.place, native, now, cue)
-            if not native and IsOn(family) ~= true then phase = "ready" end
+            if not native and not (held and phase == "dim") and IsOn(family) ~= true then phase = "ready" end
             if trace and lastTraceDims[family.key] ~= phase then
                 lastTraceDims[family.key] = phase
                 EmitTrace("ROT_DIM", family.key, phase, rem or "", left or "")
@@ -944,7 +964,7 @@ local function RefreshDims(native, now, cue, resync)
                     StartRing(dim, rem, lead)
                 end
             else
-                if native then
+                if native and not held then
                     PlaceDim(dim, true)
                     if not dim.watching or resync then WatchDim(dim, true) end
                 else
@@ -956,7 +976,7 @@ local function RefreshDims(native, now, cue, resync)
                     dim.state = "dim"
                 end
                 dim.clip:Show()
-                SetSwipeHidden(dim, (not native) or (left ~= nil and left > 0))
+                SetSwipeHidden(dim, (not native) or held or (left ~= nil and left > 0))
             end
         end
     end
@@ -976,11 +996,12 @@ local function RefreshBoltRings(cue)
     end
 end
 
-local function BoltFirst()
-    return HelperOn() and TargetOk() and not (not demoSet and channelling) and procActive.shadowTrance == true
+local function BoltFirst(cue)
+    return HelperOn() and TargetOk() and procActive.shadowTrance == true
+        and (demoSet or not channelling or (cue ~= nil and cue.mode == "break"))
 end
 
-local function RefreshRotation()
+local function RefreshRotation(cue)
     if previewAll then
         local showWrack = HelperOn()
         for _, glow in ipairs(rotShown) do
@@ -998,17 +1019,17 @@ local function RefreshRotation()
     local native = not demoSet and (Game.InCombat() or nativeRequired)
     local choice, soon
     local now = Now()
+    local boltFirst = BoltFirst(cue)
     if active then
         soon = not demoSet and SoonPlace(native, now) or nil
         local missing
         if demoSet then missing = DemoNextPlace() elseif not native then missing = NextPlace() end
-        choice = Core.RotationChoice({ channelling = not demoSet and channelling or false, missing = missing,
-            soon = soon, bolt = procActive.shadowTrance == true })
+        choice = Core.RotationChoice({ channelling = not demoSet and channelling and not boltFirst or false,
+            missing = missing, soon = soon, bolt = procActive.shadowTrance == true })
         if not demoSet then TraceChoice("helper", choice, choice == "refresh" and soon or missing, native, now) end
     elseif trace and not demoSet and HelperOn() then
         TraceChoice("helper", nil, nil, native, now)
     end
-    local boltFirst = BoltFirst()
     for _, glow in ipairs(rotShown) do
         if active and native then
             if not glow.watching then Watch(glow, true) end
@@ -1127,7 +1148,7 @@ Refresh = function(resync)
         config.onWrackChannel(wrackHold)
     end
     local preview = previewAll and AdapterEnabled()
-    local hold = wrackHold or BoltFirst()
+    local hold = wrackHold or BoltFirst(cue)
     for _, glow in ipairs(shown) do
         if preview then
             if glow.watching then Watch(glow, false) end
@@ -1159,7 +1180,7 @@ Refresh = function(resync)
         end
     end
     RefreshProcs()
-    RefreshRotation()
+    RefreshRotation(cue)
     RefreshDims(native, now, cue, resync)
     RefreshBoltRings(cue)
     UpdateTicker()
@@ -1384,7 +1405,8 @@ function BarHighlight.Init(adapter)
         for _, event in ipairs({ "UNIT_AURA", "UNIT_FLAGS", "UNIT_FACTION", "UNIT_HEALTH", "UNIT_COMBAT" }) do
             eventsFrame:RegisterUnitEvent(event, "target")
         end
-        for _, event in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP" }) do
+        for _, event in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP",
+            "UNIT_SPELLCAST_CHANNEL_UPDATE" }) do
             eventsFrame:RegisterUnitEvent(event, "player")
         end
         local alive
@@ -1394,6 +1416,8 @@ function BarHighlight.Init(adapter)
             elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
                 OnCast(spellID)
                 Tick()
+            elseif event == "UNIT_SPELLCAST_CHANNEL_UPDATE" then
+                if UpdateWrackEnd() then Refresh() end
             elseif event == "UNIT_SPELLCAST_CHANNEL_START" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
                 local wrack = type(spellID) == "number" and not IsSecret(spellID) and WRACK_IDS[spellID] == true
                 local now = event == "UNIT_SPELLCAST_CHANNEL_START" and wrack
