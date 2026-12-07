@@ -72,7 +72,13 @@ function Sphere.SetPreviewShown(shown)
     countText:SetShown(ns.db.sphere.showCount == true and not shown)
 end
 
-local function ApplyShards(count)
+local function ApplyShards(count, immediate)
+    if not Core.FEATURES.bagShards and ns.Shards and ns.Shards.ApplyToSphere then
+        local tex = ns.Shards.ApplyToSphere(body or frame, fill, glow, countText, ns.db.skin, count, immediate)
+        if tex then shownTexture = tex end
+        Sphere.SetPreviewShown(previewShown)
+        return
+    end
     shownTexture = Core.ShardTexture(ns.db.skin, count)
     fill:SetTexture(shownTexture)
     glow:SetTexture(shownTexture)
@@ -118,13 +124,44 @@ end
 
 function Sphere.UpdateShards(immediate)
     if not frame then return end
+    if demoShards ~= nil then
+        ApplyShards(demoShards, immediate)
+        return
+    end
+    if not Core.FEATURES.bagShards and ns.Shards and ns.Shards.Count then
+        local count = ns.Shards.Count()
+        if count == nil then
+            heldCount = nil
+            ApplyShards(nil, true)
+            return
+        end
+        ns.Shards.SetLastKnown(count)
+        lastCount = count
+        local prev = knownCount
+        knownCount = count
+        local gained = prev ~= nil and Core.OrbGain(prev, count) or 0
+        if not immediate and gained > 0 and ns.Orbs then
+            local targetCount, held = count, heldCount or prev
+            if ns.Orbs.Launch(gained, function()
+                if demoShards ~= nil then return end
+                if heldCount then
+                    local landed = math.max(heldCount, math.min(targetCount, knownCount))
+                    heldCount = landed < knownCount and landed or nil
+                    ApplyShards(landed, false)
+                end
+                Sphere.Flash()
+            end) then
+                heldCount = held
+                return
+            end
+        end
+        if count ~= prev then heldCount = nil end
+        ApplyShards(heldCount, immediate)
+        return
+    end
     local ok, count = pcall(C_Item.GetItemCount, Core.SOUL_SHARD_ITEM)
     if not ok or IsSecret(count) or type(count) ~= "number" then count = lastCount end
     lastCount = count
-    if demoShards ~= nil then
-        ApplyShards(demoShards)
-        return
-    end
     local prev = knownCount
     knownCount = count
     local gained = prev ~= nil and Core.OrbGain(prev, count) or 0
@@ -299,7 +336,8 @@ local function RegisterPopout()
                 function(value) ns.SetSetting("skin", value) end)
             rows:Check(Text.SET_SHOW_COUNT, function() return saved().showCount end,
                 function(on) ns.SetSetting("sphere.showCount", on) end)
-            rows:Slider(Text.SET_LOW_SHARDS, 0, Core.SHARD_COUNT_MAX, 1,
+    local lowMax = Core.FEATURES.bagShards and Core.SHARD_COUNT_MAX or (Core.SOUL_SHARDS_MAX or 5)
+            rows:Slider(Text.SET_LOW_SHARDS, 0, lowMax, 1,
                 function() return Core.ClampThreshold(saved().lowShards) end,
                 function(value) ns.SetSetting("sphere.lowShards", value) end, nil, nil,
                 function() return saved().showCount == true end)
@@ -375,7 +413,7 @@ end
 
 local handlers = {}
 
-handlers.BAG_UPDATE_DELAYED = function() Sphere.UpdateShards() end
+handlers.BAG_UPDATE_DELAYED = Core.FEATURES.bagShards and function() Sphere.UpdateShards() end or nil
 
 handlers.PLAYER_REGEN_DISABLED = function()
     OverlayMouse(false)
@@ -435,7 +473,8 @@ table.insert(ns.onDemoData, function(on)
     end
     local shardStep, prevDemo = 0, nil
     ns.DemoEvery(Core.DEMO.shardStep, function()
-        local nextCount = Core.DemoBounce(shardStep, Core.SHARD_COUNT_MAX)
+        local maxDemoShards = Core.DEMO.shardsMax or Core.SHARD_COUNT_MAX
+        local nextCount = Core.DemoBounce(shardStep, maxDemoShards)
         if prevDemo ~= nil and nextCount < prevDemo and ns.Orbs and ns.Orbs.ActiveCount() > 0 then return end
         local gained = prevDemo ~= nil and nextCount > prevDemo
         prevDemo = nextCount

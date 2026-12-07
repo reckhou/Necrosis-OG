@@ -37,7 +37,7 @@ local PICTURE = ICON
 local FOCUS_SIZE = ICON
 local BUTTON_ROW_GAP = 4
 local TEXT_LEFT = PICTURE + 12
-local SAMPLE_SHARDS = 16
+local SAMPLE_SHARDS = Core.FEATURES.bagShards and 16 or 4
 local SAMPLE_ENEMY = 1
 local SAMPLE_GAP = 4
 
@@ -69,8 +69,9 @@ local VIEWS = {
 }
 
 local LITE_SPELLS = {
-    reminder = Core.SPELLS.soulLink[1],
-    alert = Core.PROC_BUFFS.shadowTrance[1],
+    reminder = Core.SPELLS.soulLink[1] or Core.SPELLS.grimoireOfSacrifice[1] or Core.SPELLS.imp[1],
+    alert = (Core.PROC_BUFFS.shadowTrance and Core.PROC_BUFFS.shadowTrance[1])
+        or (Core.PROC_BUFFS.demonicCore and Core.PROC_BUFFS.demonicCore[1]),
     highlight = Core.SPELLS.corruption[1],
 }
 
@@ -204,8 +205,10 @@ local function Create()
     card.reminder:SetText(Lead(Text.SET_REMINDER_BAR, Text.WELCOME_REMINDER))
     card.alertPicture = Picture(page)
     card.alert = Line(page, nil, textWidth)
+    local alertSpell = (Core.PROC_BUFFS.shadowTrance and Core.PROC_BUFFS.shadowTrance[1])
+        or (Core.PROC_BUFFS.demonicCore and Core.PROC_BUFFS.demonicCore[1])
     local alertRest = string.format(Text.WELCOME_ALERT,
-        Gold(ns.Game.SpellName(Core.PROC_BUFFS.shadowTrance[1]) or ""), Gold(Text.WELCOME_IMMUNE))
+        Gold(ns.Game.SpellName(alertSpell) or ""), Gold(Text.WELCOME_IMMUNE))
     card.alert:SetText(Lead(Text.SET_PROC_BAR, alertRest, 3))
     card.highlightPicture = Picture(page)
     card.highlight = Line(page, nil, textWidth)
@@ -311,7 +314,9 @@ function Welcome.Refresh()
     local active = Core.ActiveLayoutPreset(saved)
     for key, button in pairs(card.presets) do button:SetSelected(active == key) end
     card.presetDesc:SetText(Text[PRESET_DESC[active] or "WELCOME_PRESET_CUSTOM"])
-    card.spherePicture.texture:SetTexture(Core.ShardTexture(saved.skin, SAMPLE_SHARDS))
+    local sphereTexture = Core.FEATURES.bagShards and SAMPLE_SHARDS
+        or Core.RetailShardStep(SAMPLE_SHARDS, Core.SOUL_SHARDS_MAX)
+    card.spherePicture.texture:SetTexture(Core.ShardTexture(saved.skin, sphereTexture))
     for part, spell in pairs(LITE_SPELLS) do
         local picture = card.blocks[part].picture
         picture.texture:SetTexture(Plain(C_Spell.GetSpellTexture, spell))

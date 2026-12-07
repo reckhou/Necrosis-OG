@@ -78,18 +78,8 @@ Core.SPELLS = {
 
 Core.CURSE_KEYS = { "curseOfWeakness", "baneOfAgony", "curseOfTongues", "curseOfExhaustion", "curseOfElements",
     "curseOfRecklessness", "baneOfDoom" }
-Core.CURSE_IDS = {}
-for _, key in ipairs(Core.CURSE_KEYS) do
-    for _, id in ipairs(Core.SPELLS[key]) do Core.CURSE_IDS[#Core.CURSE_IDS + 1] = id end
-end
-
--- curses that Amplify Curse make stronger, AMPLIFY_IDS is every rank id
+-- curses that Amplify Curse make stronger
 Core.AMPLIFY_LIST = { "curseOfWeakness", "baneOfAgony", "curseOfExhaustion" }
-Core.AMPLIFY_KEYS, Core.AMPLIFY_IDS = {}, {}
-for _, key in ipairs(Core.AMPLIFY_LIST) do
-    Core.AMPLIFY_KEYS[key] = true
-    for _, id in ipairs(Core.SPELLS[key]) do Core.AMPLIFY_IDS[id] = true end
-end
 
 Core.PLAIN_CURSE_KEYS = { "curseOfElements", "curseOfWeakness", "curseOfTongues", "curseOfExhaustion", "curseOfRecklessness" }
 Core.BANE_KEYS = { "baneOfAgony", "baneOfDoom" }
@@ -97,8 +87,8 @@ Core.BANE_KEYS = { "baneOfAgony", "baneOfDoom" }
 -- set of all rank ids of spells by keys
 function Core.SpellIdSet(keys)
     local set = {}
-    for _, key in ipairs(keys) do
-        for _, id in ipairs(Core.SPELLS[key]) do set[id] = true end
+    for _, key in ipairs(keys or {}) do
+        for _, id in ipairs(Core.SPELLS[key] or {}) do set[id] = true end
     end
     return set
 end
@@ -137,21 +127,9 @@ function Core.TakesRangeCover(key)
     return type(key) == "string" and not Core.NO_RANGE_COVER[key]
 end
 
-Core.FOCUS_ICON_BY_KEY = {}
-for _, def in ipairs(Core.FOCUS_ICONS) do Core.FOCUS_ICON_BY_KEY[def.key] = def end
-
 function Core.FocusFlashOn(def, casted)
     if def.gates then return false end
     return def.flash == "always" or casted == true
-end
-
-Core.FOCUS_MAX_PER_ROW = 0
-do
-    local counts = {}
-    for _, def in ipairs(Core.FOCUS_ICONS) do
-        counts[def.row] = (counts[def.row] or 0) + 1
-        Core.FOCUS_MAX_PER_ROW = math.max(Core.FOCUS_MAX_PER_ROW, counts[def.row])
-    end
 end
 
 -- key -> { col, row } for each shown icon
@@ -228,8 +206,8 @@ end
 -- one slot, is it known
 function Core.EnemySlotKnown(slot, isKnown)
     if slot.talent then return isKnown(slot.talent) == true end
-    for _, key in ipairs(slot.keys) do
-        if Core.HighestKnown(Core.SPELLS[key], isKnown) then return true end
+    for _, key in ipairs(slot.keys or {}) do
+        if Core.HighestKnown(Core.SPELLS[key] or {}, isKnown) then return true end
     end
     return false
 end
@@ -287,8 +265,8 @@ end
 function Core.EnemySlotSpellKey(slotKey, spellID)
     for _, slot in ipairs(Core.ENEMY_SLOTS) do
         if slot.key == slotKey then
-            for _, key in ipairs(slot.keys) do
-                for _, id in ipairs(Core.SPELLS[key]) do
+            for _, key in ipairs(slot.keys or {}) do
+                for _, id in ipairs(Core.SPELLS[key] or {}) do
                     if id == spellID then return key end
                 end
             end
@@ -527,22 +505,24 @@ function Core.UseMacro(items, onFriend, selfOnly)
     return table.concat(lines, "\n")
 end
 
+Core.STONE_KEYS = { "healthstone", "soulstone", "firestone", "spellstone" }
 local STONE_CREATE_TABLES = {
-    healthstone = { spells = "createHealthstone", items = Core.HEALTHSTONES, improved = true },
-    soulstone = { spells = "createSoulstone", items = Core.SOULSTONES },
-    firestone = { spells = "createFirestone", items = Core.FIRESTONES },
-    spellstone = { spells = "createSpellstone", items = Core.SPELLSTONES },
+    healthstone = { spells = "createHealthstone", itemsKey = "HEALTHSTONES", improved = true },
+    soulstone = { spells = "createSoulstone", itemsKey = "SOULSTONES" },
+    firestone = { spells = "createFirestone", itemsKey = "FIRESTONES" },
+    spellstone = { spells = "createSpellstone", itemsKey = "SPELLSTONES" },
 }
 
 function Core.StonesOfCreate(kind, createId)
     local def = STONE_CREATE_TABLES[kind]
     local ranks = def and Core.SPELLS[def.spells]
-    if not ranks or not createId then return nil end
+    local items = def and Core[def.itemsKey]
+    if not ranks or not items or #items == 0 or not createId then return nil end
     for rank, id in ipairs(ranks) do
         if id == createId then
-            if not def.improved then return { def.items[rank] } end
+            if not def.improved then return { items[rank] } end
             local imp = #ranks + (rank - 1) * 2
-            return { def.items[rank], def.items[imp + 1], def.items[imp + 2] }
+            return { items[rank], items[imp + 1], items[imp + 2] }
         end
     end
     return nil
@@ -601,7 +581,7 @@ Core.GLOBAL_COOLDOWN_SPELL = 61304
 
 function Core.SteedRank(spellID)
     for rank, key in ipairs({ "felsteed", "dreadsteed" }) do
-        for _, id in ipairs(Core.SPELLS[key]) do
+        for _, id in ipairs(Core.SPELLS[key] or {}) do
             if id == spellID then return rank end
         end
     end
@@ -657,7 +637,7 @@ end
 
 function Core.CurseKey(spellID)
     for _, key in ipairs(Core.CURSE_KEYS) do
-        for _, id in ipairs(Core.SPELLS[key]) do
+        for _, id in ipairs(Core.SPELLS[key] or {}) do
             if id == spellID then return key end
         end
     end
@@ -689,7 +669,7 @@ end
 function Core.DemonKey(spellID)
     for _, entry in ipairs(Core.DEMON_MENU) do
         if entry.demon then
-            for _, id in ipairs(Core.SPELLS[entry.keys[1]]) do
+            for _, id in ipairs(Core.SPELLS[entry.keys[1]] or {}) do
                 if id == spellID then return entry.keys[1] end
             end
         end
@@ -729,10 +709,6 @@ Core.UTILITY_MENU = {
 
 Core.UTILITY_WINDOW = { keys = { "raidAssignments" } }
 
-Core.UTILITY_ORDER = {}
-for i, entry in ipairs(Core.UTILITY_MENU) do Core.UTILITY_ORDER[i] = entry end
-Core.UTILITY_ORDER[#Core.UTILITY_ORDER + 1] = Core.UTILITY_WINDOW
-
 Core.CURSE_MENU = {
     { keys = { "amplifyCurse" }, art = "Ring", gameIcon = true },
     { keys = { "curseOfWeakness" }, art = "Ring", gameIcon = true },
@@ -744,6 +720,56 @@ Core.CURSE_MENU = {
     { keys = { "baneOfDoom" }, art = "Ring", gameIcon = true },
     { keys = { "baneOfHavoc" }, art = "Ring", gameIcon = true },
 }
+
+function Core.BuildDerivedSpells()
+    Core.CURSE_IDS = {}
+    for _, key in ipairs(Core.CURSE_KEYS or {}) do
+        for _, id in ipairs(Core.SPELLS[key] or {}) do Core.CURSE_IDS[#Core.CURSE_IDS + 1] = id end
+    end
+
+    Core.AMPLIFY_KEYS, Core.AMPLIFY_IDS = {}, {}
+    for _, key in ipairs(Core.AMPLIFY_LIST or {}) do
+        Core.AMPLIFY_KEYS[key] = true
+        for _, id in ipairs(Core.SPELLS[key] or {}) do Core.AMPLIFY_IDS[id] = true end
+    end
+    Core.CURSE_MACRO_KEYS = Core.AMPLIFY_LIST or {}
+
+    Core.FOCUS_ICON_BY_KEY = {}
+    Core.FOCUS_MAX_PER_ROW = 0
+    local counts = {}
+    for _, def in ipairs(Core.FOCUS_ICONS or {}) do
+        Core.FOCUS_ICON_BY_KEY[def.key] = def
+        counts[def.row] = (counts[def.row] or 0) + 1
+        Core.FOCUS_MAX_PER_ROW = math.max(Core.FOCUS_MAX_PER_ROW, counts[def.row])
+    end
+
+    Core.SACRIFICE_AURAS = {}
+    for id in pairs(Core.SACRIFICE_BUFFS or {}) do Core.SACRIFICE_AURAS[#Core.SACRIFICE_AURAS + 1] = id end
+    table.sort(Core.SACRIFICE_AURAS)
+
+    Core.SOULSTONE_USE_SPELL = Core.SOULSTONE_AURAS and Core.SOULSTONE_AURAS[1] or nil
+
+    if Core.CONTROL_BUTTONS then
+        if Core.CONTROL_BUTTONS.soulLink then Core.CONTROL_BUTTONS.soulLink.auras = Core.SOULLINK_AURAS end
+        if Core.CONTROL_BUTTONS.demon then Core.CONTROL_BUTTONS.demon.spells = Core.DEMON_SUMMON_KEYS end
+        if Core.CONTROL_BUTTONS.sacrifice then Core.CONTROL_BUTTONS.sacrifice.auras = Core.SACRIFICE_AURAS end
+        if Core.CONTROL_BUTTONS.soulstone then Core.CONTROL_BUTTONS.soulstone.auras = Core.SOULSTONE_AURAS end
+        if Core.CONTROL_BUTTONS.food then
+            Core.CONTROL_BUTTONS.food.auras = Core.WELL_FED_AURAS
+            Core.CONTROL_BUTTONS.food.icon = Core.WELL_FED_AURAS and Core.WELL_FED_AURAS[1] or nil
+        end
+        if Core.CONTROL_BUTTONS.flask then
+            Core.CONTROL_BUTTONS.flask.auras = Core.FLASK_AURAS
+            Core.CONTROL_BUTTONS.flask.icon = Core.FLASK_AURAS and (Core.FLASK_AURAS[3] or Core.FLASK_AURAS[1]) or nil
+        end
+    end
+
+    Core.UTILITY_ORDER = {}
+    for i, entry in ipairs(Core.UTILITY_MENU or {}) do Core.UTILITY_ORDER[i] = entry end
+    if Core.UTILITY_WINDOW then Core.UTILITY_ORDER[#Core.UTILITY_ORDER + 1] = Core.UTILITY_WINDOW end
+end
+
+Core.BuildDerivedSpells()
 
 function Core.UiTexture(name)
     return Core.MEDIA_PATH .. "UI\\" .. name

@@ -77,6 +77,19 @@ function RangeCover.StoneReaches(unit)
     if unit == "player" or Plain(UnitIsUnit, unit, "player") == true then return true, true end
     if Plain(UnitExists, unit) ~= true then return false end
     if Plain(UnitIsConnected, unit) == false or Plain(UnitIsVisible, unit) == false then return true, false end
+    if Core.FEATURES.soulstoneDirectCast then
+        local spellID = Core.SPELLS.createSoulstone[1]
+        if not spellID or not ns.Buttons or not ns.Buttons.IsKnown(spellID) then return false end
+        if type(C_Spell) == "table" and type(C_Spell.IsSpellInRange) == "function" then
+            local ok, inRange = pcall(C_Spell.IsSpellInRange, spellID, unit)
+            if ok and (IsSecret(inRange) or inRange ~= nil) then return ok, inRange end
+        end
+        if type(UnitInRange) == "function" then
+            local ok, inRange, checked = pcall(UnitInRange, unit)
+            if ok and (IsSecret(inRange) or (checked == true and inRange ~= nil)) then return ok, inRange end
+        end
+        return false
+    end
     local held = ns.Stones.State().soulstone
     if not held then return false end
     local spellID = StoneSpell(held.id)
@@ -96,7 +109,7 @@ function RangeCover.StoneReaches(unit)
 end
 
 function RangeCover.SoulstoneOnTarget()
-    if not ns.Stones.State().soulstone or Plain(UnitIsUnit, "target", "player") == true
+    if not ns.Stones.HasSoulstone() or Plain(UnitIsUnit, "target", "player") == true
         or not RangeCover.IsFriendlyPlayer("target") then
         return false
     end

@@ -30,12 +30,18 @@ local STONES = {
         name = "NecrosisOGHealthstoneButton", noStone = "NO_HEALTHSTONE", alwaysUse = true },
     soulstone = { list = Core.SOULSTONES, create = "createSoulstone", art = "SoulstoneButton",
         name = "NecrosisOGSoulstoneButton", noStone = "NO_SOULSTONE", onFriend = true, alwaysUse = true },
-    firestone = { list = Core.FIRESTONES, create = "createFirestone", art = "FirestoneButton",
-        name = "NecrosisOGFirestoneButton", noStone = "NO_FIRESTONE", onWeapon = true },
-    spellstone = { list = Core.SPELLSTONES, create = "createSpellstone", art = "SpellstoneButton",
-        name = "NecrosisOGSpellstoneButton", noStone = "NO_SPELLSTONE", onWeapon = true },
 }
-Stones.KINDS = { "firestone", "spellstone", "healthstone", "soulstone" }
+if Core.FEATURES.firestone then
+    STONES.firestone = { list = Core.FIRESTONES, create = "createFirestone", art = "FirestoneButton",
+        name = "NecrosisOGFirestoneButton", noStone = "NO_FIRESTONE", onWeapon = true }
+end
+
+if Core.FEATURES.spellstone then
+    STONES.spellstone = { list = Core.SPELLSTONES, create = "createSpellstone", art = "SpellstoneButton",
+        name = "NecrosisOGSpellstoneButton", noStone = "NO_SPELLSTONE", onWeapon = true }
+end
+
+Stones.KINDS = Core.STONE_KEYS or { "firestone", "spellstone", "healthstone", "soulstone" }
 
 -- item ids of the stone kind, include learned ones
 local function StoneList(kind)
@@ -48,8 +54,14 @@ local function BuildStoneLists()
     for kind, stone in pairs(STONES) do
         local list = StoneList(kind)
         stone.items = Core.ToSet(list)
-        stone.useMacro = Core.UseMacro(list, stone.onFriend)
-        stone.selfMacro = stone.onFriend and Core.UseMacro(list, true, true) or nil
+        if kind == "soulstone" and Core.FEATURES.soulstoneDirectCast then
+            local name = ns.Game.SpellName(Core.SPELLS.createSoulstone[1])
+            stone.useMacro = Core.SoulstoneDirectMacro(name, nil, "friend")
+            stone.selfMacro = Core.SoulstoneDirectMacro(name, nil, "me")
+        else
+            stone.useMacro = Core.UseMacro(list, stone.onFriend)
+            stone.selfMacro = stone.onFriend and Core.UseMacro(list, true, true) or nil
+        end
         if stone.onWeapon then stone.useMacro = stone.useMacro .. "\n/use " .. Core.MAIN_HAND_SLOT end
     end
 end
@@ -128,6 +140,13 @@ function Stones.Refresh()
     ns.Fire(Stones.changed)
 end
 
+function Stones.HasSoulstone()
+    if Core.FEATURES.soulstoneDirectCast then
+        return ns.Buttons ~= nil and ns.Buttons.IsKnown(Core.SPELLS.createSoulstone[1])
+    end
+    return held.soulstone ~= nil
+end
+
 function Stones.State() return held, equipped end
 
 function Stones.HasMainHandWeapon() return hasMainHand end
@@ -162,6 +181,10 @@ end
 
 -- use the stone, or create one when no stone
 function Stones.UseOrCreateMacro(createId, selfOnly)
+    if Core.FEATURES.soulstoneDirectCast then
+        local name = ns.Game.SpellName(createId or Core.SPELLS.createSoulstone[1])
+        return Core.SoulstoneDirectMacro(name, nil, selfOnly and "me" or "friend")
+    end
     local create = Stones.SoulstoneCreate(createId)
     if not create then
         return selfOnly and STONES.soulstone.selfMacro or STONES.soulstone.useMacro
@@ -173,11 +196,23 @@ end
 -- use macro of stone for current target
 function Stones.UseMacro(kind)
     local stone = STONES[kind]
+    if not stone then return nil end
+    if kind == "soulstone" and Core.FEATURES.soulstoneDirectCast then
+        local name = ns.Game.SpellName(Core.SPELLS.createSoulstone[1])
+        return Core.SoulstoneDirectMacro(name, nil, Stones.TargetIsNotPlayer() and "me" or "friend")
+    end
     if stone.selfMacro and Stones.TargetIsNotPlayer() then return stone.selfMacro end
     return stone.useMacro
 end
 
 local function GameCooldown(kind)
+    if kind == "soulstone" and Core.FEATURES.soulstoneDirectCast then
+        local spellID = Core.SPELLS.createSoulstone[1]
+        if not spellID or type(C_Spell) ~= "table" or type(C_Spell.GetSpellCooldown) ~= "function" then return nil end
+        local ok, info = pcall(C_Spell.GetSpellCooldown, spellID)
+        if not ok or type(info) ~= "table" then return nil end
+        return info.startTime, info.duration, IsSecret(info.startTime) or IsSecret(info.duration)
+    end
     local id = CooldownItem(kind)
     if not id then return nil end
     local ok, start, duration = pcall(C_Container.GetItemCooldown, id)
@@ -334,7 +369,7 @@ events:SetScript("OnEvent", function(_, event, unit, arg2, arg3, arg4)
         end
     elseif event == "GROUP_ROSTER_UPDATE" then
         CheckPreviousTarget()
-    elseif event == "BAG_UPDATE_COOLDOWN" then
+    elseif event == "BAG_UPDATE_COOLDOWN" or event == "SPELL_UPDATE_COOLDOWN" then
         RememberSoulstoneLength()
         ns.Fire(Stones.changed)
     elseif event ~= "UNIT_INVENTORY_CHANGED" or unit == "player" then
@@ -344,8 +379,10 @@ end)
 
 table.insert(ns.onLoad, BuildStoneLists)
 table.insert(ns.onSphere, function()
-    for _, event in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_COOLDOWN",
-        "GROUP_ROSTER_UPDATE" }) do
+    local eventsList = { "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_COOLDOWN",
+        "GROUP_ROSTER_UPDATE" }
+    if Core.FEATURES.soulstoneDirectCast then eventsList[#eventsList + 1] = "SPELL_UPDATE_COOLDOWN" end
+    for _, event in ipairs(eventsList) do
         events:RegisterEvent(event)
     end
     for _, event in ipairs({ "UNIT_INVENTORY_CHANGED", "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED",

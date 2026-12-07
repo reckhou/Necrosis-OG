@@ -58,12 +58,24 @@ local function ExposeTraceBridge()
     return true
 end
 
+-- true when standalone Smart Rotation addon manage glows
+local function SmartRotationInCharge()
+    local isLoaded = C_AddOns ~= nil and C_AddOns.IsAddOnLoaded
+    if type(isLoaded) ~= "function" or isLoaded("SmartRotation") ~= true then return false end
+    local ask = _G.SmartRotation_InCharge
+    if type(ask) ~= "function" then return true end
+    local ok, answer = pcall(ask)
+    return not ok or answer ~= false
+end
+
+ns.SmartRotationInCharge = SmartRotationInCharge
+
 local function BuildAdapter()
     return {
-        enabled = function() return Core.RotationOn(ns.db) end,
+        enabled = function() return Core.RotationOn(ns.db) and not SmartRotationInCharge() end,
         wrackEnabled = function()
-            return ns.db ~= nil and ns.db.timers ~= nil and ns.db.timers.wrackHelper ~= nil
-                and ns.db.timers.wrackHelper.on ~= false
+            return Core.FEATURES.wrackHelper and ns.db ~= nil and ns.db.timers ~= nil
+                and ns.db.timers.wrackHelper ~= nil and ns.db.timers.wrackHelper.on ~= false
         end,
         preset = function()
             return ns.db and ns.db.timers and ns.db.timers.preset or Core.DEFAULT_PRESET
@@ -75,8 +87,9 @@ local function BuildAdapter()
             return ns.db and ns.db.timers and ns.db.timers.trackOrder or {}
         end,
         procGlowEnabled = function(key)
+            if not Core.FEATURES.smartRotation then return false end
             local glows = ns.db and ns.db.alerts and ns.db.alerts.glows
-            return glows ~= nil and glows.on ~= false and glows[key] ~= false
+            return glows ~= nil and glows.on ~= false and glows[key] ~= false and not SmartRotationInCharge()
         end,
         onSiphonImmune = function(skipped)
             if ns.MissingDebuffs and ns.MissingDebuffs.SetTargetSiphonImmune then

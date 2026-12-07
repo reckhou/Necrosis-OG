@@ -640,7 +640,7 @@ end
 -- player cast a debuff spell, flash it icon
 local function OnCast(spellID)
     local key = Core.EnemySlotOfSpell(spellID)
-    if not key and KnowsFamily(Core.DEMONIC_BRAND_TALENT) then
+    if not key and #(Core.SPELLS.demonicBrand or {}) > 0 and KnowsFamily(Core.DEMONIC_BRAND_TALENT) then
         local name = Game.SpellName(spellID)
         if name and name == Game.SpellName(Core.SEARING_PAIN) then
             key = Core.EnemySlotOfSpell(Core.SPELLS.demonicBrand[1])

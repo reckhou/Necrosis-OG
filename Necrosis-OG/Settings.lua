@@ -299,7 +299,7 @@ local function EntrySpell(entry)
 end
 
 local function EntryLook(entry)
-    if entry == Core.UTILITY_WINDOW then return Text.ASSIGN_TITLE, Core.ASSIGN_MENU_ICON, true end
+    if Core.UTILITY_WINDOW and entry == Core.UTILITY_WINDOW then return Text.ASSIGN_TITLE, Core.ASSIGN_MENU_ICON, true end
     local id, known = EntrySpell(entry)
     return SpellName(id) or tostring(id), Plain(C_Spell.GetSpellTexture, id), known
 end
@@ -775,20 +775,24 @@ local function SpherePage(page)
 
     local shardsTop = top - 94
     Heading(page, Text.SET_BUTTON_SHARDS, shardsTop)
-    local low, high = ns.Shards.LimitBounds()
-    Check(page, 0, shardsTop - 16, Text.SET_AUTO_DESTROY_SHARDS, function() return db().buttons.autoDestroy end,
-        function(on) ns.SetSetting("buttons.autoDestroy", on) end, 110)
-    shardLimitSlider = Slider(page, SLIDER_RIGHT, shardsTop - 28, Text.SET_SHARD_LIMIT, low, high, 1,
-        ns.Shards.Limit, ns.Shards.SetLimit, nil, { bounds = ns.Shards.LimitBounds })
-    local orbs = GreyedBy(Check(page, 0, shardsTop - 45, Text.SET_SOUL_ORBS_ANIMATION,
+    local orbsY = shardsTop - 16
+    local clicksTop = shardsTop - 48
+    if Core.FEATURES.bagShards then
+        local low, high = ns.Shards.LimitBounds()
+        Check(page, 0, shardsTop - 16, Text.SET_AUTO_DESTROY_SHARDS, function() return db().buttons.autoDestroy end,
+            function(on) ns.SetSetting("buttons.autoDestroy", on) end, 110)
+        shardLimitSlider = Slider(page, SLIDER_RIGHT, shardsTop - 28, Text.SET_SHARD_LIMIT, low, high, 1,
+            ns.Shards.Limit, ns.Shards.SetLimit, nil, { bounds = ns.Shards.LimitBounds })
+        orbsY = shardsTop - 45
+        clicksTop = shardsTop - 88
+    end
+    local orbs = GreyedBy(Check(page, 0, orbsY, Text.SET_SOUL_ORBS_ANIMATION,
         function() return db().sphere.soulOrbsAnimation end,
         function(on) ns.SetSetting("sphere.soulOrbsAnimation", on) end, 116),
         function() return db().animation.on ~= false end)
     InfoIcon(page, orbs.label, Text.SET_SOUL_ORBS_ANIMATION, function(tooltip)
         ns.Tips.Line(tooltip, Text.TIP_ORBS_GAIN)
     end)
-
-    local clicksTop = shardsTop - 88
     local clicks = Heading(page, Text.SET_SPHERE_CLICKS, clicksTop)
     InfoIcon(page, clicks, Text.SET_SPHERE_CLICKS, function(tooltip)
         ns.Tips.Line(tooltip, Text.TIP_SPHERE_CLICKS)
@@ -1108,18 +1112,37 @@ local ALERT_TALENTS = {
     shadowTrance = 18094,
     decimation = Core.DECIMATION_TALENT,
     amplifyCurse = Core.SPELLS.amplifyCurse[1],
+    demonicCore = 267102,
+    backdraft = 196406,
+    ruination = 428522,
+    fiendishCruelty = 1245633,
+    demonicArt = 428514,
+    crashingChaos = 417234,
 }
-local ALERT_SPELLS = { decimation = Core.SPELLS.soulFire }
+local ALERT_SPELLS = {
+    decimation = Core.SPELLS.soulFire,
+    demonicCore = Core.IsRetail() and Core.SPELLS.demonbolt or nil,
+}
 
-local ALERT_TALENT_LISTS = { shadowTrance = Core.NIGHTFALL_TALENTS, decimation = { Core.DECIMATION_TALENT }, shadowVulnerability = Core.SHADOW_VULNERABILITY.talent,
-    shadowAndFlame = Core.SHADOW_AND_FLAME.talent }
+local ALERT_TALENT_LISTS = {
+    shadowTrance = Core.NIGHTFALL_TALENTS,
+    decimation = { Core.DECIMATION_TALENT },
+    shadowVulnerability = Core.SHADOW_VULNERABILITY and Core.SHADOW_VULNERABILITY.talent or nil,
+    shadowAndFlame = Core.SHADOW_AND_FLAME and Core.SHADOW_AND_FLAME.talent or nil,
+}
 
 local ALERT_ICONS = {
     shadowTrance = Core.SHADOW_TRANCE_ID,
     antiFear = Core.SPELLS.fear[1],
-    revelation = Core.PROC_BUFFS.revelation[1],
-    shadowVulnerability = Core.SHADOW_VULNERABILITY.debuff[1],
+    revelation = Core.PROC_BUFFS.revelation and Core.PROC_BUFFS.revelation[1],
+    shadowVulnerability = Core.SHADOW_VULNERABILITY and Core.SHADOW_VULNERABILITY.debuff[1],
     shadowAndFlame = Core.SPELLS.conflagrate[1],
+    demonicCore = Core.PROC_BUFFS.demonicCore and Core.PROC_BUFFS.demonicCore[1],
+    backdraft = Core.PROC_BUFFS.backdraft and Core.PROC_BUFFS.backdraft[1],
+    ruination = Core.PROC_BUFFS.ruination and Core.PROC_BUFFS.ruination[1],
+    fiendishCruelty = Core.PROC_BUFFS.fiendishCruelty and Core.PROC_BUFFS.fiendishCruelty[1],
+    demonicArt = Core.PROC_BUFFS.demonicArt and Core.PROC_BUFFS.demonicArt[1],
+    crashingChaos = Core.PROC_BUFFS.crashingChaos and Core.PROC_BUFFS.crashingChaos[1],
 }
 
 local function AlertSwitch(page, x, y, key, path, get)
@@ -1251,9 +1274,11 @@ local function GeneralPage(page)
         refreshDemo(self)
         self:SetText(ns.demoData and Text.SET_DEMO_STOP or Text.SET_DEMO_START)
     end
-    PushButton(other, RIGHT_COLUMN, -40, Text.SET_RESET_ALL, function() Window.ConfirmReset() end, 138)
-    PushButton(other, RIGHT_COLUMN, -16, Text.NEWS_TITLE, function() ns.WhatsNew.Show(true) end, 138,
-        function() return ns.WhatsNew and ns.WhatsNew.Available() end)
+    PushButton(other, RIGHT_COLUMN, Core.IsRetail() and -16 or -40, Text.SET_RESET_ALL, function() Window.ConfirmReset() end, 138)
+    if not Core.IsRetail() then
+        PushButton(other, RIGHT_COLUMN, -16, Text.NEWS_TITLE, function() ns.WhatsNew.Show(true) end, 138,
+            function() return ns.WhatsNew and ns.WhatsNew.Available() end)
+    end
     PushButton(other, 4, -40, Text.UNLOCK_HEADING, function() Window.OpenEditFrames() end, 138)
     controls[#controls + 1] = { Refresh = function()
         local on = ns.SoundsOn()
@@ -1283,7 +1308,17 @@ local function DebuffsPage(page)
     controls[#controls + 1] = { Refresh = function()
         local savedTimers = db().timers
         local seen = Core.TrackSlotsSeen(savedTimers)
-        slotNote:SetText(seen and string.format(Text.SET_TRACK_SLOT, savedTimers.slot or 1) or "")
+        if not seen then
+            slotNote:SetText("")
+        elseif Core.FEATURES.specTrackList then
+            local slot = savedTimers.slot or 1
+            local specName = type(C_SpecializationInfo) == "table"
+                and select(2, Plain(C_SpecializationInfo.GetSpecializationInfo, slot))
+            slotNote:SetText(specName and string.format(Text.SET_TRACK_SPEC, specName)
+                or string.format(Text.SET_TRACK_SLOT, slot))
+        else
+            slotNote:SetText(string.format(Text.SET_TRACK_SLOT, savedTimers.slot or 1))
+        end
     end }
     OrderList(track, 0, -22 - LIST_HELP_ROW - TRACK_NOTE_ROW, PAGE_WIDTH - 10, #Core.ENEMY_SLOTS * ROW_HEIGHT, FamilySource())
 end
@@ -1292,7 +1327,7 @@ local DEBUFFS_PAGE_INDEX = 7
 
 local function RotationPage(page)
     local timers = function() return db().timers end
-    local helper = NewSection(page, Text.SET_BAR_HIGHLIGHT, RotationShown, SetRotation, 102)
+    local helper = NewSection(page, Text.SET_BAR_HIGHLIGHT, RotationShown, SetRotation, 120)
     InfoIcon(helper, helper.heading, Text.SET_BAR_HIGHLIGHT, function(tooltip)
         ns.Tips.Line(tooltip, string.format(Text.TIP_ROTATION_ORDER,
             Core.TipHeading(Text.SET_TRACK) .. "|cffffffff",
@@ -1319,6 +1354,10 @@ local function RotationPage(page)
     PushButton(helper.body, 4, -70, Text.SET_EDIT_ORDER, function()
         Window.ShowPage(DEBUFFS_PAGE_INDEX)
     end, 138)
+    local smartNote = Label(helper.body, Text.SET_ROTATION_SMART_NOTE, 4, -98, "GameFontDisableSmall")
+    controls[#controls + 1] = { Refresh = function()
+        smartNote:SetShown(ns.SmartRotationInCharge ~= nil and ns.SmartRotationInCharge())
+    end }
     table.insert(ns.onSpellsChanged, function()
         wrackBox:Refresh()
         ns.Tips.Redraw(wrackInfo)
@@ -1346,13 +1385,18 @@ local function AlertsPage(tab)
             function() return db().alerts[field] ~= false end)
     end
 
+    local bodyHeight = Core.FEATURES.smartRotation and 156 or 84
     local glows = NewSection(tab, Text.SET_ACTION_BAR_GLOWS, function() return db().alerts.glows.on ~= false end,
-        "alerts.glows.on", 156)
-    Check(glows.body, 0, 0, Text.SETTINGS_TAB_ROTATION, function() return db().timers.barHighlight.on ~= false end,
-        SetRotation, 118, Core.SPELLS.lifeTap[1])
-    for i, key in ipairs({ "shadowTrance", "decimation" }) do
-        AlertSwitch(glows.body, (i - 1) * RIGHT_COLUMN, -26, key, "alerts.glows." .. key,
-            function() return db().alerts.glows[key] ~= false end)
+        "alerts.glows.on", bodyHeight)
+    local rotationLabel = Core.FEATURES.smartRotation and Text.SETTINGS_TAB_ROTATION or Text.SET_MISSING_DOT_GLOW
+    local rotationIcon = Core.SPELLS.lifeTap[1] or Core.SPELLS.corruption[1]
+    Check(glows.body, 0, 0, rotationLabel, function() return db().timers.barHighlight.on ~= false end,
+        SetRotation, 118, rotationIcon)
+    if Core.FEATURES.smartRotation then
+        for i, key in ipairs({ "shadowTrance", "decimation" }) do
+            AlertSwitch(glows.body, (i - 1) * RIGHT_COLUMN, -26, key, "alerts.glows." .. key,
+                function() return db().alerts.glows[key] ~= false end)
+        end
     end
     local thresholds = {}
     for i, percent in ipairs(Core.SACRIFICE_THRESHOLDS) do
@@ -1370,24 +1414,30 @@ local function AlertsPage(tab)
             function() return Core.SacrificeThresholdOrDefault(db().alerts[setting], Core.DEFAULTS.alerts[setting]) end,
             function(value) ns.SetSetting("alerts." .. setting, value) end, PAGE_WIDTH - 210), on)
     end
-    healthRow("sacrifice", Text.SET_SACRIFICE_GLOW, Text.SET_SACRIFICE_HEALTH, -54)
+    if #(Core.SPELLS.sacrifice or {}) > 0 then
+        healthRow("sacrifice", Text.SET_SACRIFICE_GLOW, Text.SET_SACRIFICE_HEALTH, -54)
+    end
     healthRow("healthFunnel", SpellName(Core.SPELLS.healthFunnel[1]) or Text.SET_HEALTH_FUNNEL_GLOW,
-        Text.SET_HEALTH_FUNNEL_HEALTH, -105)
+        Text.SET_HEALTH_FUNNEL_HEALTH, Core.FEATURES.smartRotation and -105 or -30)
     Collapsing(tab, POINTER_HEIGHT, { alertBar, glows })
 end
 
 local function RemindersPage(tab)
     FramePointer(tab)
+    local isRetailSac = #(Core.SPELLS.grimoireOfSacrifice or {}) > 0
+    local keys = isRetailSac
+        and { "healthstone", "demon", "soulstone", "unendingBreath", "food", "flask", "sacrifice" }
+        or { "armour", "unendingBreath", "detectInvisibility", "demon", "healthstone", "soulstone", "weaponStone",
+            "food", "flask", false, "sacrifice", "soulLink" }
+    local rowsHeight = 36 + math.ceil(#keys / 2) * 26 + (isRetailSac and 0 or 54)
     local section = NewSection(tab, Text.SETTINGS_TAB_REMINDERS, function() return db().reminderBar.on ~= false end,
-        "reminderBar.on", 251)
+        "reminderBar.on", rowsHeight)
     InfoIcon(section, section.heading, Text.SETTINGS_TAB_REMINDERS, function(tooltip)
         ns.Tips.Line(tooltip, string.format(Text.TIP_REMINDER_SNOOZE, Core.REMINDER_DISMISS_SECONDS / 60))
     end)
     local reminders = section.body
     Check(reminders, 0, 0, Text.SET_SAFE_NARROW, function() return db().reminderBar.hideInCities end,
         function(on) ns.SetSetting("reminderBar.hideInCities", on) end)
-    local keys = { "armour", "unendingBreath", "detectInvisibility", "demon", "healthstone", "soulstone", "weaponStone",
-        "food", "flask", false, "sacrifice", "soulLink" }
     for i, key in ipairs(keys) do
         if key then
             local def = Core.CONTROL_BUTTONS[key]
@@ -1399,7 +1449,8 @@ local function RemindersPage(tab)
             local icon = box:CreateTexture(nil, "ARTWORK")
             icon:SetSize(16, 16)
             icon:SetPoint("LEFT", box, "RIGHT", 2, 0)
-            icon:SetTexture(Plain(C_Spell.GetSpellTexture, key == "demon" and Core.SPELLS.senseDemons[1] or id))
+            local demonIconId = key == "demon" and (Core.SPELLS.senseDemons[1] or Core.SPELLS.imp[1]) or id
+            icon:SetTexture(Plain(C_Spell.GetSpellTexture, demonIconId))
             box.label:ClearAllPoints()
             box.label:SetPoint("LEFT", icon, "RIGHT", 4, 0)
             if key == "sacrifice" or key == "soulLink" then
@@ -1414,22 +1465,24 @@ local function RemindersPage(tab)
             end
         end
     end
-    local function choices()
-        local list = { { "off", Text.SET_DEMON_OFF }, { "", Text.SET_DEMON_AUTOMATIC } }
-        for _, key in ipairs(Core.DEMON_SUMMON_KEYS) do
-            local id = Core.HighestKnown(Core.SPELLS[key], ns.Buttons.IsKnown)
-            if id then list[#list + 1] = { key, Text["SET_DEMON_" .. string.upper(key)] } end
+    if not isRetailSac then
+        local function choices()
+            local list = { { "off", Text.SET_DEMON_OFF }, { "", Text.SET_DEMON_AUTOMATIC } }
+            for _, key in ipairs(Core.DEMON_SUMMON_KEYS) do
+                local id = Core.HighestKnown(Core.SPELLS[key], ns.Buttons.IsKnown)
+                if id then list[#list + 1] = { key, Text["SET_DEMON_" .. string.upper(key)] } end
+            end
+            return list
         end
-        return list
-    end
-    local presets = Section(reminders, function() return db().controlButtons.sacrifice.on ~= false end)
-    for i, field in ipairs({ "preferred", "keep" }) do
-        local label = field == "preferred" and Text.SET_SACRIFICE_PREFERRED or Text.SET_SACRIFICE_KEEP
-        GreyedBy(Dropdown(presets, (i - 1) * RIGHT_COLUMN, -186, label, choices,
-            function() return db().controlButtons.sacrifice[field] end,
-            function(key) ns.SetSetting("controlButtons.sacrifice." .. field, key) end, 136),
-            function() return ns.Buttons.IsKnown(Core.SPELLS.demonicSacrifice[1])
-                and (field == "preferred" or ns.Buttons.IsKnown(Core.SPELLS.demonicPact[1])) end)
+        local presets = Section(reminders, function() return db().controlButtons.sacrifice.on ~= false end)
+        for i, field in ipairs({ "preferred", "keep" }) do
+            local label = field == "preferred" and Text.SET_SACRIFICE_PREFERRED or Text.SET_SACRIFICE_KEEP
+            GreyedBy(Dropdown(presets, (i - 1) * RIGHT_COLUMN, -186, label, choices,
+                function() return db().controlButtons.sacrifice[field] end,
+                function(key) ns.SetSetting("controlButtons.sacrifice." .. field, key) end, 136),
+                function() return ns.Buttons.IsKnown(Core.SPELLS.demonicSacrifice[1])
+                    and (field == "preferred" or ns.Buttons.IsKnown(Core.SPELLS.demonicPact[1])) end)
+        end
     end
     table.insert(ns.onSpellsChanged, function() Window.Refresh() end)
     Collapsing(tab, POINTER_HEIGHT, { section })
@@ -1683,11 +1736,14 @@ local PAGES = {
     { "SETTINGS_TAB_MENUS", "INV_Misc_Book_01", MenusPage },
     { "SETTINGS_TAB_ALERTS", "INV_Misc_Bell_01", AlertsPage },
     { "SETTINGS_TAB_REMINDERS", "INV_Misc_PocketWatch_01", RemindersPage },
-    { "SETTINGS_TAB_DEBUFFS", Core.SPELLS.baneOfAgony[1], DebuffsPage },
-    { "SETTINGS_TAB_ROTATION", Core.SPELLS.lifeTap[1], RotationPage },
-    { "SETTINGS_TAB_CONTROLS", "Spell_Shadow_Cripple", ControlsPage },
-    { "SETTINGS_TAB_SPEECH", "ability_warrior_rallyingcry", SpeechPage },
+    { "SETTINGS_TAB_DEBUFFS", Core.SPELLS.baneOfAgony[1] or Core.SPELLS.agony[1], DebuffsPage },
 }
+if Core.FEATURES.smartRotation then
+    PAGES[#PAGES + 1] = { "SETTINGS_TAB_ROTATION", Core.SPELLS.lifeTap[1], RotationPage }
+end
+
+PAGES[#PAGES + 1] = { "SETTINGS_TAB_CONTROLS", "Spell_Shadow_Cripple", ControlsPage }
+PAGES[#PAGES + 1] = { "SETTINGS_TAB_SPEECH", "ability_warrior_rallyingcry", SpeechPage }
 
 function Window.ShowPage(index)
     current = index
@@ -2010,6 +2066,7 @@ local DEBUG = {
 Window.DEBUG = DEBUG
 
 function Window.DebugGroup(mode)
+    if not ns.Practice then return end
     if InCombat() then return ns.Print(Text.DEBUG_IN_COMBAT) end
     if mode == "off" and not ns.debugGroup then return ns.Print(Text.DEBUG_OFF) end
     ns.Practice.Set(mode ~= "off" and mode or nil)
@@ -2026,17 +2083,20 @@ Window.COMMANDS = {
         end
     end },
     { name = "summon", help = "HELP_SUMMON", warlock = true, run = function() ns.SummonQueue.Toggle() end },
-    { name = "group", help = "HELP_GROUP", warlock = true, run = function()
-        if ns.AssignWindow then ns.AssignWindow.Toggle() end
-    end },
-    { name = "help", help = "HELP_HELP", run = function() PrintHelp() end },
-    { name = "debug", warlock = true, hidden = true, run = function(rest)
-        local word = Core.SplitCommand(rest)
-        local debug = DEBUG[word]
-        if not debug then return ns.Print(Text.DEBUG_HELP) end
-        debug.run()
-    end },
 }
+if Core.FEATURES.raidAssign then
+    Window.COMMANDS[#Window.COMMANDS + 1] = { name = "group", help = "HELP_GROUP", warlock = true, run = function()
+        if ns.AssignWindow then ns.AssignWindow.Toggle() end
+    end }
+end
+
+Window.COMMANDS[#Window.COMMANDS + 1] = { name = "help", help = "HELP_HELP", run = function() PrintHelp() end }
+Window.COMMANDS[#Window.COMMANDS + 1] = { name = "debug", warlock = true, hidden = true, run = function(rest)
+    local word = Core.SplitCommand(rest)
+    local debug = DEBUG[word]
+    if not debug then return ns.Print(Text.DEBUG_HELP) end
+    debug.run()
+end }
 
 function Window.Command(message)
     local name, rest = Core.SplitCommand(message)
@@ -2071,9 +2131,14 @@ ns.OnSetting("timers.slot", function() Window.Refresh() end)
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
-events:RegisterEvent("PLAYER_TALENT_UPDATE")
+if Core.FEATURES.specTrackList then
+    events:RegisterUnitEvent("PLAYER_SPECIALIZATION_CHANGED", "player")
+else
+    events:RegisterEvent("PLAYER_TALENT_UPDATE")
+end
+
 events:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_TALENT_UPDATE" then
+    if event == "PLAYER_TALENT_UPDATE" or event == "PLAYER_SPECIALIZATION_CHANGED" then
         Window.Refresh()
         return
     end

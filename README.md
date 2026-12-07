@@ -1,6 +1,6 @@
 # Necrosis OG
 
-**One classic sphere. Rebuilt from scratch for World of Warcraft: Forever.**
+**One classic sphere. Rebuilt from scratch for World of Warcraft.**
 
 **Old-school Necrosis soul, brand-new HD polish. Install it, pick a preset, and start casting — no two-hour config seminar required.**
 
@@ -8,7 +8,7 @@
 
 Hey fellow Warlocks,
 
-I rolled my first WoW character as a Warlock two decades ago, and vanilla Necrosis was always part of the experience. Even back then there were a few things I wished worked better, so I built **Necrosis OG** — a ground-up remake of vanilla-era **Necrosis**, made exclusively for **WoW: Forever**.
+I rolled my first WoW character as a Warlock two decades ago, and vanilla Necrosis was always part of the experience. Even back then there were a few things I wished worked better, so I built **Necrosis OG** — a ground-up remake of vanilla-era **Necrosis**.
 
 If you miss that timeless look and want a modern refresh — or you are tired of installing a "lightweight" add-on only to be greeted by a wall of checkboxes — this one is for you.
 
@@ -18,7 +18,7 @@ If you miss that timeless look and want a modern refresh — or you are tired of
 
 - **Looks Classic, Moves Like Magic:** All 8 iconic sphere skins and button rings remastered in crisp HD, with tons of visual polish under the hood.
 - **Ready Out of the Box (Not 10,000 Checkboxes):** Starts clean and ready for play on **Lite**, with **3 one-click presets** (`Full`, `Lite`, `Minimal`) and a streamlined settings window — spend your evening on your adventure, not hunting through nested option trees.
-- **Built Exclusively for WoW: Forever:** Zero bundled libraries, zero companion add-ons, and every feature is remade for the latest game.
+- **Built from Scratch:** Zero bundled libraries, zero companion add-ons, and every feature is remade for the latest game.
 - **10 Languages:** English, Deutsch, Français, Español (España), Español (Latinoamérica), Português (Brasil), Русский, 한국어, 简体中文, 繁體中文.
 
 ---
@@ -45,7 +45,7 @@ If you miss that timeless look and want a modern refresh — or you are tired of
 ## Install
 
 1. Install via the **CurseForge** app, or download the latest zip from Releases.
-2. If installing manually, unzip into `World of Warcraft\_forever_\Interface\AddOns` so you have `AddOns\Necrosis-OG`.
+2. If installing manually, unzip into `Interface\AddOns` inside your World of Warcraft folder (`_forever_` or `_retail_`) so you have `AddOns\Necrosis-OG`.
 3. Restart the game.
 
 ## Getting Started

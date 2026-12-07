@@ -159,6 +159,7 @@ end)
 table.insert(ns.onSphere, function()
     petEvents:RegisterEvent("SPELLS_CHANGED")
     petEvents:RegisterUnitEvent("UNIT_PET", "player")
+    if Core.FEATURES.specTrackList then petEvents:RegisterUnitEvent("PLAYER_SPECIALIZATION_CHANGED", "player") end
 end)
 
 local popUps = {}
@@ -241,6 +242,12 @@ local ALERT_NAMES = {
     shadowAndFlame = function() return Text.SET_SHADOW_AND_FLAME end,
     shadowFlameShadow = function() return string.format(Text.SET_SHADOW_FLAME_KIND, Text.SET_SHADOW_AND_FLAME, Text.SET_KIND_SHADOW) end,
     shadowFlameFire = function() return string.format(Text.SET_SHADOW_FLAME_KIND, Text.SET_SHADOW_AND_FLAME, Text.SET_KIND_FIRE) end,
+    demonicCore = function() return SpellName(Core.PROC_BUFFS.demonicCore[1]) or Text.SET_DEMONIC_CORE end,
+    backdraft = function() return SpellName(Core.PROC_BUFFS.backdraft[1]) or Text.SET_BACKDRAFT end,
+    ruination = function() return SpellName(Core.PROC_BUFFS.ruination[1]) or Text.SET_RUINATION end,
+    fiendishCruelty = function() return SpellName(Core.PROC_BUFFS.fiendishCruelty[1]) or Text.SET_FIENDISH_CRUELTY end,
+    demonicArt = function() return SpellName(Core.PROC_BUFFS.demonicArt[1]) or Text.SET_DEMONIC_ART end,
+    crashingChaos = function() return SpellName(Core.PROC_BUFFS.crashingChaos[1]) or Text.SET_CRASHING_CHAOS end,
 }
 
 function ns.AlertName(key) return ALERT_NAMES[key]() end

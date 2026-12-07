@@ -134,9 +134,9 @@ local function Tooltip(tooltip, key, button)
     elseif key == "soulstone" and ns.SoulstoneShortcut
         and ns.SoulstoneShortcut.Listing(button:GetAttribute("ssShortcut")) then
         Tips.Click(tooltip, "left", Text.ACT_SOULSTONE_TARGET)
-        Tips.Click(tooltip, "right", Text.ACT_CREATE)
+        if not Core.FEATURES.soulstoneDirectCast then Tips.Click(tooltip, "right", Text.ACT_CREATE) end
     elseif key == "soulstone" then
-        Tips.Click(tooltip, "any", button.useKind and Text.ACT_USE_FRIEND or Text.ACT_CREATE)
+        Tips.Click(tooltip, "any", (button.useKind or Core.FEATURES.soulstoneDirectCast) and Text.ACT_USE_FRIEND or Text.ACT_CREATE)
     else
         Tips.Click(tooltip, "any", Text[CLICKS[key]])
     end
@@ -271,6 +271,26 @@ local function AuraIds(def)
     return ids
 end
 
+local function FindFoodAura()
+    if not (Core.FEATURES.foodFallbackByName and C_UnitAuras and type(C_UnitAuras.GetBuffDataByIndex) == "function") then
+        return nil
+    end
+    local names = {}
+    for _, id in ipairs(Core.WELL_FED_NAME_SPELLS or {}) do
+        local name = SpellName(id)
+        if name then names[name] = true end
+    end
+    if not next(names) then return nil end
+    for i = 1, 40 do
+        local ok, aura = pcall(C_UnitAuras.GetBuffDataByIndex, "player", i)
+        if not ok or IsSecret(aura) then return nil, true end
+        if type(aura) ~= "table" then break end
+        local name = Plain(function() return aura.name end)
+        if name and names[name] then return aura end
+    end
+    return nil
+end
+
 -- true, false or nil when it hidden
 local function BuffOn(def)
     if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then return nil end
@@ -279,21 +299,34 @@ local function BuffOn(def)
         if not ok or IsSecret(aura) then return nil end
         if type(aura) == "table" then return true, id end
     end
+    if def == Core.CONTROL_BUTTONS.food then
+        local found, secret = FindFoodAura()
+        if secret then return nil end
+        if found then return true, Plain(function() return found.spellId end) or AuraIds(def)[1] end
+    end
     return false
 end
 
+local IS_RETAIL_SACRIFICE = #(Core.SPELLS.grimoireOfSacrifice or {}) > 0
+
 local function SacrificeOn() return BuffOn(Core.CONTROL_BUTTONS.sacrifice) end
-local function PactLearned() return Buttons.IsKnown(Core.SPELLS.demonicPact[1]) end
+
+local function PactLearned()
+    if IS_RETAIL_SACRIFICE or #(Core.SPELLS.demonicPact or {}) == 0 then return false end
+    return Buttons.IsKnown(Core.SPELLS.demonicPact[1])
+end
 
 function Controls.SacrificeInfo(key)
-    if Saved("sacrifice").keep == "off" then return nil, false end
+    if IS_RETAIL_SACRIFICE or Saved("sacrifice").keep == "off" then return nil, false end
     local _, aura = SacrificeOn()
     if not aura then return end
     return SpellName(aura) or SpellName(Core.SPELLS.demonicSacrifice[1]), Core.SacrificeRisk(key, aura, PactLearned())
 end
 
 local function SacrificeChoice(key)
-    if not Buttons.IsKnown(Core.SPELLS.demonicSacrifice[1]) then return end
+    if IS_RETAIL_SACRIFICE or #(Core.SPELLS.demonicSacrifice or {}) == 0 or not Buttons.IsKnown(Core.SPELLS.demonicSacrifice[1]) then
+        return
+    end
     for _, demon in ipairs(Core.DEMON_SUMMON_KEYS) do
         if demon == key and Buttons.IsKnown(Core.SPELLS[demon][1]) then return demon end
     end
@@ -316,6 +349,7 @@ end
 
 -- save which demon is sacrificed, and which one player keep
 local function RememberSacrifice(aura)
+    if IS_RETAIL_SACRIFICE then return end
     local demon = Core.SacrificeToRemember(aura, ns.db.buttons.lastDemon,
         function(key) return Buttons.IsKnown(Core.SPELLS[key][1]) end)
     if not demon then return end
@@ -327,7 +361,7 @@ local function RememberSacrifice(aura)
     end
 end
 
-local PET_FAMILY = { [23] = "imp", [16] = "voidwalker", [17] = "succubus", [15] = "felhunter" }
+local PET_FAMILY = { [23] = "imp", [16] = "voidwalker", [17] = "succubus", [15] = "felhunter", [29] = "felguard" }
 
 local function PetFamily()
     local ok, _, family = pcall(UnitCreatureFamily, "pet")
@@ -367,7 +401,7 @@ local function PetOut()
 end
 
 function Controls.SacrificeReplaceInfo()
-    if Saved("sacrifice").preferred == "off" then return nil, false end
+    if IS_RETAIL_SACRIFICE or Saved("sacrifice").preferred == "off" then return nil, false end
     local _, aura = SacrificeOn()
     if not aura or PetOut() == false then return end
     return SpellName(aura) or SpellName(Core.SPELLS.demonicSacrifice[1]),
@@ -399,6 +433,10 @@ end
 local sacrificeDue = false
 
 local function SacrificeDue()
+    if IS_RETAIL_SACRIFICE then
+        sacrificeDue = false
+        return false
+    end
     if castInFight.sacrifice then
         sacrificeDue = false
         return false
@@ -566,6 +604,15 @@ local function AuraEnd(def)
             return false
         end
     end
+    if def == Core.CONTROL_BUTTONS.food then
+        local found, secret = FindFoodAura()
+        if secret then return nil end
+        if found then
+            local ending = Plain(function() return found.expirationTime end)
+            if type(ending) == "number" and ending > 0 then return true, ending, "aura" end
+            return false
+        end
+    end
     return false
 end
 
@@ -689,7 +736,7 @@ local function Missing(key, soulstoneReady)
         if pet == nil then return nil end
         if not pet then return false end
     end
-    if key == "sacrifice" then
+    if key == "sacrifice" and not IS_RETAIL_SACRIFICE then
         local preferred = ToSacrifice()
         if preferred and not PreferredPetOut(preferred) then return false end
     end
@@ -912,7 +959,7 @@ end
 local function ActionsFor(button, def, id)
     button.useKind = nil
     if def.missing == "soulstoneReady" then
-        armedHeld.soulstone = ns.Stones.State().soulstone ~= nil
+        armedHeld.soulstone = ns.Stones.HasSoulstone()
         if id then
             button.useKind = armedHeld.soulstone and "soulstone" or nil
             return { type1 = "macro", macrotext1 = ns.Stones.UseOrCreateMacro(id, false), spell1 = false, type2 = false,
@@ -993,7 +1040,9 @@ local function Refresh()
                 and (Core.SacrificedDemon(armedSacrifice) or "unknown")
             button:SetAttribute("avoidDemon", avoid or nil)
             button.demonKey = spell
-            button.badge.icon:SetTexture(Plain(C_Spell.GetSpellTexture, Core.SPELLS.demonicSacrifice[1]))
+            local sacDef = Core.CONTROL_BUTTONS.sacrifice
+            local sacSpell = sacDef and sacDef.spells[1] and Core.SPELLS[sacDef.spells[1]][1]
+            button.badge.icon:SetTexture(sacSpell and Plain(C_Spell.GetSpellTexture, sacSpell) or nil)
             button.guiding = ToSacrifice() ~= nil or (PactLearned() and Preferred("keep") ~= nil)
         end
         local actions = def.missing == "enchant" and WeaponStoneActions(button, id, kind)
@@ -1005,7 +1054,11 @@ local function Refresh()
             listing = ns.SoulstoneShortcut ~= nil and ns.SoulstoneShortcut.Listing(actions.ssShortcut)
         end
         if listing then
-            actions.type2, actions.spell2, actions.macrotext2 = id and "spell" or false, id or false, false
+            if Core.FEATURES.soulstoneDirectCast then
+                actions.type2, actions.spell2, actions.macrotext2 = false, false, false
+            else
+                actions.type2, actions.spell2, actions.macrotext2 = id and "spell" or false, id or false, false
+            end
         elseif def.missing ~= "demon" then
             MirrorRight(actions)
         end
@@ -1020,7 +1073,8 @@ local function Refresh()
             WeaponStonePicture(button)
             Tips.Redraw(button)
         elseif def.gameIcon then
-            item.face.icon:SetTexture(Plain(C_Spell.GetSpellTexture, def.icon or id or Core.SPELLS[def.spells[1]][1]))
+            local fallbackId = def.spells[1] and Core.SPELLS[def.spells[1]][1]
+            item.face.icon:SetTexture(Plain(C_Spell.GetSpellTexture, def.icon or id or fallbackId))
             item.face.icon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
         end
         item.face.icon:SetDesaturated(id == nil and not def.noClick and not ns.demo)
@@ -1054,10 +1108,9 @@ end
 Buttons.OnCreate(function(_, header)
     bar = Bars.New({ name = "NecrosisOGReminderBar", saved = "reminderBar", label = "BAR_REMINDERS", secure = true })
     for _, key in ipairs(Core.CONTROL_BUTTON_KEYS) do Create(key, header) end
-    Bars.AddDriver(bar, "demon")
-    Bars.AddDriver(bar, "breath")
-    Bars.AddDriver(bar, "soulLink")
-    Bars.AddDriver(bar, "fight")
+    for _, state in ipairs({ "demon", "breath", "soulLink", "fight" }) do
+        if Core.BAR_DRIVERS[state] then Bars.AddDriver(bar, state) end
+    end
     bar.frame:HookScript("OnAttributeChanged", function(_, name)
         if name == "serial" and (inCombat or InCombat()) then UpdateShown() end
     end)
@@ -1080,7 +1133,7 @@ Buttons.OnCreate(function(_, header)
     end
     events:SetScript("OnEvent", function(_, event, _, secondsLeft, spellID)
         if event == "MODIFIER_STATE_CHANGED" then
-            WeaponStonePicture(buttons.weaponStone)
+            if buttons.weaponStone then WeaponStonePicture(buttons.weaponStone) end
             return
         end
         if event == "PLAYER_ENTERING_WORLD" then NotePet() end
@@ -1124,7 +1177,10 @@ Buttons.OnCreate(function(_, header)
     table.insert(ns.Stones.changed, function()
         local held = ns.Stones.State()
         for _, kind in ipairs({ "firestone", "spellstone", "soulstone" }) do
-            if armedHeld[kind] ~= (held[kind] ~= nil) then Buttons.Refresh() break end
+            if ns.Stones.Definition(kind) then
+                local present = kind == "soulstone" and ns.Stones.HasSoulstone() or (held[kind] ~= nil)
+                if armedHeld[kind] ~= present then Buttons.Refresh() break end
+            end
         end
         UpdateShown()
     end)

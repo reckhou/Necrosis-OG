@@ -259,3 +259,26 @@ Core.TARGET_UNIT_EVENTS = { "UNIT_HEALTH", "UNIT_FLAGS", "UNIT_FACTION", "UNIT_T
 function Core.IsFearImmune(spellKey, action)
     return Core.FEAR_SPELLS[spellKey] == true and action == "IMMUNE"
 end
+
+Core.PROCS = {
+    { key = "shadowTrance", spells = "shadowBolt", icons = { Core.SHADOW_TRANCE_ID, Core.SPELLS.shadowBolt[1] },
+        sound = "ShadowTrance", glows = true, talent = Core.NIGHTFALL_TALENTS, buff = Core.PROC_BUFFS.shadowTrance },
+    { key = "decimation", spells = "soulFire", needsSpell = true, icons = { Core.SPELLS.soulFire[1] }, glows = true,
+        talent = { Core.DECIMATION_TALENT }, kit = { "ALARM_CLOCK_WARNING_3", 12889 }, buff = Core.PROC_BUFFS.decimation },
+    { key = "amplifyCurse", spells = "amplifyCurse", icons = { Core.SPELLS.amplifyCurse[1] }, mute = true },
+    { key = "revelation", icons = Core.PROC_BUFFS.revelation, mute = true, buff = Core.PROC_BUFFS.revelation,
+        aura = true },
+    { key = "shadowVulnerability", icons = { Core.SHADOW_VULNERABILITY.debuff[1], Core.SPELLS.shadowBolt[1] },
+        mute = true, game = "target", talent = Core.SHADOW_VULNERABILITY.talent },
+    { key = "shadowFlameShadow", switch = "shadowAndFlame", snf = "shadow", icons = Core.SPELLS.conflagrate, mute = true,
+        noTime = true, talent = Core.SHADOW_AND_FLAME.talent },
+    { key = "shadowFlameFire", switch = "shadowAndFlame", snf = "fire", icons = Core.SPELLS.shadowburn, mute = true,
+        noTime = true, talent = Core.SHADOW_AND_FLAME.talent },
+    { key = "antiFear", picture = "AntiFearImmune-01", ring = "AntiFearImmune", sound = "Fear" },
+}
+
+function Core.BuildDerivedBars()
+    Core.PROCS = Core.PROCS or {}
+end
+
+Core.BuildDerivedBars()

@@ -349,7 +349,7 @@ local function NotePulseEnd(kind, ending, hidden)
     if not PULSE_KINDS[kind] then return end
     if not hidden then
         pulseEnds[kind] = ending
-        if kind == "soulstone" then readyPulse[kind] = ending == nil and (ns.demo or held.soulstone ~= nil) or nil end
+        if kind == "soulstone" then readyPulse[kind] = ending == nil and (ns.demo or Stones.HasSoulstone()) or nil end
     end
     local kept = pulseEnds[kind]
     if kept and kept <= GetTime() then
@@ -453,8 +453,9 @@ local function UpdatePicture(kind)
             return
         end
     end
-    local ready = ns.demo or held[kind] ~= nil or (stone.onWeapon and equipped[kind])
-    local icon = held[kind] and C_Item and Plain(C_Item.GetItemIconByID, held[kind].id)
+    local ready = ns.demo or (kind == "soulstone" and Stones.HasSoulstone()) or held[kind] ~= nil or (stone.onWeapon and equipped[kind])
+    local icon = (not Core.FEATURES.soulstoneDirectCast or kind ~= "soulstone")
+        and held[kind] and C_Item and Plain(C_Item.GetItemIconByID, held[kind].id)
     if not icon then
         local id = Core.PickSpell({ stone.create }, Buttons.IsKnown) or Core.SPELLS[stone.create][1]
         icon = Plain(C_Spell.GetSpellTexture, id)
@@ -573,6 +574,7 @@ function Buttons.SetTradeAction(button, plain)
 end
 
 local function IsUsable(kind)
+    if kind == "soulstone" and Core.FEATURES.soulstoneDirectCast then return Stones.HasSoulstone() end
     return held[kind] ~= nil
 end
 
@@ -593,6 +595,11 @@ local function SetStoneActions(kind)
             actions.macrotext1 = Core.BoundMacro(Stones.List(kind), false, nil, "/cast [nocombat] " .. name,
                 nil, nil, Core.StonesOfCreate(kind, createId))
         end
+        if Core.FEATURES.soulwell then
+            local soulwell = Core.HighestKnown(Core.SPELLS.createSoulwell, Buttons.IsKnown)
+            actions["shift-type2"] = soulwell and "spell" or false
+            actions["shift-spell2"] = soulwell or false
+        end
     elseif STONES[kind].onWeapon then
         actions["shift-type1"], actions["shift-macrotext1"] = actions.type1, actions.macrotext1
         actions["shift-type2"], actions["shift-spell2"] = actions.type2, actions.spell2
@@ -604,8 +611,14 @@ local function SetStoneActions(kind)
         actions["shift-spell*"] = ritual or false
         local queue = (ritual ~= nil or ns.demo == true) and ns.SummonQueue ~= nil and ns.SummonQueue.Takes()
         actions["shift-type2"] = queue and "none" or false
-        button.ssCreate = createId
-        if createId then actions.macrotext1 = Stones.UseOrCreateMacro(createId, false) end
+        if Core.FEATURES.soulstoneDirectCast then
+            actions.type2, actions.spell2 = false, false
+            button.ssCreate = nil
+            if createId then actions.macrotext1 = Stones.UseOrCreateMacro(createId, false) end
+        else
+            button.ssCreate = createId
+            if createId then actions.macrotext1 = Stones.UseOrCreateMacro(createId, false) end
+        end
         actions.ssShortcut = ns.SoulstoneShortcut ~= nil and ns.SoulstoneShortcut.Mode()
     end
     Buttons.SetActions(button, actions)
@@ -625,6 +638,8 @@ local function StoneTooltip(kind)
         if kind == "healthstone" then
             Tips.Click(tooltip, "left", InCombat() and Text.ACT_USE or Text.ACT_USE_CREATE_OR_TRADE)
             Tips.Click(tooltip, "right", Text.ACT_CREATE)
+            local soulwell = button:GetAttribute("shift-spell2")
+            if soulwell then Tips.Click(tooltip, "shiftRight", SpellName(soulwell) or "?") end
             Tips.Note(tooltip, Text.TIP_TRADE_OUT_OF_COMBAT)
         elseif STONES[kind].onWeapon then
             Tips.Click(tooltip, "left", Text.ACT_PUT_ON)
@@ -633,8 +648,8 @@ local function StoneTooltip(kind)
         else
             local listing = ns.SoulstoneShortcut ~= nil and ns.SoulstoneShortcut.Listing(button:GetAttribute("ssShortcut"))
             Tips.Click(tooltip, "left", listing and Text.ACT_SOULSTONE_TARGET
-                or (held.soulstone or not button.createId) and Text.ACT_USE_FRIEND or Text.ACT_CREATE)
-            Tips.Click(tooltip, "right", Text.ACT_CREATE)
+                or (Stones.HasSoulstone() or not button.createId) and Text.ACT_USE_FRIEND or Text.ACT_CREATE)
+            if not Core.FEATURES.soulstoneDirectCast then Tips.Click(tooltip, "right", Text.ACT_CREATE) end
             if ritual then Tips.Click(tooltip, "shift", SpellName(ritual) or "?") end
             if button:GetAttribute("shift-type2") == "none" then
                 Tips.Click(tooltip, "shiftRight", Text.ACT_SUMMON_QUEUE)
@@ -699,7 +714,7 @@ local function CreateStoneButton(kind)
                 if not Core.HighestKnown(Core.SPELLS.ritualOfSummoning, Buttons.IsKnown) then return nil end
                 return "ritualOfSummoning", "target"
             end
-            if IsModifierKeyDown() or not held.soulstone then return nil end
+            if IsModifierKeyDown() or not Stones.HasSoulstone() then return nil end
             if ns.SoulstoneShortcut and (ns.SoulstoneShortcut.Opens(button)
                 or ns.SoulstoneShortcut.WouldHold("target")) then return nil end
             return "soulstone", "friend"
@@ -752,6 +767,7 @@ end
 
 Buttons.OnRefresh(function()
     for _, kind in ipairs(Buttons.STONE_KINDS) do SetStoneActions(kind) end
+    if not weaponSlot then return end
     local fire, spell = stoneButtons.firestone, stoneButtons.spellstone
     weaponSlot.wanted = fire.wanted or spell.wanted or Stones.MainHandEnchanted()
     local current = equipped.firestone and "firestone" or equipped.spellstone and "spellstone"
@@ -973,13 +989,15 @@ local function CreateAll(frame)
     sphere = frame
     header = CreateFrame("Frame", "NecrosisOGButtonHeader", UIParent, "SecureHandlerBaseTemplate")
     CreateSphereButton()
-    weaponSlot = CreateFrame("Frame", "NecrosisOGWeaponStoneButton", sphere)
-    weaponSlot:SetSize(Core.BUTTON_SIZE, Core.BUTTON_SIZE)
-    Buttons.AddSlot("weaponStone", weaponSlot)
+    if STONES.firestone or STONES.spellstone then
+        weaponSlot = CreateFrame("Frame", "NecrosisOGWeaponStoneButton", sphere)
+        weaponSlot:SetSize(Core.BUTTON_SIZE, Core.BUTTON_SIZE)
+        Buttons.AddSlot("weaponStone", weaponSlot)
+    end
     for _, kind in ipairs(Buttons.STONE_KINDS) do CreateStoneButton(kind) end
     CreateSummonDialog()
-    CreateReplaceDialog("firestone")
-    CreateReplaceDialog("spellstone")
+    if STONES.firestone then CreateReplaceDialog("firestone") end
+    if STONES.spellstone then CreateReplaceDialog("spellstone") end
     ns.Fire(creators, sphere, header)
     created = true
     Buttons.UpdateStones()
@@ -1161,13 +1179,16 @@ handlers.UPDATE_MACROS = function()
     Buttons.SyncFocusMacros()
 end
 
-handlers.PLAYER_ENTERING_WORLD = function()
+local function ScheduleMacrosReady()
+    if macrosReady then return end
     C_Timer.After(2, function()
         macrosReady = true
         Buttons.SyncFocusMacros()
         WarnCharacterMacrosFull()
     end)
 end
+
+handlers.PLAYER_ENTERING_WORLD = ScheduleMacrosReady
 
 handlers.PLAYER_REGEN_ENABLED = function()
     warnedDrag = false
@@ -1204,6 +1225,7 @@ events:SetScript("OnEvent", function(_, event, ...) handlers[event](...) end)
 table.insert(ns.onSphere, function(frame)
     HookUnitMenus()
     for name in pairs(handlers) do events:RegisterEvent(name) end
+    ScheduleMacrosReady()
     if InCombat() then
         waitingSphere = frame
         ns.Print(Text.BUTTONS_AFTER_COMBAT)

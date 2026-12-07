@@ -23,7 +23,7 @@ local _, ns = ...
 local Core = ns.Core
 
 ns.ReleaseNotes = {
-    version = "3.0.1",
+    version = "3.0.4",
     featureVersion = "3.0.0",
     intro = "NEWS_INTRO",
     fixes = {
@@ -33,6 +33,9 @@ ns.ReleaseNotes = {
             { "NEWS_FIX_ALERTS", "NEWS_FIX_ALERTS_BODY" },
             { "NEWS_FIX_ANIM", "NEWS_FIX_ANIM_BODY" },
             { "NEWS_FIX_ROTATION", "NEWS_FIX_ROTATION_BODY" },
+        } },
+        { version = "3.0.4", rows = {
+            { "NEWS_FIX_SMART_ROTATION", "NEWS_FIX_SMART_ROTATION_BODY" },
         } },
     },
     highlights = {

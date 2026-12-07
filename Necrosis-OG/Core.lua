@@ -23,6 +23,26 @@ local _, ns = ...
 local Core = {}
 ns.Core = Core
 
+Core.EDITION = "forever"
+Core.FEATURES = {
+    bagShards = true,
+    threatRing = true,
+    firestone = true,
+    spellstone = true,
+    raidAssign = true,
+    practice = true,
+    smartRotation = true,
+    wrackHelper = true,
+    plainDotGlow = true,
+    soulwell = false,
+    soulstoneDirectCast = false,
+    partialShards = false,
+    specTrackList = false,
+    foodFallbackByName = false,
+}
+
+function Core.IsRetail() return Core.EDITION == "retail" end
+
 Core.DEFAULTS = {
     version = 38,
     locked = false,
@@ -366,8 +386,21 @@ end
 Core.MEDIA_PATH = "Interface\\AddOns\\Necrosis-OG\\Media\\"
 
 Core.SKIN_LIST = { "Rose", "Bleu", "Orange", "Turquoise", "Violet1", "Violet2", "666", "X" }
-Core.SKINS = {}
-for _, skin in ipairs(Core.SKIN_LIST) do Core.SKINS[skin] = true end
+
+function Core.BuildDerivedCore()
+    Core.SKINS = {}
+    for _, skin in ipairs(Core.SKIN_LIST) do Core.SKINS[skin] = true end
+end
+
+Core.BuildDerivedCore()
+
+function Core.BuildDerived()
+    if Core.BuildDerivedCore then Core.BuildDerivedCore() end
+    if Core.BuildDerivedSpells then Core.BuildDerivedSpells() end
+    if Core.BuildDerivedLayout then Core.BuildDerivedLayout() end
+    if Core.BuildDerivedBars then Core.BuildDerivedBars() end
+end
+
 Core.DEFAULT_SKIN = "Rose"
 Core.SHARD_TEXTURE_MAX = 32
 

@@ -43,6 +43,7 @@ local function MarkSeen()
 end
 
 function News.Available()
+    if Core.IsRetail() then return false end
     return (draft or release.version == ns.Version() or Core.NewerRelease(ns.Version(), release.version)) and #release.highlights > 0
 end
 

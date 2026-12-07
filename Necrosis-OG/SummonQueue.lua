@@ -201,6 +201,11 @@ end
 local function Shards()
     if demo then return demo.shards end
     if ns.debugGroup then return ns.debugGroup.shards end
+    if not Core.FEATURES.bagShards and ns.Shards and ns.Shards.Count then
+        local count = ns.Shards.Count()
+        if type(count) == "number" then return count end
+        return ns.Shards.LastKnown and ns.Shards.LastKnown() or 0
+    end
     local count = Plain(C_Item and C_Item.GetItemCount, Core.SOUL_SHARD_ITEM)
     return type(count) == "number" and count or 0
 end

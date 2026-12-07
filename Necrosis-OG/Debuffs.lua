@@ -465,7 +465,7 @@ local function NewFocusIcon(header, def)
     frame:SetSize(Core.FOCUS_ICON, Core.FOCUS_ICON)
     item.frame = frame
     local idle = frame
-    if def.key == "deathCoil" then
+    if def.key == "deathCoil" or def.key == "mortalCoil" then
         idle = CreateFrame("Frame", nil, frame)
         idle:SetAllPoints(frame)
         idle:SetFrameLevel(frame:GetFrameLevel())
@@ -1335,7 +1335,7 @@ end
 
 -- remember own casts on enemies
 local function OnCast(spellID, unit)
-    if unit ~= "pet" and KnowsFamily(Core.DEMONIC_BRAND_TALENT) then
+    if unit ~= "pet" and #(Core.SPELLS.demonicBrand or {}) > 0 and KnowsFamily(Core.DEMONIC_BRAND_TALENT) then
         local name = SpellName(spellID)
         if name and name == SpellName(Core.SEARING_PAIN) then spellID = Core.SPELLS.demonicBrand[1] end
     end
@@ -1414,7 +1414,7 @@ local function CreateFocusList()
     for _, def in ipairs(Core.FOCUS_ICONS) do
         local item = NewFocusIcon(header, def)
         list.items[#list.items + 1] = item
-        if def.key == "deathCoil" then list.deathCoil = item end
+        if def.key == "deathCoil" or def.key == "mortalCoil" then list.deathCoil = item end
     end
     return list
 end
@@ -1563,7 +1563,8 @@ table.insert(ns.onSpellsChanged, function() if created then Arrange() end end)
 handlers.UNIT_SPELLCAST_SUCCEEDED = function(unit, _, spellID)
     if (unit ~= "player" and unit ~= "pet") or IsSecret(spellID) or type(spellID) ~= "number" then return end
     OnCast(spellID, unit)
-    if unit == "player" and Core.FocusIconOfSpell(spellID) == "deathCoil" then
+    local castKey = unit == "player" and Core.FocusIconOfSpell(spellID)
+    if castKey == "deathCoil" or castKey == "mortalCoil" then
         UpdateFocusCooldown()
         if C_Timer and C_Timer.After then C_Timer.After(0.3, UpdateFocusCooldown) end
     end
@@ -1703,7 +1704,7 @@ local function StartDemoData()
                 ApplyFocusFlash(item)
                 if item.cooldown then
                     local span = ns.Durations.New()
-                    local cooldown = Core.DEMO.deathCoilCooldown
+                    local cooldown = Core.DEMO.deathCoilCooldown or length
                     ns.Durations.Set(span, now, cooldown)
                     DrawFocusCooldown(item, span)
                     ns.DemoAt(now + cooldown, function() ClearFocusCooldown(item.cooldown) end)
@@ -1762,8 +1763,8 @@ table.insert(ns.onDemo, function(on)
     if not created then return end
     if on then
         CreateDemoParts()
-        local coil = lists.focus.deathCoil
-        if coil.cooldown then ClearFocusCooldown(coil.cooldown) end
+        local coil = lists.focus and lists.focus.deathCoil
+        if coil and coil.cooldown then ClearFocusCooldown(coil.cooldown) end
     end
     Arrange()
 end)

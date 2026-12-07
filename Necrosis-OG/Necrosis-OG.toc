@@ -12,7 +12,7 @@
 ## Notes-zhCN: 一个经典球体。术士的必备工具。
 ## Category: Class
 ## IconTexture: Interface\AddOns\Necrosis-OG\Media\UI\AddonIcon
-## Version: 3.0.1
+## Version: 3.0.4
 ## X-License: GPL-2.0-or-later
 ## X-Discord-Icon: Discord glyph from Font Awesome Free (https://fontawesome.com/icons/discord), rasterised under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 ## X-Website: https://github.com/reckhou/Necrosis-OG

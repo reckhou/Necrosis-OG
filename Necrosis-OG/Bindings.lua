@@ -25,11 +25,12 @@ local SpellName, InCombat = ns.Game.SpellName, ns.Game.InCombat
 local Bindings = {}
 ns.Bindings = Bindings
 
-local entries = {
+local ALL_ENTRIES = {
     { key = "banish", spell = "banish", macro = true },
     { key = "enslaveDemon", spell = "enslaveDemon", macro = true },
     { key = "fear", spell = "fear", macro = true },
     { key = "deathCoil", spell = "deathCoil", macro = true },
+    { key = "mortalCoil", spell = "mortalCoil", macro = true },
     { key = "seduction", spell = "seduction", macro = true },
     { key = "sacrifice", spell = "sacrifice", macro = true },
     { key = "healthstone", label = "BIND_HEALTHSTONE" },
@@ -44,6 +45,21 @@ local entries = {
     { key = "shadowWard", spell = "shadowWard" },
     { key = "lastBane", label = "BIND_LAST_BANE" },
 }
+local ALLOWED_EXTRA = { soulstone = true, mount = true }
+local MACRO_SET = Core.ToSet(Core.MACRO_ROW)
+local entries = {}
+for _, entry in ipairs(ALL_ENTRIES) do
+    local hasMacro = not entry.macro or MACRO_SET[entry.key]
+    local hasSpell = not entry.spell or #(Core.SPELLS[entry.spell] or {}) > 0
+    local allowed = (entry.key == "mark" and Core.FEATURES.raidAssign)
+        or (entry.key == "lastBane" and #(Core.BANE_KEYS or {}) > 0)
+        or (entry.key == "healthstone" and MACRO_SET.healthstone)
+        or (entry.key == "hearthstone" and MACRO_SET.hearthstone)
+        or ALLOWED_EXTRA[entry.key]
+        or (entry.spell and hasMacro and hasSpell)
+    if allowed and hasMacro and hasSpell then entries[#entries + 1] = entry end
+end
+
 local buttons = {}
 
 local function Name(key) return "NecrosisOGBinding_" .. key end
@@ -95,11 +111,11 @@ Buttons.OnCreate(function()
     handlers.healthstone = function(button, mouse) Buttons.PrepareTrade(button, mouse, true) end
     handlers.soulstone = function(button)
         if not InCombat() then
-            button:SetAttribute("macrotext1", StoneMacro("soulstone"))
+            button:SetAttribute("macrotext1", Core.FEATURES.soulstoneDirectCast and Stones.UseMacro("soulstone")
+                or StoneMacro("soulstone"))
             if ns.SoulstoneShortcut and ns.SoulstoneShortcut.HoldFarUse(button, "target", "macrotext1") then return end
         end
-        local held = Stones.State()
-        if held.soulstone and ns.Speech then ns.Speech.Speak("soulstone", "friend") end
+        if Stones.HasSoulstone() and ns.Speech then ns.Speech.Speak("soulstone", "friend") end
     end
     buttons.soulstone:SetScript("PostClick", function(self)
         if ns.SoulstoneShortcut then ns.SoulstoneShortcut.ReleaseFarUse(self) end
@@ -126,8 +142,10 @@ Buttons.OnRefresh(function()
     for _, entry in ipairs(entries) do
         local button, key = buttons[entry.key], entry.key
         local actions
-        if key == "healthstone" or key == "soulstone" then
+        if key == "healthstone" or (key == "soulstone" and not Core.FEATURES.soulstoneDirectCast) then
             actions = { type1 = "macro", spell1 = false, macrotext1 = StoneMacro(key) }
+        elseif key == "soulstone" then
+            actions = { type1 = "macro", spell1 = false, macrotext1 = Stones.UseMacro("soulstone") }
         elseif entry.macro then
             local body = Buttons.MacroBody(key)
             actions = body and { type1 = "macro", spell1 = false, macrotext1 = body } or Buttons.CastActions(nil)

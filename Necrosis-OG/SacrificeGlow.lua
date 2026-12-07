@@ -40,10 +40,10 @@ local function SwitchedOn(key)
     return ns.db.alerts.glows.on ~= false and ns.db.alerts[key .. "On"] ~= false
 end
 
-local function SacrificeName() return Game.SpellName(Core.SPELLS.sacrifice[1]) end
+local function SacrificeName() return Core.SPELLS.sacrifice[1] and Game.SpellName(Core.SPELLS.sacrifice[1]) or nil end
 
 local function IsSacrifice(id)
-    if type(id) ~= "number" or IsSecret(id) then return false end
+    if #(Core.SPELLS.sacrifice or {}) == 0 or type(id) ~= "number" or IsSecret(id) then return false end
     for _, each in ipairs(Core.SPELLS.sacrifice) do
         if each == id then return true end
     end
@@ -64,7 +64,7 @@ local function SlotSpell(slot)
         if FUNNEL_RANKS[id] then return "healthFunnel" end
         if IsSacrifice(id) then return "sacrifice" end
     end
-    if kind == "macro" and ActionText(slot) == Core.PET_MACROS.sacrifice then return "sacrifice" end
+    if Core.PET_MACROS.sacrifice and kind == "macro" and ActionText(slot) == Core.PET_MACROS.sacrifice then return "sacrifice" end
 end
 
 -- all button on bars which cast sacrifice or health funnel

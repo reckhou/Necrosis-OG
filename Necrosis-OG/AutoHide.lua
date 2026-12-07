@@ -155,7 +155,13 @@ Buttons.OnCreate(function()
             local entry = { frame = frame, mice = {}, alpha = 1, idle = 0 }
             entries[#entries + 1] = entry
             local areas = { frame }
-            if slot == "weaponStone" then areas = { (Buttons.Stone("firestone")), (Buttons.Stone("spellstone")) } end
+            if slot == "weaponStone" then
+                areas = {}
+                for _, kind in ipairs({ "firestone", "spellstone" }) do
+                    local stone = Buttons.Stone(kind)
+                    if stone then areas[#areas + 1] = stone end
+                end
+            end
             for _, area in ipairs(areas) do
                 Hover(area, function(on) entry.mice[area] = on or nil end)
             end

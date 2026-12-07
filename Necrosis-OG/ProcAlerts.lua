@@ -28,22 +28,7 @@ ns.ProcAlerts = ProcAlerts
 
 local CHECK_EVERY = 0.2
 
-local PROCS = {
-    { key = "shadowTrance", spells = "shadowBolt", icons = { Core.SHADOW_TRANCE_ID, Core.SPELLS.shadowBolt[1] },
-        sound = "ShadowTrance", glows = true, talent = Core.NIGHTFALL_TALENTS, buff = Core.PROC_BUFFS.shadowTrance },
-    { key = "decimation", spells = "soulFire", needsSpell = true, icons = { Core.SPELLS.soulFire[1] }, glows = true,
-        talent = { Core.DECIMATION_TALENT }, kit = { "ALARM_CLOCK_WARNING_3", 12889 }, buff = Core.PROC_BUFFS.decimation },
-    { key = "amplifyCurse", spells = "amplifyCurse", icons = { Core.SPELLS.amplifyCurse[1] }, mute = true },
-    { key = "revelation", icons = Core.PROC_BUFFS.revelation, mute = true, buff = Core.PROC_BUFFS.revelation,
-        aura = true },
-    { key = "shadowVulnerability", icons = { Core.SHADOW_VULNERABILITY.debuff[1], Core.SPELLS.shadowBolt[1] },
-        mute = true, game = "target", talent = Core.SHADOW_VULNERABILITY.talent },
-    { key = "shadowFlameShadow", switch = "shadowAndFlame", snf = "shadow", icons = Core.SPELLS.conflagrate, mute = true,
-        noTime = true, talent = Core.SHADOW_AND_FLAME.talent },
-    { key = "shadowFlameFire", switch = "shadowAndFlame", snf = "fire", icons = Core.SPELLS.shadowburn, mute = true,
-        noTime = true, talent = Core.SHADOW_AND_FLAME.talent },
-    { key = "antiFear", picture = "AntiFearImmune-01", ring = "AntiFearImmune", sound = "Fear" },
-}
+local PROCS = Core.PROCS
 ProcAlerts.PROCS = PROCS
 local BY_KEY = {}
 for _, proc in ipairs(PROCS) do BY_KEY[proc.key] = proc end
@@ -58,11 +43,11 @@ local usual = {}
 local glowSeen = {}
 local reading
 local amplifyEnd
-local AMPLIFY = Core.ToSet(Core.SPELLS.amplifyCurse)
+local AMPLIFY = Core.ToSet(Core.SPELLS.amplifyCurse or {})
 local GLOW_SPELLS = {}
 for _, proc in ipairs(PROCS) do
     if proc.glows then
-        for _, id in ipairs(Core.SPELLS[proc.spells]) do GLOW_SPELLS[id] = proc end
+        for _, id in ipairs(Core.SPELLS[proc.spells] or {}) do GLOW_SPELLS[id] = proc end
     end
 end
 
@@ -123,7 +108,27 @@ local function ShowTime(key, start, length)
     ns.Durations.ShowText(time.binding, time.span)
 end
 
-local function ReadAura(aura) return aura.duration, aura.expirationTime end
+local function NewStackText(parent)
+    local text = parent:CreateFontString(nil, "OVERLAY", ns.Durations.TimeFont(math.max(10, Core.ALERT_TIME_SIZE - 2)))
+    text:SetJustifyH("RIGHT")
+    text:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -4, 4)
+    text:SetTextColor(1, 1, 1, 1)
+    text:Hide()
+    return text
+end
+
+local function ShowStacks(key, count)
+    local item = icons[key]
+    if not (item and item.stacks) then return end
+    if type(count) == "number" and count > 1 then
+        item.stacks:SetText(tostring(count))
+        item.stacks:Show()
+    else
+        item.stacks:Hide()
+    end
+end
+
+local function ReadAura(aura) return aura.duration, aura.expirationTime, aura.applications end
 
 -- start and length of proc buff, nil if hidden
 local function ReadBuff(proc)
@@ -135,17 +140,19 @@ local function ReadBuff(proc)
         if type(aura) == "table" then break end
     end
     if type(aura) ~= "table" then return nil end
-    local ok, length, ending = pcall(ReadAura, aura)
+    local ok, length, ending, stacks = pcall(ReadAura, aura)
     if not ok or IsSecret(length) or IsSecret(ending) then return nil end
     if type(length) ~= "number" or type(ending) ~= "number" or length <= 0 then return nil end
-    return ending - length, length
+    local appCount = (not IsSecret(stacks) and type(stacks) == "number") and stacks or nil
+    return ending - length, length, appCount
 end
 
 local function TimeFromBuff(proc)
-    local start, length = ReadBuff(proc)
+    local start, length, appCount = ReadBuff(proc)
     if not start then return false end
     ns.db.alerts.lengths[proc.key] = length
     ShowTime(proc.key, start, length)
+    if proc.stacks then ShowStacks(proc.key, appCount) end
     return true
 end
 
@@ -158,11 +165,17 @@ end
 -- in combat game draw the buff icon itself
 local fighting = false
 
-local AURA_SPECS = {
-    { key = "revelation", unit = "player", filter = "HELPFUL", ids = Core.PROC_BUFFS.revelation, candidate = {} },
-    { key = "shadowVulnerability", unit = "target", filter = "HARMFUL", ids = Core.SHADOW_VULNERABILITY.debuff,
-        candidate = { isFromPlayerOrPlayerPet = true } },
-}
+local AURA_SPECS = {}
+for _, proc in ipairs(PROCS) do
+    if proc.aura and #(proc.buff or {}) > 0 then
+        AURA_SPECS[#AURA_SPECS + 1] = { key = proc.key, unit = "player", filter = "HELPFUL",
+            ids = proc.buff, candidate = {}, stacks = proc.stacks }
+    elseif proc.game == "target" and #(Core.SHADOW_VULNERABILITY.debuff or {}) > 0 then
+        AURA_SPECS[#AURA_SPECS + 1] = { key = proc.key, unit = "target", filter = "HARMFUL",
+            ids = Core.SHADOW_VULNERABILITY.debuff, candidate = { isFromPlayerOrPlayerPet = true }, stacks = proc.stacks }
+    end
+end
+
 local auraIcons = {}
 
 local function EnumValue(group, key, fallback)
@@ -191,6 +204,10 @@ local function DressAuraButton(spec, button)
     local curve = ns.Durations.ColourCurve(Core.TimeFlashPoints())
     if curve then options.textColor = { curve = curve, property = ns.Durations.RemainingProperty() } end
     if not Call(button, "SetDurationText", text, options) then Call(button, "SetDurationText", text) end
+    if spec.stacks then
+        local stackText = NewStackText(button)
+        Call(button, "SetApplicationCount", stackText)
+    end
 end
 
 local function NewAuraIcon(parent, spec)
@@ -308,13 +325,15 @@ local function RefreshAll()
     Bars.Layout(bar)
     local shownCount = 0
     for _, item in ipairs(bar.items) do
-        if not (item.key == "revelation" and fighting) and item.ready and item.wanted then shownCount = shownCount + 1 end
+        local def = BY_KEY[item.key]
+        if not (def and def.aura and fighting) and item.ready and item.wanted then shownCount = shownCount + 1 end
     end
     local quiet = not ns.demoData and not previewKey
     local slot = 0
     for _, spec in ipairs(AURA_SPECS) do
-        local wanted = IconOn(spec.key) and quiet and (spec.key == "revelation" and fighting
-            or spec.key ~= "revelation" and not ns.placing)
+        local isPlayerAura = BY_KEY[spec.key] and BY_KEY[spec.key].aura == true
+        local wanted = IconOn(spec.key) and quiet and (isPlayerAura and fighting
+            or not isPlayerAura and not ns.placing)
         PlaceAuraIcon(spec, wanted, (shownCount > 0 and (shownCount + 1) / 2 or 0) + slot)
         if wanted then slot = slot + 1 end
     end
@@ -402,7 +421,10 @@ local function SetActive(proc, on, silent)
     active[proc.key] = on or nil
     if on and not silent and IconOn(proc.key) then PlayAlertSound(proc) end
     if on and proc.buff then StartProcTime(proc) end
-    if not on and not demoOn[proc.key] then HideTime(proc.key) end
+    if not on and not demoOn[proc.key] then
+        HideTime(proc.key)
+        ShowStacks(proc.key, nil)
+    end
     RefreshAll()
 end
 
@@ -425,6 +447,14 @@ local TIPS = {
     shadowVulnerability = function() return Text.TIP_PROC_SHADOW_VULNERABILITY end,
     shadowFlameShadow = function() return string.format(Text.TIP_PROC_SHADOW_FLAME, SpellName(Core.SPELLS.conflagrate[1]) or "?") end,
     shadowFlameFire = function() return string.format(Text.TIP_PROC_SHADOW_FLAME, SpellName(Core.SPELLS.shadowburn[1]) or "?") end,
+    demonicCore = function()
+        return string.format(Text.TIP_PROC_DEMONIC_CORE, SpellName(Core.SPELLS.demonbolt[1]) or "?")
+    end,
+    backdraft = function() return Text.TIP_PROC_BACKDRAFT end,
+    ruination = function() return Text.TIP_PROC_RUINATION end,
+    fiendishCruelty = function() return Text.TIP_PROC_FIENDISH_CRUELTY end,
+    demonicArt = function() return Text.TIP_PROC_DEMONIC_ART end,
+    crashingChaos = function() return Text.TIP_PROC_CRASHING_CHAOS end,
 }
 
 local function CreateIcon(proc)
@@ -442,16 +472,17 @@ local function CreateIcon(proc)
     Bars.SetRing(item, proc.ring or proc.key)
     icons[proc.key] = item
     if proc.key ~= "antiFear" and not proc.noTime then AddTime(item) end
+    if proc.stacks then item.stacks = NewStackText(item.face) end
 end
 
 function ProcAlerts.Check(silent)
     silent = silent == true
-    if not glowSeen.shadowTrance and NeedsProc("shadowTrance") then
+    if BY_KEY.shadowTrance and not glowSeen.shadowTrance and NeedsProc("shadowTrance") then
         local bolt = Known("shadowBolt")
         local boltTime = bolt and CastTime(bolt)
         if boltTime ~= nil then SetActive(BY_KEY.shadowTrance, boltTime == 0, silent) end
     end
-    if not glowSeen.decimation and NeedsProc("decimation") then
+    if BY_KEY.decimation and not glowSeen.decimation and NeedsProc("decimation") then
         local fire = Known("soulFire")
         local fireTime = fire and CastTime(fire)
         if fireTime ~= nil then
@@ -501,7 +532,16 @@ end
 local function CheckAuras()
     if fighting then return end
     for _, proc in ipairs(PROCS) do
-        if proc.aura then SetActive(proc, ReadBuff(proc) ~= nil) end
+        if proc.aura then
+            local start, length, appCount = ReadBuff(proc)
+            local was = active[proc.key] == true
+            SetActive(proc, start ~= nil)
+            if start ~= nil and was then
+                ns.db.alerts.lengths[proc.key] = length
+                ShowTime(proc.key, start, length)
+                if proc.stacks then ShowStacks(proc.key, appCount) end
+            end
+        end
     end
 end
 
@@ -565,14 +605,14 @@ end
 
 local function EndAmplify()
     amplifyEnd.Cancel(1)
-    SetActive(BY_KEY.amplifyCurse, false)
+    if BY_KEY.amplifyCurse then SetActive(BY_KEY.amplifyCurse, false) end
 end
 
 -- amplify curse show from cast until curse cast
 local function OnPlayerSpell(spellID)
     if IsSecret(spellID) or type(spellID) ~= "number" then return end
     if SNF_CASTS[spellID] then OnSnfCast(SNF_CASTS[spellID]) end
-    if AMPLIFY[spellID] then
+    if AMPLIFY[spellID] and BY_KEY.amplifyCurse then
         local length = Core.ParseSpellLength(Plain(C_Spell.GetSpellDescription, spellID))
         if length then amplifyEnd.At(1, GetTime() + length) else amplifyEnd.Cancel(1) end
         SetActive(BY_KEY.amplifyCurse, true)
@@ -662,12 +702,16 @@ table.insert(ns.onDemoData, function(on)
     ProcAlerts.StopPreview()
     for key in pairs(demoOn) do
         demoOn[key] = nil
-        if not active[key] then HideTime(key) end
+        if not active[key] then
+            HideTime(key)
+            ShowStacks(key, nil)
+        end
     end
     if on then
         local step = 0
         ns.DemoEvery(Core.DEMO.procStep, function()
             local shown = Core.DemoProcsOn(step, Core.DEMO.procs)
+            local stacks = Core.DEMO.procStacks
             for _, proc in ipairs(PROCS) do
                 local came = shown[proc.key] and not demoOn[proc.key] and IconOn(proc.key)
                 local went = demoOn[proc.key] and not shown[proc.key]
@@ -675,8 +719,12 @@ table.insert(ns.onDemoData, function(on)
                 if came then
                     PlayAlertSound(proc)
                     ShowTime(proc.key, GetTime(), DEMO_LENGTH)
+                    if proc.stacks then ShowStacks(proc.key, stacks and stacks[proc.key]) end
                 end
-                if went and not active[proc.key] then HideTime(proc.key) end
+                if went and not active[proc.key] then
+                    HideTime(proc.key)
+                    ShowStacks(proc.key, nil)
+                end
             end
             step = step + 1
             RefreshAll()
@@ -707,7 +755,13 @@ ProcAlerts.DemoOn = function() return demoOn end
 ProcAlerts.GlowSeen = function() return glowSeen end
 ProcAlerts.Reading = function() return reading ~= nil end
 ProcAlerts.Time = function(key) return icons[key] and icons[key].time end
-ProcAlerts.AuraIcon = function(key) return auraIcons[key or "revelation"] end
+ProcAlerts.AuraIcon = function(key)
+    if key then return auraIcons[key] end
+    if auraIcons.revelation then return auraIcons.revelation end
+    local spec = AURA_SPECS[1]
+    return spec and auraIcons[spec.key] or nil
+end
+
 ProcAlerts.SnfState = function() return snf end
 
 ns.OnSetting({ "procBar.on", "procBar.scale", "procBar.spacing", "alerts.glows",

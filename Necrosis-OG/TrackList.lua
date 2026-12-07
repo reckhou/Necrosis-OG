@@ -29,8 +29,11 @@ local applying = false
 
 function TrackList.ActiveSlot()
     local info = C_SpecializationInfo
-    local slot = type(info) == "table" and Plain(info.GetActiveSpecGroup) or nil
-    if Core.IsNumber(slot) and slot >= 1 and slot == math.floor(slot) then return slot end
+    if type(info) == "table" then
+        local reader = Core.FEATURES.specTrackList and info.GetSpecialization or info.GetActiveSpecGroup
+        local slot = Plain(reader)
+        if Core.IsNumber(slot) and slot >= 1 and slot == math.floor(slot) then return slot end
+    end
     return 1
 end
 
@@ -44,7 +47,15 @@ end
 
 function TrackList.SyncSlot()
     if not ns.db or not ns.db.timers then return false end
-    local changed, replaced = Core.SwapTrackSlot(ns.db.timers, TrackList.ActiveSlot())
+    local slot = TrackList.ActiveSlot()
+    local changed, replaced = Core.SwapTrackSlot(ns.db.timers, slot)
+    if Core.FEATURES.specTrackList and changed and not replaced and Core.RETAIL_SPEC_DEFAULTS
+        and Core.RETAIL_SPEC_DEFAULTS[slot] then
+        local seed = Core.RETAIL_SPEC_DEFAULTS[slot]
+        ns.db.timers.trackOff = Core.Copy(seed.trackOff)
+        ns.db.timers.trackOrder = Core.Copy(seed.trackOrder)
+        replaced = true
+    end
     if replaced then Announce() end
     if changed then ns.SetSetting("timers.slot", ns.db.timers.slot) end
     return replaced
@@ -57,7 +68,7 @@ local function KnowsWrack()
 end
 
 function TrackList.CheckWrack()
-    if not ns.db or not ns.db.timers then return end
+    if not Core.FEATURES.wrackHelper or not ns.db or not ns.db.timers then return end
     local helper = ns.db.timers.wrackHelper
     local running = KnowsWrack() and (type(helper) ~= "table" or helper.on ~= false)
     local result = Core.WrackRuleStep(ns.db.timers, running)
@@ -81,13 +92,20 @@ end
 
 local events = CreateFrame("Frame")
 events:SetScript("OnEvent", function(_, event)
-    if event == "ACTIVE_TALENT_GROUP_CHANGED" or event == "PLAYER_ENTERING_WORLD" then TrackList.SyncSlot() end
+    if event == "ACTIVE_TALENT_GROUP_CHANGED" or event == "PLAYER_SPECIALIZATION_CHANGED"
+        or event == "PLAYER_ENTERING_WORLD" then
+        TrackList.SyncSlot()
+    end
     CheckSoon()
 end)
 
 table.insert(ns.onSphere, function()
-    events:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED")
-    events:RegisterEvent("PLAYER_TALENT_UPDATE")
+    if Core.FEATURES.specTrackList then
+        events:RegisterUnitEvent("PLAYER_SPECIALIZATION_CHANGED", "player")
+    else
+        events:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED")
+        events:RegisterEvent("PLAYER_TALENT_UPDATE")
+    end
     events:RegisterEvent("PLAYER_ENTERING_WORLD")
     TrackList.SyncSlot()
 end)

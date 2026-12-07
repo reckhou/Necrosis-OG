@@ -71,8 +71,7 @@ local attached = {}
 -- if left click open the list now
 function Shortcut.Armed()
     if ns.debugGroup then return true end
-    local held = Stones.State()
-    return held.soulstone ~= nil and Stones.InGroup()
+    return Stones.HasSoulstone() and Stones.InGroup()
 end
 
 function Shortcut.Mode()
@@ -98,7 +97,7 @@ local function IsSelf(name) return Core.SamePlayer(name, Stones.UnitFullName("pl
 local function IsFar(ok, inRange) return ok and not IsSecret(inRange) and inRange == false end
 
 local function WouldHold(unit)
-    if InCombat() or not Stones.State().soulstone then return false end
+    if InCombat() or not Stones.HasSoulstone() then return false end
     if unit == nil or unit == "target" then return IsFar(ns.RangeCover.SoulstoneOnTarget()) end
     return IsFar(ns.RangeCover.StoneReaches(unit))
 end
@@ -246,7 +245,7 @@ local function RowPreClick(row, mouse)
     end
     local start, duration, hidden = Stones.Cooldown("soulstone")
     local ready = not hidden and Core.CooldownLeft(start, duration, GetTime()) == 0
-    if name and ready and Stones.State().soulstone and ns.Speech then ns.Speech.Speak("soulstone", "name", name) end
+    if name and ready and Stones.HasSoulstone() and ns.Speech then ns.Speech.Speak("soulstone", "name", name) end
 end
 
 local function RowPostClick(row, mouse)
@@ -254,7 +253,7 @@ local function RowPostClick(row, mouse)
     if mouse ~= "LeftButton" or not clicked then return end
     local held = clicked.held
     clicked = nil
-    if sentByClick or held or not Stones.State().soulstone then return end
+    if sentByClick or held or not Stones.HasSoulstone() then return end
     local start, duration, hidden = Stones.Cooldown("soulstone")
     local left = not hidden and Core.CooldownLeft(start, duration, GetTime()) or 0
     if left > 0 then ns.Banner(string.format(Text.SOULSTONE_ON_COOLDOWN, Core.CooldownText(left)), 1.0, 0.82, 0.0) end
@@ -345,6 +344,10 @@ local function NewRow(name, footer, parent)
 end
 
 local function ItemMacro(name, how)
+    if Core.FEATURES.soulstoneDirectCast then
+        local spell = ns.Game.SpellName(Core.SPELLS.createSoulstone[1])
+        return Core.SoulstoneDirectMacro(spell, name, how)
+    end
     local held = Stones.State()
     return Core.SoulstoneShortcutMacro(Stones.List("soulstone"), held.soulstone and held.soulstone.id, name, how,
         Stones.SoulstoneCreate(Core.HighestKnown(Core.SPELLS.createSoulstone, Buttons.IsKnown)))

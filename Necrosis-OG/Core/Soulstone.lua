@@ -151,6 +151,16 @@ function Core.SoulstoneShortcutMacro(items, firstId, name, how, create)
     return text
 end
 
+function Core.SoulstoneDirectMacro(spellName, name, how)
+    if type(spellName) ~= "string" or spellName == "" then return nil end
+    if how == "self" then return "/target player\n/cast [@player] " .. spellName end
+    if how == "target" then return "/cast [@target,help,nodead] " .. spellName end
+    if how == "friend" then return "/cast [@target,help,nodead][@player] " .. spellName end
+    if how == "me" then return "/cast [@player] " .. spellName end
+    if type(name) ~= "string" or name == "" then return nil end
+    return "/cleartarget\n/targetexact " .. name .. "\n/cast [@target,help,nodead] " .. spellName
+end
+
 function Core.SoulstoneMismatchWarning(inGroup, previous, castTarget, fromShortcut)
     if not inGroup or fromShortcut or type(previous) ~= "string" or previous == "" then return false end
     if type(castTarget) ~= "string" or castTarget == "" then return false end

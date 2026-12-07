@@ -32,7 +32,11 @@ Core.BUTTON_SIZE_MIN, Core.BUTTON_SIZE_MAX, Core.BUTTON_SIZE_STEP = 0.5, 2.0, 0.
 Core.BUTTON_RADIUS = 42 * 1.05
 Core.BUTTON_FIRST_ANGLE = 225
 
-Core.BUTTON_ANGLE_STEP = 360 / #Core.BUTTON_SLOTS  -- full circle share by all slot
+function Core.BuildDerivedLayout()
+    Core.BUTTON_ANGLE_STEP = 360 / #Core.BUTTON_SLOTS  -- full circle share by all slot
+end
+
+Core.BuildDerivedLayout()
 
 Core.ROTATION_MIN, Core.ROTATION_MAX, Core.ROTATION_STEP = 0, 360, 1
 Core.SPACING_MIN, Core.SPACING_MAX, Core.SPACING_STEP = 0.5, 2.0, 0.01

@@ -87,11 +87,11 @@ local AFTER_SPELL = Core.KEEP_SUMMON .. [[
 
 local MENUS = {
     demons = { list = Core.DEMON_MENU, art = "PetMenuButton", name = "NecrosisOGDemonsButton",
-        menuName = "NecrosisOGDemonsMenu", spell = "senseDemons" },
+        menuName = "NecrosisOGDemonsMenu", spell = #(Core.SPELLS.senseDemons or {}) > 0 and "senseDemons" or "imp" },
     utility = { list = Core.UTILITY_MENU, art = "BuffMenuButton", name = "NecrosisOGUtilityButton",
         menuName = "NecrosisOGUtilityMenu", classAtlas = "warlock" },
     curses = { list = Core.CURSE_MENU, art = "CurseMenuButton", name = "NecrosisOGCursesButton",
-        menuName = "NecrosisOGCursesMenu", spell = "deathCoil" },
+        menuName = "NecrosisOGCursesMenu", spell = #(Core.SPELLS.deathCoil or {}) > 0 and "deathCoil" or "curseOfWeakness" },
 }
 local MENU_KEYS = { "utility", "demons", "curses" }
 
@@ -120,7 +120,9 @@ local function LastCurse() return Last("curses", ns.db.buttons.lastCurse) end
 
 -- last utility spell cast, entry and spell id
 local function LastUtility()
-    if ns.db.buttons.lastUtility == Core.MenuEntryId(Core.UTILITY_WINDOW) then return Core.UTILITY_WINDOW end
+    if Core.UTILITY_WINDOW and ns.db.buttons.lastUtility == Core.MenuEntryId(Core.UTILITY_WINDOW) then
+        return Core.UTILITY_WINDOW
+    end
     local entry = Core.SphereClickEntry(ns.db.buttons.lastUtility)
     if entry and EntryOff("utility", entry) then return nil end
     local id = entry and Core.PickSpell(entry.keys, Buttons.IsKnown)
@@ -256,13 +258,18 @@ end
 local shaded = {}
 
 local cooldownLengths = {}
-local armourKeys = Core.CONTROL_BUTTONS.armour.spells
+local armourKeys = Core.CONTROL_BUTTONS.armour and Core.CONTROL_BUTTONS.armour.spells
 
 local BUFFS = {
-    [armourKeys[1]] = armourKeys,
     unendingBreath = { "unendingBreath" },
-    detectInvisibility = { "detectInvisibility" },
 }
+if armourKeys and armourKeys[1] then
+    BUFFS[armourKeys[1]] = armourKeys
+end
+
+if #(Core.SPELLS.detectInvisibility or {}) > 0 then
+    BUFFS.detectInvisibility = { "detectInvisibility" }
+end
 
 local function BuffDuration(keys)
     local auras = C_UnitAuras
@@ -482,7 +489,7 @@ local function MenuTooltip(key)
             Tips.Title(tooltip, Text.TIP_UTILITY_TITLE)
             Tips.Click(tooltip, "left", Text.ACT_OPEN_MENU)
             local entry, id = LastUtility()
-            if entry == Core.UTILITY_WINDOW then
+            if Core.UTILITY_WINDOW and entry == Core.UTILITY_WINDOW then
                 Tips.Click(tooltip, "right", Text.ACT_RAID_ASSIGNMENTS)
             elseif id and OpensQueue(entry.keys[1]) then
                 Tips.Click(tooltip, "right", Text.ACT_SUMMON_QUEUE)
@@ -521,7 +528,7 @@ local ShowRing = Buttons.ShowRing
 local function WearPicture(key)
     local button = menus[key].button
     local entry = LastEntry(key)
-    if entry == Core.UTILITY_WINDOW then
+    if Core.UTILITY_WINDOW and entry == Core.UTILITY_WINDOW then
         ShowRing(button, true)
         button.icon:SetTexture(Core.ASSIGN_MENU_ICON)
         button.icon:SetTexCoord(0.06, 0.94, 0.1, 0.98)
@@ -602,7 +609,7 @@ local function CreateMenu(key, sphere, header)
     local items = {}
     for i, entry in ipairs(def.list) do items[i] = CreateItem(menu, header, entry, key) end
     menus[key] = { button = button, menu = menu, items = items }
-    if key == "utility" then
+    if key == "utility" and Core.UTILITY_WINDOW then
         menus[key].windowItem = CreateWindowItem(menu, header)
         if ns.AssignWindow then ns.AssignWindow.Link(button) end
     end
@@ -666,7 +673,7 @@ local function RefreshMenu(key)
         if entry and OpensQueue(entry.keys[1]) then id = nil end
         local cast = Buttons.CastActions(id)
         Buttons.SetActions(state.button, { type2 = cast.type1, spell2 = cast.spell1, macrotext2 = cast.macrotext1,
-            opensAssign = entry == Core.UTILITY_WINDOW })
+            opensAssign = Core.UTILITY_WINDOW ~= nil and entry == Core.UTILITY_WINDOW })
     end
     if key == "demons" or key == "curses" then
         local last
