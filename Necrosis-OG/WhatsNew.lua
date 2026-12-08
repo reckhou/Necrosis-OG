@@ -263,6 +263,6 @@ table.insert(ns.onSphere, function()
         if not Core.NewerRelease(account.seen, nil) then MarkSeen() end
         return
     end
-    pending = (draft and not account.draftSeen) or (not draft and Core.NewerRelease(release.version, account.seen))
+    pending = (draft and not account.draftSeen) or (not draft and Core.NewerRelease(release.featureVersion, account.seen))
     if pending then C_Timer.After(1, TryShow) end
 end)

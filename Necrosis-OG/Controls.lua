@@ -271,9 +271,25 @@ local function AuraIds(def)
     return ids
 end
 
+-- true when game hide this aura now
+local function AuraRestricted(id)
+    if type(C_Secrets) ~= "table" then return false end
+    if type(C_Secrets.ShouldSpellAuraBeSecret) == "function" then
+        return Plain(C_Secrets.ShouldSpellAuraBeSecret, id) ~= false
+    end
+    if type(C_Secrets.ShouldAurasBeSecret) == "function" then
+        return Plain(C_Secrets.ShouldAurasBeSecret) ~= false
+    end
+    return false
+end
+
 local function FindFoodAura()
     if not (Core.FEATURES.foodFallbackByName and C_UnitAuras and type(C_UnitAuras.GetBuffDataByIndex) == "function") then
         return nil
+    end
+    if type(C_Secrets) == "table" and type(C_Secrets.ShouldAurasBeSecret) == "function"
+        and Plain(C_Secrets.ShouldAurasBeSecret) ~= false then
+        return nil, true
     end
     local names = {}
     for _, id in ipairs(Core.WELL_FED_NAME_SPELLS or {}) do
@@ -294,11 +310,17 @@ end
 -- true, false or nil when it hidden
 local function BuffOn(def)
     if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then return nil end
+    local restricted = false
     for _, id in ipairs(AuraIds(def)) do
-        local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
-        if not ok or IsSecret(aura) then return nil end
-        if type(aura) == "table" then return true, id end
+        if AuraRestricted(id) then
+            restricted = true
+        else
+            local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
+            if not ok or IsSecret(aura) then return nil end
+            if type(aura) == "table" then return true, id end
+        end
     end
+    if restricted then return nil end
     if def == Core.CONTROL_BUTTONS.food then
         local found, secret = FindFoodAura()
         if secret then return nil end
@@ -595,15 +617,21 @@ local seen = {}
 
 local function AuraEnd(def)
     if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then return nil end
+    local restricted = false
     for _, id in ipairs(AuraIds(def)) do
-        local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
-        if not ok or IsSecret(aura) then return nil end
-        if type(aura) == "table" then
-            local ending = Plain(function() return aura.expirationTime end)
-            if type(ending) == "number" and ending > 0 then return true, ending, "aura" end
-            return false
+        if AuraRestricted(id) then
+            restricted = true
+        else
+            local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
+            if not ok or IsSecret(aura) then return nil end
+            if type(aura) == "table" then
+                local ending = Plain(function() return aura.expirationTime end)
+                if type(ending) == "number" and ending > 0 then return true, ending, "aura" end
+                return false
+            end
         end
     end
+    if restricted then return nil end
     if def == Core.CONTROL_BUTTONS.food then
         local found, secret = FindFoodAura()
         if secret then return nil end
@@ -875,9 +903,9 @@ function UpdateShown()
             elseif combat and key == "soulLink" and button:GetAttribute("forced") == true then
                 want = missing ~= false and not castInFight[key]
             elseif combat then
-                want = button.showing ~= false and missing ~= false and not castInFight[key]
+                want = button.showing == true and missing ~= false and not castInFight[key]
             elseif missing == nil then
-                want = button.showing ~= false
+                want = button.showing == true
                 hidden = true
             else
                 want = missing or button.warning == true
@@ -1026,8 +1054,11 @@ local armedSacrifice
 
 local function Refresh()
     if not bar then return end
-    armedSacrifice = select(2, SacrificeOn())
-    RememberSacrifice(armedSacrifice)
+    local sacOn, sacAura = SacrificeOn()
+    if sacOn ~= nil then
+        armedSacrifice = sacAura
+        RememberSacrifice(armedSacrifice)
+    end
     local now = GetTime()
     for _, key in ipairs(Core.CONTROL_BUTTON_KEYS) do
         local def = Core.CONTROL_BUTTONS[key]
@@ -1163,7 +1194,9 @@ Buttons.OnCreate(function(_, header)
         end
         local auraChanged = event == "UNIT_AURA" or event == "ADDON_RESTRICTION_STATE_CHANGED"
             or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED"
-        if auraChanged and not InCombat() and select(2, SacrificeOn()) ~= armedSacrifice then
+        local sacOn, sacAura
+        if auraChanged and not InCombat() then sacOn, sacAura = SacrificeOn() end
+        if sacOn ~= nil and sacAura ~= armedSacrifice then
             Refresh()
         else
             UpdateShown()
