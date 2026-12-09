@@ -35,6 +35,7 @@ local BUTTON_BOTTOM = 14
 local ICON = 32
 local PICTURE = ICON
 local FOCUS_SIZE = ICON
+local WELCOME_EXTRA_HEIGHT = 40
 local BUTTON_ROW_GAP = 4
 local TEXT_LEFT = PICTURE + 12
 local SAMPLE_SHARDS = Core.FEATURES.bagShards and 16 or 4
@@ -169,13 +170,15 @@ end
 
 local function Create()
     card = CreateFrame("Frame", "NecrosisOGWelcomeFrame", UIParent)
-    local _, heading = ns.SettingsWindow.ClassicFrame(card, Text.SETTINGS_TITLE)
+    local _, heading = ns.SettingsWindow.ClassicFrame(card, Text.SETTINGS_TITLE, nil, WELCOME_EXTRA_HEIGHT)
     heading:SetText(Text.WELCOME_HEADING)
     card.heading = heading
     card:SetScript("OnDragStop", card.StopMovingOrSizing)
     PlaceCard()
 
     local page = ns.SettingsWindow.NewPage(card)
+    card.pageHeight = (page.GetHeight and page:GetHeight() or ns.SettingsWindow.PAGE_HEIGHT) + WELCOME_EXTRA_HEIGHT
+    if page.SetHeight then page:SetHeight(card.pageHeight) end
     card.page = page
     card.presets = {}
     local presetCount = #Core.LAYOUT_PRESET_ORDER
@@ -224,7 +227,7 @@ local function Create()
     card.focusSample = ns.Debuffs and ns.Debuffs.FocusSample and ns.Debuffs.FocusSample(page, FOCUS_SIZE) or nil
     card.missing = Line(page)
     card.missing:SetText(Lead(Text.SET_MISSING_TARGET, Text.WELCOME_MISSING))
-
+    card.targetSample = ns.TargetDebuffs and ns.TargetDebuffs.Sample and ns.TargetDebuffs.Sample(page, ICON) or nil
     card.blocks = {
         sphere = { line = card.sphere, picture = card.spherePicture },
         buttons = { line = card.buttons, under = card.buttonsRow, underHeight = PICTURE },
@@ -235,7 +238,7 @@ local function Create()
         fullPlus = { line = card.fullPlus },
         multi = { line = card.multi, under = card.sample, underHeight = Core.MULTI_BLOCK },
         focus = { line = card.focus, under = card.focusSample, underHeight = FOCUS_SIZE },
-        missing = { line = card.missing },
+        missing = { line = card.missing, under = card.targetSample, underHeight = ICON },
     }
 
     card.note = Line(page)
@@ -299,8 +302,7 @@ local function Layout(active)
             end
         end
     end
-
-    local room = ns.SettingsWindow.PAGE_HEIGHT - BUTTON_BOTTOM - BUTTON_HEIGHT - LINE_GAP
+    local room = (page.GetHeight and page:GetHeight() or card.pageHeight) - BUTTON_BOTTOM - BUTTON_HEIGHT - LINE_GAP
     local fits = y + card.note:GetStringHeight() <= room
     card.note:ClearAllPoints()
     card.note:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -y)

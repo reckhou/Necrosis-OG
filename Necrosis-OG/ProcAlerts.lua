@@ -88,7 +88,7 @@ local function AddTime(item)
         place = function(cooldown) cooldown:SetAllPoints(face.texture) end })
     local text = ns.Durations.NewTimeText(face, swipe, ns.Durations.TimeFont(Core.ALERT_TIME_SIZE))
     item.time = { swipe = swipe, text = text, span = ns.Durations.New(),
-        binding = ns.Durations.Text(text, "cooldown", "") }
+        binding = ns.Durations.Text(text, "aura", "") }
     ns.Durations.ColourText(item.time.binding, Core.TimeFlashPoints())
 end
 
@@ -200,7 +200,7 @@ local function DressAuraButton(spec, button)
         place = function(cooldown) cooldown:SetAllPoints(button.texture) end })
     if swipe then Call(button, "SetDurationCooldown", swipe) end
     local text = ns.Durations.NewTimeText(button, swipe, ns.Durations.TimeFont(Core.ALERT_TIME_SIZE))
-    local options = { textFormatter = ns.Durations.Formatter("cooldown") }
+    local options = { textFormatter = ns.Durations.Formatter("aura") }
     local curve = ns.Durations.ColourCurve(Core.TimeFlashPoints())
     if curve then options.textColor = { curve = curve, property = ns.Durations.RemainingProperty() } end
     if not Call(button, "SetDurationText", text, options) then Call(button, "SetDurationText", text) end
@@ -428,6 +428,13 @@ local function SetActive(proc, on, silent)
     RefreshAll()
 end
 
+local function SyncExactBuff(proc, silent)
+    if fighting or not proc.exactBuff or type(C_UnitAuras) ~= "table" then return false end
+    if not (Usable(proc.key) and NeedsProc(proc.key)) then return false end
+    SetActive(proc, ReadBuff(proc) ~= nil, silent)
+    return true
+end
+
 local TIPS = {
     shadowTrance = function()
         return string.format(Text.TIP_PROC_SHADOW_TRANCE, SpellName(Core.SPELLS.shadowBolt[1]) or "?")
@@ -482,7 +489,8 @@ function ProcAlerts.Check(silent)
         local boltTime = bolt and CastTime(bolt)
         if boltTime ~= nil then SetActive(BY_KEY.shadowTrance, boltTime == 0, silent) end
     end
-    if BY_KEY.decimation and not glowSeen.decimation and NeedsProc("decimation") then
+    if BY_KEY.decimation and SyncExactBuff(BY_KEY.decimation, silent) then
+    elseif BY_KEY.decimation and not glowSeen.decimation and NeedsProc("decimation") then
         local fire = Known("soulFire")
         local fireTime = fire and CastTime(fire)
         if fireTime ~= nil then
@@ -532,6 +540,7 @@ end
 local function CheckAuras()
     if fighting then return end
     for _, proc in ipairs(PROCS) do
+        SyncExactBuff(proc)
         if proc.aura then
             local start, length, appCount = ReadBuff(proc)
             local was = active[proc.key] == true
@@ -608,9 +617,17 @@ local function EndAmplify()
     if BY_KEY.amplifyCurse then SetActive(BY_KEY.amplifyCurse, false) end
 end
 
+local function RenewDecimation(spellID)
+    if not (fighting and active.decimation) then return end
+    local name = Plain(C_Spell.GetSpellName, Core.SEARING_PAIN)
+    if type(name) ~= "string" or Plain(C_Spell.GetSpellName, spellID) ~= name then return end
+    ShowTime("decimation", GetTime(), ns.db.alerts.lengths.decimation or Core.PROC_LENGTH_GUESS.decimation)
+end
+
 -- amplify curse show from cast until curse cast
 local function OnPlayerSpell(spellID)
     if IsSecret(spellID) or type(spellID) ~= "number" then return end
+    RenewDecimation(spellID)
     if SNF_CASTS[spellID] then OnSnfCast(SNF_CASTS[spellID]) end
     if AMPLIFY[spellID] and BY_KEY.amplifyCurse then
         local length = Core.ParseSpellLength(Plain(C_Spell.GetSpellDescription, spellID))

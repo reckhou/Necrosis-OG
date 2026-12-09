@@ -331,7 +331,7 @@ Core.FLASK_AURAS = { 17626, 17627, 17628, 17629 }
 Core.WELL_FED_AURAS = { 19705, 19706, 19708, 19709, 19710, 19711, 24799, 24870, 18191, 18192, 18193, 18194, 18222,
     22730, 25661, 18125 }
 Core.CONTROL_BUTTON_KEYS = { "armour", "healthstone", "soulLink", "demon", "sacrifice", "weaponStone", "soulstone",
-    "food", "flask", "detectInvisibility", "unendingBreath" }
+    "shards", "food", "flask", "detectInvisibility", "unendingBreath" }
 Core.SOULLINK_AURAS = { 25228, 19028 }
 
 Core.SACRIFICE_BUFFS = {
@@ -390,6 +390,8 @@ Core.CONTROL_BUTTONS = {
         missing = "enchant", label = "SET_ALERT_WEAPON_STONE", warn = true },
     soulstone = { spells = { "createSoulstone" }, art = "Ring", gameIcon = true,
         missing = "soulstoneReady", auras = Core.SOULSTONE_AURAS, label = "SET_ALERT_SOULSTONE", warn = true },
+    shards = { spells = { "drainSoul" }, art = "Ring", gameIcon = true, ring = "soulShard",
+        missing = "shards", label = "SET_ALERT_SHARDS", lowestRank = true },
     food = { spells = {}, auras = Core.WELL_FED_AURAS, icon = Core.WELL_FED_AURAS[1], ring = "food", art = "Ring", gameIcon = true,
         missing = "buff", label = "SET_ALERT_FOOD", raidOnly = true, noClick = true, warn = true },
     flask = { spells = {}, auras = Core.FLASK_AURAS, icon = Core.FLASK_AURAS[3], ring = "flask", art = "Ring", gameIcon = true,
@@ -562,6 +564,13 @@ end
 
 function Core.HighestKnown(ranks, isKnown)
     for i = #ranks, 1, -1 do
+        if isKnown(ranks[i]) then return ranks[i] end
+    end
+    return nil
+end
+
+function Core.LowestKnown(ranks, isKnown)
+    for i = 1, #ranks do
         if isKnown(ranks[i]) then return ranks[i] end
     end
     return nil

@@ -30,15 +30,16 @@ ns.Controls = Controls
 local NAMES = { armour = "NecrosisOGArmourButton", healthstone = "NecrosisOGHealthstoneAlertButton",
     soulLink = "NecrosisOGSoulLinkAlertButton", demon = "NecrosisOGDemonAlertButton",
     sacrifice = "NecrosisOGSacrificeAlertButton", weaponStone = "NecrosisOGWeaponStoneAlertButton",
-    soulstone = "NecrosisOGSoulstoneAlertButton", unendingBreath = "NecrosisOGBreathAlertButton",
+    soulstone = "NecrosisOGSoulstoneAlertButton", shards = "NecrosisOGShardsAlertButton",
+    unendingBreath = "NecrosisOGBreathAlertButton",
     food = "NecrosisOGFoodAlertButton", flask = "NecrosisOGFlaskAlertButton",
     detectInvisibility = "NecrosisOGDetectInvisibilityAlertButton" }
 local TITLES = { healthstone = "TIP_ALERT_HEALTHSTONE_TITLE", soulstone = "TIP_ALERT_SOULSTONE_TITLE",
     demon = "TIP_DEMONS_TITLE" }
 local TIPS = { armour = "TIP_ALERT_NOT_ON", healthstone = "TIP_ALERT_HEALTHSTONE", soulLink = "TIP_ALERT_NOT_ON",
     demon = "TIP_ALERT_DEMON", sacrifice = "TIP_ALERT_NOT_ON", weaponStone = "TIP_ALERT_WEAPON_STONE",
-    soulstone = "TIP_ALERT_SOULSTONE", unendingBreath = "TIP_ALERT_BREATH", food = "TIP_ALERT_NOT_ON",
-    flask = "TIP_ALERT_NOT_ON", detectInvisibility = "TIP_ALERT_NOT_ON" }
+    soulstone = "TIP_ALERT_SOULSTONE", shards = "TIP_ALERT_SHARDS", unendingBreath = "TIP_ALERT_BREATH",
+    food = "TIP_ALERT_NOT_ON", flask = "TIP_ALERT_NOT_ON", detectInvisibility = "TIP_ALERT_NOT_ON" }
 local CLICKS = { armour = "ACT_CAST", healthstone = "ACT_CREATE", soulLink = "ACT_CAST",
     sacrifice = "ACT_CAST", soulstone = "ACT_USE_FRIEND", unendingBreath = "ACT_CAST_SELF",
     detectInvisibility = "ACT_CAST_SELF" }
@@ -137,6 +138,9 @@ local function Tooltip(tooltip, key, button)
         if not Core.FEATURES.soulstoneDirectCast then Tips.Click(tooltip, "right", Text.ACT_CREATE) end
     elseif key == "soulstone" then
         Tips.Click(tooltip, "any", (button.useKind or Core.FEATURES.soulstoneDirectCast) and Text.ACT_USE_FRIEND or Text.ACT_CREATE)
+    elseif key == "shards" then
+        local name = SpellName(button.spellID) or SpellName(Core.SPELLS.drainSoul[1]) or "?"
+        Tips.Click(tooltip, "any", string.format(Text.ACT_CAST_RANK1, name))
     else
         Tips.Click(tooltip, "any", Text[CLICKS[key]])
     end
@@ -201,6 +205,9 @@ local function Create(key, header)
         local text = ns.Durations.NewTimeText(item.face, nil, ns.Durations.TimeFont(Core.ALERT_TIME_SIZE))
         button.warnTime = { text = text, span = ns.Durations.New(), binding = ns.Durations.Text(text, "aura", "") }
         ns.Durations.ColourText(button.warnTime.binding, Core.TimeFlashPoints(Core.UsualWarnWindow(key)))
+    elseif def.missing == "shards" then
+        button.countText = ns.Durations.NewTimeText(item.face, nil, ns.Durations.TimeFont(Core.ALERT_TIME_SIZE))
+        button.countText:SetTextColor(Core.TitleColourAt(0))
     end
     if def.missing == "soulstoneReady" then
         local function Uses(self, mouse)
@@ -744,6 +751,11 @@ function Controls.PreviewReadyCheck()
     return true
 end
 
+local function ShardCount()
+    if not Core.SOUL_SHARD_ITEM then return nil end
+    return Plain(C_Item and C_Item.GetItemCount, Core.SOUL_SHARD_ITEM)
+end
+
 local function Missing(key, soulstoneReady)
     local def = Core.CONTROL_BUTTONS[key]
     if def.missing == "soulstoneReady" then
@@ -758,6 +770,11 @@ local function Missing(key, soulstoneReady)
         return DemonMissing()
     end
     if Plain(UnitIsDeadOrGhost, "player") == true then return false end
+    if def.missing == "shards" then
+        local count = ShardCount()
+        if count == nil then return nil end
+        return count < Core.ClampThreshold(ns.db.sphere.lowShards)
+    end
     if def.missing == "breath" then return BreathFalling() == true end
     if def.needsPet then
         local pet = PetOut()
@@ -921,6 +938,9 @@ function UpdateShown()
             ShowWarnTime(button, warnEnds.demo)
         elseif button.warnTime then
             ShowWarnTime(button, button.warning and want and warnEnds[key] or nil)
+        elseif button.countText then
+            local shownCount = (demoOn or placingOn) and (Core.DEMO.lowShards or 2) or ShardCount()
+            button.countText:SetText(want and shownCount ~= nil and tostring(shownCount) or "")
         end
         if not combat then
             button.showing = want
@@ -966,6 +986,12 @@ local function ChooseSpell(def)
         if not kind then return nil, nil, nil end
         local create = ns.Stones.Definition(kind).create
         return Core.HighestKnown(Core.SPELLS[create], Buttons.IsKnown), create, kind
+    elseif def.lowestRank then
+        for _, spell in ipairs(def.spells) do
+            local id = Core.LowestKnown(Core.SPELLS[spell] or {}, Buttons.IsKnown)
+            if id then return id, spell end
+        end
+        return nil, nil
     elseif def.missing ~= "demon" then
         return Core.PickSpell(def.spells, Buttons.IsKnown)
     end
@@ -1103,6 +1129,10 @@ local function Refresh()
         elseif def.missing == "enchant" then
             WeaponStonePicture(button)
             Tips.Redraw(button)
+        elseif def.missing == "shards" then
+            local icon = Plain(C_Item and C_Item.GetItemIconByID, Core.SOUL_SHARD_ITEM)
+            item.face.icon:SetTexture(icon or Core.UiTexture("ShardDestroy-01"))
+            if icon then item.face.icon:SetTexCoord(0.06, 0.94, 0.06, 0.94) else item.face.icon:SetTexCoord(0, 1, 0, 1) end
         elseif def.gameIcon then
             local fallbackId = def.spells[1] and Core.SPELLS[def.spells[1]][1]
             item.face.icon:SetTexture(Plain(C_Spell.GetSpellTexture, def.icon or id or fallbackId))
@@ -1189,7 +1219,7 @@ Buttons.OnCreate(function(_, header)
             if (inCombat or InCombat()) and PetOut() ~= false then castInFight.soulLink = nil end
         elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
             local key = KeyOfSpell(spellID)
-            if not key then return end
+            if not key or key == "shards" then return end
             if inCombat or InCombat() then castInFight[key] = true end
         end
         local auraChanged = event == "UNIT_AURA" or event == "ADDON_RESTRICTION_STATE_CHANGED"
@@ -1221,7 +1251,7 @@ Buttons.OnCreate(function(_, header)
 end)
 
 Buttons.OnRefresh(Refresh)
-ns.OnSetting("reminderBar.hideInCities", function() UpdateShown() end)
+ns.OnSetting({ "reminderBar.hideInCities", "sphere.lowShards" }, function() UpdateShown() end)
 
 -- demo move the window of reminder one place every few second
 table.insert(ns.onDemoData, function(on)

@@ -245,6 +245,8 @@ local function GreyedBy(widget, on)
     return widget
 end
 
+Window.GreyedBy = GreyedBy
+
 local function Dropdown(page, x, y, text, options, get, set, width, maxRows, inlineLabelX)
     local label = text and Label(page, text, inlineLabelX or x, inlineLabelX and y - 5 or y,
         nil, inlineLabelX and x - inlineLabelX - 8 or width or 150)
@@ -775,18 +777,23 @@ local function SpherePage(page)
 
     local shardsTop = top - 94
     Heading(page, Text.SET_BUTTON_SHARDS, shardsTop)
-    local orbsY = shardsTop - 16
+    local orbsX, orbsY = 0, shardsTop - 16
     local clicksTop = shardsTop - 48
     if Core.FEATURES.bagShards then
         local low, high = ns.Shards.LimitBounds()
         Check(page, 0, shardsTop - 16, Text.SET_AUTO_DESTROY_SHARDS, function() return db().buttons.autoDestroy end,
             function(on) ns.SetSetting("buttons.autoDestroy", on) end, 110)
-        shardLimitSlider = Slider(page, SLIDER_RIGHT, shardsTop - 28, Text.SET_SHARD_LIMIT, low, high, 1,
+        orbsX = RIGHT_COLUMN
+        shardLimitSlider = Slider(page, SLIDER_RIGHT, shardsTop - 48, Text.SET_SHARD_LIMIT, low, high, 1,
             ns.Shards.Limit, ns.Shards.SetLimit, nil, { bounds = ns.Shards.LimitBounds })
-        orbsY = shardsTop - 45
+        GreyedBy(Slider(page, 5, shardsTop - 48, Text.SET_SHARDS_BELOW, 0, Core.SHARD_COUNT_MAX, 1,
+            function() return Core.ClampThreshold(db().sphere.lowShards) end,
+            function(value) ns.SetSetting("sphere.lowShards", Core.ClampThreshold(value)) end,
+            nil, { off = 0 }),
+            function() return db().controlButtons.shards.on ~= false end)
         clicksTop = shardsTop - 88
     end
-    local orbs = GreyedBy(Check(page, 0, orbsY, Text.SET_SOUL_ORBS_ANIMATION,
+    local orbs = GreyedBy(Check(page, orbsX, orbsY, Text.SET_SOUL_ORBS_ANIMATION,
         function() return db().sphere.soulOrbsAnimation end,
         function(on) ns.SetSetting("sphere.soulOrbsAnimation", on) end, 116),
         function() return db().animation.on ~= false end)
@@ -1428,8 +1435,8 @@ local function RemindersPage(tab)
     local keys = isRetailSac
         and { "healthstone", "demon", "soulstone", "unendingBreath", "food", "flask", "sacrifice" }
         or { "armour", "unendingBreath", "detectInvisibility", "demon", "healthstone", "soulstone", "weaponStone",
-            "food", "flask", false, "sacrifice", "soulLink" }
-    local rowsHeight = 36 + math.ceil(#keys / 2) * 26 + (isRetailSac and 0 or 54)
+            "shards", "flask", "food", "sacrifice", "soulLink" }
+    local rowsHeight = 36 + math.ceil(#keys / 2) * 26 + (isRetailSac and 0 or 56)
     local section = NewSection(tab, Text.SETTINGS_TAB_REMINDERS, function() return db().reminderBar.on ~= false end,
         "reminderBar.on", rowsHeight)
     InfoIcon(section, section.heading, Text.SETTINGS_TAB_REMINDERS, function(tooltip)
@@ -1449,8 +1456,13 @@ local function RemindersPage(tab)
             local icon = box:CreateTexture(nil, "ARTWORK")
             icon:SetSize(16, 16)
             icon:SetPoint("LEFT", box, "RIGHT", 2, 0)
-            local demonIconId = key == "demon" and (Core.SPELLS.senseDemons[1] or Core.SPELLS.imp[1]) or id
-            icon:SetTexture(Plain(C_Spell.GetSpellTexture, demonIconId))
+            if key == "shards" then
+                icon:SetTexture(Plain(C_Item and C_Item.GetItemIconByID, Core.SOUL_SHARD_ITEM)
+                    or Core.UiTexture("ShardDestroy-01"))
+            else
+                local demonIconId = key == "demon" and (Core.SPELLS.senseDemons[1] or Core.SPELLS.imp[1]) or id
+                icon:SetTexture(Plain(C_Spell.GetSpellTexture, demonIconId))
+            end
             box.label:ClearAllPoints()
             box.label:SetPoint("LEFT", icon, "RIGHT", 4, 0)
             if key == "sacrifice" or key == "soulLink" then
@@ -2070,6 +2082,7 @@ function Window.DebugGroup(mode)
     if InCombat() then return ns.Print(Text.DEBUG_IN_COMBAT) end
     if mode == "off" and not ns.debugGroup then return ns.Print(Text.DEBUG_OFF) end
     ns.Practice.Set(mode ~= "off" and mode or nil)
+    Window.RefreshShardLimit()
     ns.Print(mode == "party" and Text.DEBUG_PARTY or mode == "raid" and Text.DEBUG_RAID or Text.DEBUG_OFF)
 end
 

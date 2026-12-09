@@ -47,10 +47,11 @@ function Core.ShardAutoAllowed(inCombat, secondsSinceCombat, extraShards)
     return (Core.ShardWaitLeft(secondsSinceCombat, extraShards)) <= 0
 end
 
-function Core.ShardLimit(limit, capacity)
-    local floor = math.min(capacity or 0, Core.SHARD_LIMIT_MAX)
+function Core.ShardLimit(limit, capacity, practice)
+    local bagFloor = math.min(capacity or 0, Core.SHARD_LIMIT_MAX)
+    local floor = practice and 1 or bagFloor
     if not isNumber(limit) or limit < 0 or limit == math.huge then
-        limit = floor > 0 and floor or Core.SHARD_LIMIT_FALLBACK
+        limit = bagFloor > 0 and bagFloor or Core.SHARD_LIMIT_FALLBACK
     end
     return math.max(floor, math.min(Core.SHARD_LIMIT_MAX, math.floor(limit))), floor, Core.SHARD_LIMIT_MAX
 end

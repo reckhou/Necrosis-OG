@@ -430,3 +430,136 @@ end
 function Core.TrackTouched(timers)
     timers.immolateAuto = false
 end
+
+Core.TARGET_DEBUFF_MODES = { "persistent", "missing" }
+Core.TARGET_DEBUFF_ICON = 36
+Core.TARGET_DEBUFF_GAP = -2
+Core.TARGET_DEBUFF_TIME_SIZE = 14
+Core.TARGET_SCALE_BASE = 50
+Core.TARGET_DEBUFF_KEY_SIZE = 12
+Core.TARGET_DEBUFF_KEY_COLOUR = { 0.4, 1, 0.2 }
+Core.TARGET_DEBUFF_IDLE_DIM = 0.35
+Core.TARGET_DEBUFF_READY_DIM = 0.60
+Core.TARGET_DEBUFF_IMMUNE_ALPHA = 0.25
+
+function Core.TargetDebuffModeOrDefault(value)
+    for _, mode in ipairs(Core.TARGET_DEBUFF_MODES) do
+        if value == mode then return value end
+    end
+    return Core.DEFAULTS.timers.targetReminder.mode
+end
+
+local function ValidKeyIn(list, key)
+    if type(key) ~= "string" then return false end
+    for _, entry in ipairs(list or {}) do
+        if entry == key then return true end
+    end
+    return false
+end
+
+local function KnownSpellForKey(spellKey, isKnown, demo)
+    local ranks = spellKey and Core.SPELLS[spellKey]
+    if type(ranks) ~= "table" or #ranks == 0 then return nil end
+    local id = isKnown and Core.HighestKnown(ranks, isKnown) or nil
+    if not id and demo then id = ranks[1] end
+    return id
+end
+
+function Core.TargetDebuffSpell(familyKey, state)
+    state = type(state) == "table" and state or {}
+    local isKnown = state.isKnown
+    local demo = state.demo == true
+    if familyKey == "demonicBrand" then
+        local brandID = Core.SPELLS.demonicBrand and Core.SPELLS.demonicBrand[1]
+        if not brandID then return nil end
+        local known = demo or (isKnown and isKnown(Core.DEMONIC_BRAND_TALENT) == true) or state.demonicBrandKnown == true
+        if not known then return nil end
+        return { castKey = "searingPain", castByName = true, iconSpell = brandID, auraFamily = "demonicBrand" }
+    end
+    if familyKey == "bane" then
+        local keys = Core.BANE_KEYS or {}
+        local lastSlot = state.lastInSlot and state.lastInSlot.bane
+        local candidates = {}
+        if lastSlot then candidates[#candidates + 1] = lastSlot end
+        if state.lastBane then candidates[#candidates + 1] = state.lastBane end
+        for _, k in ipairs(keys) do candidates[#candidates + 1] = k end
+        for _, k in ipairs(candidates) do
+            if ValidKeyIn(keys, k) then
+                local id = KnownSpellForKey(k, isKnown, demo)
+                if id then
+                    return { castKey = k, castByName = false, iconSpell = id, auraFamily = "bane" }
+                end
+            end
+        end
+        return nil
+    end
+    if familyKey == "curse" then
+        local keys = Core.PLAIN_CURSE_KEYS or {}
+        local lastSlot = state.lastInSlot and state.lastInSlot.curse
+        local candidates = {}
+        if state.inGroup and state.assignedCurse then
+            candidates[#candidates + 1] = state.assignedCurse
+        end
+        if lastSlot then candidates[#candidates + 1] = lastSlot end
+        for _, k in ipairs(keys) do candidates[#candidates + 1] = k end
+        for _, k in ipairs(candidates) do
+            if ValidKeyIn(keys, k) then
+                local id = KnownSpellForKey(k, isKnown, demo)
+                if id then
+                    return { castKey = k, castByName = false, iconSpell = id, auraFamily = "curse" }
+                end
+            end
+        end
+        return nil
+    end
+    if (familyKey == "corruption" or familyKey == "immolate") and state.witherKnown then
+        local witherID = KnownSpellForKey("wither", isKnown, demo)
+        if witherID then
+            return { castKey = "wither", castByName = false, iconSpell = witherID, auraFamily = familyKey }
+        end
+    end
+    local id = KnownSpellForKey(familyKey, isKnown, demo)
+    if not id then return nil end
+    return { castKey = familyKey, castByName = false, iconSpell = id, auraFamily = familyKey }
+end
+
+local SHORT_BINDING_REPLACEMENTS = {
+    { "SHIFT%-", "S-" },
+    { "CTRL%-", "C-" },
+    { "ALT%-", "A-" },
+    { "META%-", "M-" },
+    { "MOUSEWHEELUP", "WU" },
+    { "MOUSEWHEELDOWN", "WD" },
+    { "MIDDLEMOUSE", "M3" },
+    { "BUTTON(%d+)", "M%1" },
+    { "NUMPADPLUS", "N+" },
+    { "NUMPADMINUS", "N-" },
+    { "NUMPADMULTIPLY", "N*" },
+    { "NUMPADDIVIDE", "N/" },
+    { "NUMPADDECIMAL", "N." },
+    { "NUMPAD(%d+)", "N%1" },
+    { "SPACEBAR", "Sp" },
+    { "SPACE", "Sp" },
+    { "BACKSPACE", "BS" },
+    { "PAGEUP", "PU" },
+    { "PAGEDOWN", "PD" },
+    { "INSERT", "Ins" },
+    { "DELETE", "Del" },
+    { "ESCAPE", "Esc" },
+    { "CAPSLOCK", "Cap" },
+    { "UPARROW", "Up" },
+    { "DOWNARROW", "Dn" },
+    { "LEFTARROW", "Lt" },
+    { "RIGHTARROW", "Rt" },
+}
+
+function Core.ShortBindingText(key)
+    if type(key) ~= "string" then return nil end
+    local trimmed = key:match("^%s*(.-)%s*$")
+    if trimmed == "" or trimmed == "●" then return nil end
+    local text = trimmed:upper()
+    for _, rule in ipairs(SHORT_BINDING_REPLACEMENTS) do
+        text = text:gsub(rule[1], rule[2])
+    end
+    return text
+end

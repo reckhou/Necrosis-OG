@@ -438,7 +438,7 @@ function Core.AutoHideStep(alpha, target, floor, dt, speed)
     return math.max(target, alpha - step)
 end
 
-Core.SPHERE_FADED_ALPHA_MIN, Core.SPHERE_FADED_ALPHA_MAX, Core.SPHERE_FADED_ALPHA_STEP = 0.1, 1, 0.01
+Core.SPHERE_FADED_ALPHA_MIN, Core.SPHERE_FADED_ALPHA_MAX, Core.SPHERE_FADED_ALPHA_STEP = 0, 1, 0.01
 
 function Core.ClampSphereFadedAlpha(value)
     return Clamp(value, Core.SPHERE_FADED_ALPHA_MIN, Core.SPHERE_FADED_ALPHA_MAX, Core.SPHERE_FADED_ALPHA_STEP,

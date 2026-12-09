@@ -110,6 +110,14 @@ Core.RING_TINT = {
     createSoulstone = { 0.585, 0.088, 0.912 },
     createFirestone = { 0.877, 0.123, 0.155 },
     createSpellstone = { 0.381, 0.128, 0.872 },
+    corruption = { 0.816, 0.184, 0.438 },
+    siphonLife = { 0.231, 0.769, 0.305 },
+    immolate = { 0.925, 0.380, 0.075 },
+    searingPain = { 0.925, 0.240, 0.075 },
+    demonicBrand = { 0.925, 0.240, 0.075 },
+    haunt = { 0.200, 0.750, 0.850 },
+    unstableAffliction = { 0.650, 0.200, 0.880 },
+    wither = { 0.850, 0.320, 0.120 },
 }
 
 function Core.RingColour(key)

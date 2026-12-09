@@ -23,29 +23,14 @@ local _, ns = ...
 local Core = ns.Core
 
 ns.ReleaseNotes = {
-    version = "3.0.6",
-    featureVersion = "3.0.0",
+    version = "3.1.0",
+    featureVersion = "3.1.0",
     intro = "NEWS_INTRO",
-    fixes = {
-        { version = "3.0.1", rows = {
-            { "NEWS_FIX_WRACK", "NEWS_FIX_WRACK_BODY" },
-            { "NEWS_FIX_STONE", "NEWS_FIX_STONE_BODY" },
-            { "NEWS_FIX_ALERTS", "NEWS_FIX_ALERTS_BODY" },
-            { "NEWS_FIX_ANIM", "NEWS_FIX_ANIM_BODY" },
-            { "NEWS_FIX_ROTATION", "NEWS_FIX_ROTATION_BODY" },
-        } },
-        { version = "3.0.4", rows = {
-            { "NEWS_FIX_SMART_ROTATION", "NEWS_FIX_SMART_ROTATION_BODY" },
-        } },
-        { version = "3.0.6", rows = {
-            { "NEWS_FIX_BUFF_REMINDERS", "NEWS_FIX_BUFF_REMINDERS_BODY" },
-        } },
-    },
+    fixes = {},
     highlights = {
-        { "NEWS_DEBUFFS", "NEWS_DEBUFFS_BODY" },
-        { "NEWS_INTERFACE", "NEWS_INTERFACE_BODY" },
-        { "NEWS_REMINDERS", "NEWS_REMINDERS_BODY" },
-        { "NEWS_ASSIGN", "NEWS_ASSIGN_BODY" },
+        { "NEWS_310_DEBUFFS", "NEWS_310_DEBUFFS_BODY" },
+        { "NEWS_310_SHARDS", "NEWS_310_SHARDS_BODY" },
+        { "NEWS_310_FIXES", "NEWS_310_FIXES_BODY" },
     },
     discord = "https://discord.gg/5rdUVj5c7A",
 }

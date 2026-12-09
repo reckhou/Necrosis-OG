@@ -264,7 +264,7 @@ Core.PROCS = {
     { key = "shadowTrance", spells = "shadowBolt", icons = { Core.SHADOW_TRANCE_ID, Core.SPELLS.shadowBolt[1] },
         sound = "ShadowTrance", glows = true, talent = Core.NIGHTFALL_TALENTS, buff = Core.PROC_BUFFS.shadowTrance },
     { key = "decimation", spells = "soulFire", needsSpell = true, icons = { Core.SPELLS.soulFire[1] }, glows = true,
-        talent = { Core.DECIMATION_TALENT }, kit = { "ALARM_CLOCK_WARNING_3", 12889 }, buff = Core.PROC_BUFFS.decimation },
+        talent = { Core.DECIMATION_TALENT }, exactBuff = true, kit = { "ALARM_CLOCK_WARNING_3", 12889 }, buff = Core.PROC_BUFFS.decimation },
     { key = "amplifyCurse", spells = "amplifyCurse", icons = { Core.SPELLS.amplifyCurse[1] }, mute = true },
     { key = "revelation", icons = Core.PROC_BUFFS.revelation, mute = true, buff = Core.PROC_BUFFS.revelation,
         aura = true },

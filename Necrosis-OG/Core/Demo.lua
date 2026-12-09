@@ -57,6 +57,7 @@ Core.DEMO = {
     },
     practiceNear = { { name = "Perrin", class = "WARLOCK", near = true }, { name = "Vexa", class = "WARLOCK", near = true } },
     shardStep = 0.5,
+    lowShards = 2,
     threatStep = 2, threatLevels = { 0, 40, 20, 80, 60, 100 },
 }
 

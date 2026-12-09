@@ -50,7 +50,7 @@ local function SoulBagCapacity()
 end
 
 local function Limit(capacity)
-    return Core.ShardLimit(ns.db.buttons.shardLimit, capacity or SoulBagCapacity())
+    return Core.ShardLimit(ns.db.buttons.shardLimit, capacity or SoulBagCapacity(), ns.debugGroup ~= nil)
 end
 
 function Shards.Limit() return (Limit()) end

@@ -276,12 +276,18 @@ local function Refresh(unit, resync)
 end
 
 function MissingDebuffs.SetWrackChannel(active)
+    if ns.TargetDebuffs and ns.TargetDebuffs.SetWrackChannel then
+        ns.TargetDebuffs.SetWrackChannel(active)
+    end
     if active == wrackChannel then return end
     wrackChannel = active
     for unit in pairs(byUnit) do Refresh(unit) end
 end
 
 function MissingDebuffs.SetTargetSiphonImmune(immune)
+    if ns.TargetDebuffs and ns.TargetDebuffs.SetTargetSiphonImmune then
+        ns.TargetDebuffs.SetTargetSiphonImmune(immune)
+    end
     immune = immune == true
     if immune == targetSiphonImmune then return end
     targetSiphonImmune = immune
@@ -325,18 +331,27 @@ local function PositionPlate(strip, base)
         Core.ClampPlateOffset(look.y, Core.DEFAULTS.timers.plateReminder.y) / strip.scale)
 end
 
+local function TargetIsMissingMode()
+    local look = ns.db and ns.db.timers and ns.db.timers.targetReminder
+    if not look then return false end
+    return look.on ~= false and Core.TargetDebuffModeOrDefault(look.mode) == "missing"
+end
+
 local function ApplyLook(strip, base)
     local look = Look(strip)
-    strip.enabled = look.on ~= false
-    strip.scale = Core.ClampScale(look.scale) / 100
+    local isTarget = strip == byUnit.target
+    strip.enabled = isTarget and TargetIsMissingMode() or (not isTarget and look.on ~= false)
+    local scaleVal = isTarget and look.missingScale or look.scale
+    local opacityVal = isTarget and look.missingOpacity or look.opacity
+    strip.scale = Core.ClampScale(scaleVal) / 100
     strip:SetScale(strip.scale)
     if strip.title then strip.title:SetScale(1 / strip.scale) end
-    strip.alpha = Core.ClampOpacity(look.opacity) / 100
+    strip.alpha = Core.ClampOpacity(opacityVal) / 100
     for _, icon in ipairs(strip.icons) do icon:SetAlpha(strip.alpha) end
     for _, cell in pairs(strip.cells) do
         if cell then cell.icon:SetAlpha(strip.alpha) end
     end
-    if strip == byUnit.target then
+    if isTarget then
         PositionTarget()
     elseif base then
         PositionPlate(strip, base)
@@ -518,7 +533,7 @@ end
 local function UpdatePlacement()
     local strip = byUnit.target
     strip.placing = ns.placing and not Game.InCombat()
-    local shown = strip.placing and strip.enabled
+    local shown = strip.placing and TargetIsMissingMode()
     if not shown then StopDrag(strip) end
     strip:EnableMouse(shown)
     strip.title:SetShown(shown)
@@ -588,34 +603,91 @@ end
 
 local function RegisterPopouts()
     if not ns.FramePopout then return end
-    local function Register(key, title, anchor)
-        ns.FramePopout.Register(key, {
-            title = title,
-            anchor = anchor,
-            reset = function() ns.Fire(ns.onRecall, key) end,
-            build = function(rows)
-                local function Of() return ns.db.timers[key] end
-                rows:Slider(ns.Text.SET_SIZE, Core.SCALE_MIN, Core.SCALE_MAX, Core.SCALE_STEP,
-                    function() return Core.ClampScale(Of().scale) end,
-                    function(value) ns.SetSetting("timers." .. key .. ".scale", Core.ClampScale(value)) end, "percent")
-                rows:Slider(ns.Text.SET_BAR_OPACITY, Core.OPACITY_MIN, Core.OPACITY_MAX, Core.OPACITY_STEP,
-                    function() return Core.ClampOpacity(Of().opacity) end,
-                    function(value) ns.SetSetting("timers." .. key .. ".opacity", Core.ClampOpacity(value)) end,
-                    "percent")
-                if key ~= "plateReminder" then return end
-                local function Offset(text, axis)
-                    local default = Core.DEFAULTS.timers.plateReminder[axis]
-                    rows:Slider(text, Core.PLATE_OFFSET_MIN, Core.PLATE_OFFSET_MAX, Core.PLATE_OFFSET_STEP,
-                        function() return Core.ClampPlateOffset(Of()[axis], default) end,
-                        function(value) ns.SetSetting("timers.plateReminder." .. axis, Core.ClampPlateOffset(value)) end)
-                end
-                Offset(ns.Text.SET_MENU_SHIFT_X, "x")
-                Offset(ns.Text.SET_MENU_SHIFT_Y, "y")
-            end,
-        })
-    end
-    Register("targetReminder", "SET_MISSING_TARGET", byUnit.target)
-    Register("plateReminder", "SET_MISSING_PLATE", function() return sample end)
+    ns.FramePopout.Register("targetReminder", {
+        title = "SET_MISSING_TARGET",
+        anchor = function()
+            if Core.TargetDebuffModeOrDefault(ns.db.timers.targetReminder.mode) == "persistent"
+                and ns.TargetDebuffs and ns.TargetDebuffs.Frame then
+                return ns.TargetDebuffs.Frame()
+            end
+            return byUnit.target
+        end,
+        reset = function() ns.Fire(ns.onRecall, "targetReminder") end,
+        build = function(rows)
+            local function Of() return ns.db.timers.targetReminder end
+            local function IsPersistent() return Core.TargetDebuffModeOrDefault(Of().mode) == "persistent" end
+            local function OutOfCombat() return not Game.InCombat() end
+            local modeDropdown = rows:Dropdown(ns.Text.SET_TARGET_DEBUFFS_MODE,
+                function()
+                    return {
+                        { "persistent", ns.Text.TARGET_MODE_PERSISTENT },
+                        { "missing", ns.Text.TARGET_MODE_MISSING },
+                    }
+                end,
+                function() return Core.TargetDebuffModeOrDefault(Of().mode) end,
+                function(value)
+                    if not Game.InCombat() then
+                        ns.SetSetting("timers.targetReminder.mode", value)
+                    end
+                end)
+            if modeDropdown and ns.SettingsWindow and ns.SettingsWindow.GreyedBy then
+                ns.SettingsWindow.GreyedBy(modeDropdown, OutOfCombat)
+            end
+            local clickableCheck = rows:Check(ns.Text.SET_TARGET_CLICKABLE,
+                function() return Of().clickable ~= false end,
+                function(value)
+                    if not Game.InCombat() then
+                        ns.SetSetting("timers.targetReminder.clickable", value)
+                    end
+                end,
+                IsPersistent)
+            if clickableCheck and ns.SettingsWindow and ns.SettingsWindow.GreyedBy then
+                ns.SettingsWindow.GreyedBy(clickableCheck, OutOfCombat)
+            end
+            rows:Check(ns.Text.SET_TARGET_KEYBINDS,
+                function() return Of().showKeybinds ~= false end,
+                function(value) ns.SetSetting("timers.targetReminder.showKeybinds", value) end,
+                IsPersistent)
+            rows:Slider(ns.Text.SET_SIZE, Core.SCALE_MIN, Core.SCALE_MAX, Core.SCALE_STEP,
+                function()
+                    return Core.ClampScale(IsPersistent() and Of().scale or Of().missingScale)
+                end,
+                function(value)
+                    local field = IsPersistent() and "scale" or "missingScale"
+                    ns.SetSetting("timers.targetReminder." .. field, Core.ClampScale(value))
+                end, "percent")
+            rows:Slider(ns.Text.SET_BAR_OPACITY, Core.OPACITY_MIN, Core.OPACITY_MAX, Core.OPACITY_STEP,
+                function()
+                    return Core.ClampOpacity(IsPersistent() and Of().opacity or Of().missingOpacity)
+                end,
+                function(value)
+                    local field = IsPersistent() and "opacity" or "missingOpacity"
+                    ns.SetSetting("timers.targetReminder." .. field, Core.ClampOpacity(value))
+                end, "percent")
+        end,
+    })
+    ns.FramePopout.Register("plateReminder", {
+        title = "SET_MISSING_PLATE",
+        anchor = function() return sample end,
+        reset = function() ns.Fire(ns.onRecall, "plateReminder") end,
+        build = function(rows)
+            local function Of() return ns.db.timers.plateReminder end
+            rows:Slider(ns.Text.SET_SIZE, Core.SCALE_MIN, Core.SCALE_MAX, Core.SCALE_STEP,
+                function() return Core.ClampScale(Of().scale) end,
+                function(value) ns.SetSetting("timers.plateReminder.scale", Core.ClampScale(value)) end, "percent")
+            rows:Slider(ns.Text.SET_BAR_OPACITY, Core.OPACITY_MIN, Core.OPACITY_MAX, Core.OPACITY_STEP,
+                function() return Core.ClampOpacity(Of().opacity) end,
+                function(value) ns.SetSetting("timers.plateReminder.opacity", Core.ClampOpacity(value)) end, "percent")
+            local function Offset(text, axis)
+                local default = Core.DEFAULTS.timers.plateReminder[axis]
+                rows:Slider(text, Core.PLATE_OFFSET_MIN, Core.PLATE_OFFSET_MAX, Core.PLATE_OFFSET_STEP,
+                    function() return Core.ClampPlateOffset(Of()[axis], default) end,
+                    function(value) ns.SetSetting("timers.plateReminder." .. axis, Core.ClampPlateOffset(value)) end)
+            end
+            Offset(ns.Text.SET_MENU_SHIFT_X, "x")
+            Offset(ns.Text.SET_MENU_SHIFT_Y, "y")
+        end,
+    })
 end
 
 local casts = {}

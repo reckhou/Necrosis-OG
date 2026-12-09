@@ -1844,6 +1844,13 @@ Debuffs.Layout = Layout
 ns.Timers.SetHost({ Frame = Debuffs.Frame, Width = Debuffs.Width, Layout = Layout, Rescale = Debuffs.Rescale })
 
 ns.OnSetting(Core.TIMER_LIST_SETTINGS, function() Debuffs.Refresh() end)
-
+Debuffs.IconFace = IconFace
+Debuffs.RoundIcon = RoundIcon
+Debuffs.DemoIcon = DemoIcon
+Debuffs.RunDemoIcon = RunDemoIcon
+Debuffs.StopDemoIcon = StopDemoIcon
+Debuffs.TimeOptions = TimeOptions
+Debuffs.DebuffLength = DebuffLength
+Debuffs.CreateBlink = CreateBlink
 Debuffs.Lists = function() return lists end
 Debuffs.Plates = function() return plates end

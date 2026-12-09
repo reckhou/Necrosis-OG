@@ -466,6 +466,12 @@ function Assign.Rows()
     return rows, false
 end
 
+function Assign.MyCurse()
+    if not Assign.InGroup() or not me or not me.guid then return nil end
+    local row = state[me.guid]
+    return row and Core.ASSIGN_CURSE_SPELLS[row.curse or ""] or nil
+end
+
 function Assign.Holder(field, value, guid)
     for other, row in pairs(state) do
         if other ~= guid and row[field] == value then return NameOf(other) end

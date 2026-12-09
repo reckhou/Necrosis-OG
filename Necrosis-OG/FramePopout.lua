@@ -207,8 +207,14 @@ local function Create()
     ns.Sounds.Window(window)
     window:RegisterEvent("PLAYER_REGEN_DISABLED")
     window:RegisterEvent("PLAYER_REGEN_ENABLED")
-    window:SetScript("OnEvent", function(_, event) reset:SetEnabled(event == "PLAYER_REGEN_ENABLED") end)
-
+    window:SetScript("OnEvent", function(_, event)
+        reset:SetEnabled(event == "PLAYER_REGEN_ENABLED")
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0, ns.SettingsWindow.RefreshControls)
+        else
+            ns.SettingsWindow.RefreshControls()
+        end
+    end)
     ns.SettingsWindow.Watch(function()
         Refresh()
         if window:IsShown() then

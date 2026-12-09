@@ -44,7 +44,7 @@ Core.FEATURES = {
 function Core.IsRetail() return Core.EDITION == "retail" end
 
 Core.DEFAULTS = {
-    version = 38,
+    version = 40,
     locked = false,
     soundsOn = true,
     sounds = { impSpeech = true },
@@ -113,7 +113,18 @@ Core.DEFAULTS = {
         multiOn = false,
         trackOff = {},
         trackOrder = {},
-        targetReminder = { on = false, scale = 130, opacity = 60, x = 210, y = 48 },
+        targetReminder = {
+            on = false,
+            mode = "persistent",
+            clickable = true,
+            showKeybinds = true,
+            scale = 100,
+            opacity = 100,
+            missingScale = 130,
+            missingOpacity = 60,
+            x = 210,
+            y = 48,
+        },
         plateReminder = { on = false, scale = 150, opacity = 60, x = 3, y = 7 },
         barHighlight = { on = true },
         wrackHelper = { on = true },
@@ -136,7 +147,7 @@ Core.DEFAULTS = {
         armour = { on = true }, healthstone = { on = true },
         soulLink = { on = true }, demon = { on = true },
         sacrifice = { on = true, preferred = "", keep = "" }, weaponStone = { on = true },
-        soulstone = { on = true }, unendingBreath = { on = true },
+        soulstone = { on = true }, shards = { on = true }, unendingBreath = { on = true },
         food = { on = true }, flask = { on = true }, detectInvisibility = { on = true },
     },
     reminderBar = { on = true, hideInCities = true, point = "CENTER", relativePoint = "BOTTOMLEFT", x = 838, y = 532.5, scale = 100, spacing = 0, opacity = 100 },
@@ -323,6 +334,21 @@ Core.MIGRATIONS = {
     end,
     [37] = function(saved)
         if type(saved.buttons) == "table" then saved.buttons.learnedStones = nil end
+    end,
+    [38] = function(saved)
+        if type(saved.timers) ~= "table" then return end
+        if type(saved.timers.targetReminder) ~= "table" then saved.timers.targetReminder = {} end
+        local target = saved.timers.targetReminder
+        target.missingScale = Core.IsNumber(target.scale) and target.scale or 130
+        target.missingOpacity = Core.IsNumber(target.opacity) and target.opacity or 60
+        target.scale = 200
+        target.opacity = 100
+        if type(target.mode) ~= "string" then target.mode = "missing" end
+    end,
+    [39] = function(saved)
+        local target = type(saved.timers) == "table" and saved.timers.targetReminder
+        if type(target) ~= "table" or not Core.IsNumber(target.scale) then return end
+        target.scale = math.max(Core.SCALE_MIN or 50, math.floor(target.scale / 2 + 0.5))
     end,
 }
 

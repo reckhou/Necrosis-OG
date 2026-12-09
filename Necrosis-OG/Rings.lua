@@ -71,7 +71,7 @@ end
 
 -- presed first then hover, else nothing show
 local function Update(fx)
-    local look = (fx.pressed and "Pressed") or (fx.over and "Hover") or nil
+    local look = not fx.disabled and (((fx.pressed or fx.keyPressed) and "Pressed") or (fx.over and "Hover")) or nil
     if look then Paint(fx.layers, look, fx.key) end
     ShowLayers(fx.layers, look ~= nil)
     if not fx.icon then return end
@@ -113,7 +113,7 @@ function Rings.Attach(visual, listener, key, options)
     listener:HookScript("OnLeave", function() fx.over = false; Update(fx) end)
     listener:HookScript("OnMouseDown", function() fx.pressed = true; Update(fx) end)
     listener:HookScript("OnMouseUp", function() fx.pressed = false; Update(fx) end)
-    listener:HookScript("OnHide", function() fx.over, fx.pressed = false, false; Update(fx) end)
+    listener:HookScript("OnHide", function() fx.over, fx.pressed, fx.keyPressed = false, false, false; Update(fx) end)
     return fx
 end
 
@@ -155,7 +155,24 @@ function Rings.SetKey(visual, key)
     local fx = visual.ringFx
     if not fx or fx.key == key then return end
     fx.key = key
-    if fx.over or fx.pressed then Update(fx) end
+    if fx.over or fx.pressed or fx.keyPressed then Update(fx) end
+end
+
+function Rings.SetEnabled(visual, enabled)
+    local fx = visual.ringFx
+    if not fx then return end
+    fx.disabled = enabled == false
+    if fx.disabled then
+        fx.over, fx.pressed, fx.keyPressed = false, false, false
+        Update(fx)
+    end
+end
+
+function Rings.SetKeyPressed(visual, pressed)
+    local fx = visual.ringFx
+    if not fx then return end
+    fx.keyPressed = pressed == true
+    Update(fx)
 end
 
 -- ring which always lit, it under teh hover ring
