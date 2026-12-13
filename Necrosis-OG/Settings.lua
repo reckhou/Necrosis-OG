@@ -584,6 +584,19 @@ end
 
 Window.InfoIcon = InfoIcon
 
+local function SlotNote(tooltip)
+    local timers = db().timers
+    if Core.TrackSlotsSeen(timers) then
+        ns.Tips.Note(tooltip, string.format(Text.SET_SLOT_NOTE, timers.slot or 1))
+    end
+end
+
+local function SlotInfo(page, heading, title)
+    local icon = InfoIcon(page, heading, title, SlotNote)
+    controls[#controls + 1] = { Refresh = function() icon:SetShown(Core.TrackSlotsSeen(db().timers)) end }
+    return icon
+end
+
 local MACRO_GAP = 24
 local MACRO_SIZE = 22
 
@@ -804,6 +817,7 @@ local function SpherePage(page)
     local clicks = Heading(page, Text.SET_SPHERE_CLICKS, clicksTop)
     InfoIcon(page, clicks, Text.SET_SPHERE_CLICKS, function(tooltip)
         ns.Tips.Line(tooltip, Text.TIP_SPHERE_CLICKS)
+        SlotNote(tooltip)
     end)
     local function ClickChoices()
         local choices = { { "none", Text.SET_CLICK_NONE }, { "bags", Text.SET_CLICK_BAGS } }
@@ -952,7 +966,7 @@ local function MenusPage(page)
     end
     ShiftSlider(100, Text.SET_MENU_SHIFT_X, 1)
     ShiftSlider(198, Text.SET_MENU_SHIFT_Y, 2)
-    Heading(page, Text.SET_MENU_SPELLS, -129)
+    SlotInfo(page, Heading(page, Text.SET_MENU_SPELLS, -129), Text.SET_MENU_SPELLS)
     ListHelp(page, -148)
     OrderList(page, 0, -151 - LIST_HELP_ROW, PAGE_WIDTH - 10,
         PAGE_HEIGHT + SETTINGS_EXTRA_HEIGHT - 151 - LIST_HELP_ROW - 25, MenuSource())
@@ -1331,6 +1345,39 @@ local function DebuffsPage(page)
     OrderList(track, 0, -22 - LIST_HELP_ROW - TRACK_NOTE_ROW, PAGE_WIDTH - 10, #Core.ENEMY_SLOTS * ROW_HEIGHT, FamilySource())
 end
 
+local SMART_ROTATION_URL = "https://www.curseforge.com/wow/addons/smartrotation"
+local smartLink
+
+local function ShowSmartLink()
+    if not smartLink then
+        smartLink = ns.Dialog.New({ name = "NecrosisOGSmartRotationLink", title = Text.SET_SMART_LINK })
+        smartLink.yes:Hide()
+        smartLink.no:ClearAllPoints()
+        smartLink.no:SetPoint("BOTTOM", smartLink.frame, "BOTTOM", 0, 14)
+        smartLink.no:SetText(Text.NEWS_CLOSE)
+        smartLink.no:SetScript("OnClick", function() smartLink.frame:Hide() end)
+        smartLink.text:SetText(IsMacClient and IsMacClient() and Text.NEWS_COPY_MAC or Text.NEWS_COPY)
+        smartLink.Fit()
+        smartLink.frame:SetHeight(smartLink.frame:GetHeight() + 34)
+        local box = CreateFrame("EditBox", nil, smartLink.frame, "InputBoxTemplate")
+        box:SetAutoFocus(false)
+        box:SetSize(340, 24)
+        box:SetPoint("TOP", smartLink.text, "BOTTOM", 0, -5)
+        box:SetScript("OnEscapePressed", function() smartLink.frame:Hide() end)
+        box:SetScript("OnTextChanged", function(self, userInput)
+            if userInput then self:SetText(SMART_ROTATION_URL); self:HighlightText() end
+        end)
+        smartLink.box = box
+        smartLink.frame:HookScript("OnHide", function() box:ClearFocus() end)
+    end
+    smartLink.frame:SetFrameLevel(500)
+    smartLink.frame:Show()
+    smartLink.box:SetText(SMART_ROTATION_URL)
+    smartLink.box:SetFocus()
+    smartLink.box:SetCursorPosition(0)
+    smartLink.box:HighlightText()
+end
+
 local DEBUFFS_PAGE_INDEX = 7
 
 local function RotationPage(page)
@@ -1346,6 +1393,7 @@ local function RotationPage(page)
         ns.Tips.Fel(tooltip, Text.TIP_ROTATION_CAST)
         ns.Tips.Line(tooltip, " ")
         ns.Tips.Line(tooltip, string.format(Text.TIP_ROTATION_EXAMPLE, SpellName(Core.SPELLS.immolate[1]) or "?"))
+        SlotNote(tooltip)
     end)
     local wrackBox, wrackInfo = WrackRotationOption(helper.body, RotationShown)
     local presetOptions = {
@@ -1362,9 +1410,32 @@ local function RotationPage(page)
     PushButton(helper.body, 4, -70, Text.SET_EDIT_ORDER, function()
         Window.ShowPage(DEBUFFS_PAGE_INDEX)
     end, 138)
-    local smartNote = Label(helper.body, Text.SET_ROTATION_SMART_NOTE, 4, -98, "GameFontDisableSmall")
+    local promo = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    promo:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 4, 66)
+    promo:SetWidth(PAGE_WIDTH - 8)
+    promo:SetJustifyH("LEFT")
+    promo:SetTextColor(0x87 / 255, 0xff / 255, 0xb5 / 255)
+    local linkButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
+    linkButton:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 4, 36)
+    linkButton:SetSize(190, 24)
+    linkButton:SetText(Text.SET_SMART_LINK)
+    if Window.FitButton then Window.FitButton(linkButton) end
+    linkButton:SetScript("OnClick", function() ShowSmartLink() end)
+    ns.Sounds.Button(linkButton)
+    local takeover = CreateFrame("Frame", nil, page)
+    takeover:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
+    takeover:SetSize(PAGE_WIDTH, 60)
+    Label(takeover, Text.SET_ROTATION_TAKEOVER_TITLE, 4, -8, "GameFontNormal")
+    local takeoverBody = takeover:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    takeoverBody:SetPoint("TOPLEFT", takeover, "TOPLEFT", 4, -32)
+    takeoverBody:SetWidth(PAGE_WIDTH - 8)
+    takeoverBody:SetJustifyH("LEFT")
+    takeoverBody:SetText(Text.SET_ROTATION_TAKEOVER_BODY)
     controls[#controls + 1] = { Refresh = function()
-        smartNote:SetShown(ns.SmartRotationInCharge ~= nil and ns.SmartRotationInCharge())
+        local inCharge = ns.SmartRotationInCharge ~= nil and ns.SmartRotationInCharge() == true
+        takeover:SetShown(inCharge)
+        helper:SetShown(not inCharge)
+        promo:SetText(inCharge and Text.SET_SMART_THANKS or Text.SET_SMART_PROMO)
     end }
     table.insert(ns.onSpellsChanged, function()
         wrackBox:Refresh()
@@ -1393,9 +1464,12 @@ local function AlertsPage(tab)
             function() return db().alerts[field] ~= false end)
     end
 
+    SlotInfo(alertBar, alertBar.heading, Text.SET_PROC_BAR)
+
     local bodyHeight = Core.FEATURES.smartRotation and 156 or 84
     local glows = NewSection(tab, Text.SET_ACTION_BAR_GLOWS, function() return db().alerts.glows.on ~= false end,
         "alerts.glows.on", bodyHeight)
+    SlotInfo(glows, glows.heading, Text.SET_ACTION_BAR_GLOWS)
     local rotationLabel = Core.FEATURES.smartRotation and Text.SETTINGS_TAB_ROTATION or Text.SET_MISSING_DOT_GLOW
     local rotationIcon = Core.SPELLS.lifeTap[1] or Core.SPELLS.corruption[1]
     Check(glows.body, 0, 0, rotationLabel, function() return db().timers.barHighlight.on ~= false end,
@@ -1442,6 +1516,7 @@ local function RemindersPage(tab)
         "reminderBar.on", rowsHeight)
     InfoIcon(section, section.heading, Text.SETTINGS_TAB_REMINDERS, function(tooltip)
         ns.Tips.Line(tooltip, string.format(Text.TIP_REMINDER_SNOOZE, Core.REMINDER_DISMISS_SECONDS / 60))
+        SlotNote(tooltip)
     end)
     local reminders = section.body
     Check(reminders, 0, 0, Text.SET_SAFE_NARROW, function() return db().reminderBar.hideInCities end,
@@ -1479,23 +1554,44 @@ local function RemindersPage(tab)
         end
     end
     if not isRetailSac then
-        local function choices()
-            local list = { { "off", Text.SET_DEMON_OFF }, { "", Text.SET_DEMON_AUTOMATIC } }
+        local function demons(list)
             for _, key in ipairs(Core.DEMON_SUMMON_KEYS) do
                 local id = Core.HighestKnown(Core.SPELLS[key], ns.Buttons.IsKnown)
                 if id then list[#list + 1] = { key, Text["SET_DEMON_" .. string.upper(key)] } end
             end
             return list
         end
+        local function choices()
+            return demons({ { "off", Text.SET_DEMON_OFF }, { "", Text.SET_DEMON_AUTOMATIC } })
+        end
         local presets = Section(reminders, function() return db().controlButtons.sacrifice.on ~= false end)
+        local function Pact() return ns.Buttons.IsKnown(Core.SPELLS.demonicPact[1]) end
+        local function ShownWith(dropdown, pact)
+            local refresh = dropdown.Refresh
+            function dropdown:Refresh()
+                refresh(self)
+                local shown = (Pact() == true) == pact
+                self:SetShown(shown)
+                self.pageLabel:SetShown(shown)
+            end
+        end
         for i, field in ipairs({ "preferred", "keep" }) do
             local label = field == "preferred" and Text.SET_SACRIFICE_PREFERRED or Text.SET_SACRIFICE_KEEP
-            GreyedBy(Dropdown(presets, (i - 1) * RIGHT_COLUMN, -186, label, choices,
+            local dropdown = GreyedBy(Dropdown(presets, (i - 1) * RIGHT_COLUMN, -186, label, choices,
                 function() return db().controlButtons.sacrifice[field] end,
                 function(key) ns.SetSetting("controlButtons.sacrifice." .. field, key) end, 136),
-                function() return ns.Buttons.IsKnown(Core.SPELLS.demonicSacrifice[1])
-                    and (field == "preferred" or ns.Buttons.IsKnown(Core.SPELLS.demonicPact[1])) end)
+                function() return ns.Buttons.IsKnown(Core.SPELLS.demonicSacrifice[1]) end)
+            ShownWith(dropdown, true)
         end
+        local remind = GreyedBy(Dropdown(presets, 0, -186, Text.SET_SACRIFICE_REMIND,
+            function() return demons({ { "", Text.SET_DEMON_AUTOMATIC } }) end,
+            function()
+                local saved = db().controlButtons.sacrifice.remind
+                return saved == "default" and "" or saved
+            end,
+            function(key) ns.SetSetting("controlButtons.sacrifice.remind", key) end, 136),
+            function() return ns.Buttons.IsKnown(Core.SPELLS.demonicSacrifice[1]) end)
+        ShownWith(remind, false)
     end
     table.insert(ns.onSpellsChanged, function() Window.Refresh() end)
     Collapsing(tab, POINTER_HEIGHT, { section })
@@ -1935,7 +2031,7 @@ local function Create()
     local lastTab
     for i, def in ipairs(PAGES) do
         local page = Window.NewPage(frame)
-        if def[3] == GeneralPage or def[3] == ButtonsPage or def[3] == MenusPage or def[3] == AlertsPage or def[3] == RemindersPage or def[3] == DebuffsPage or def[3] == SpeechPage then
+        if def[3] == GeneralPage or def[3] == ButtonsPage or def[3] == MenusPage or def[3] == AlertsPage or def[3] == RemindersPage or def[3] == DebuffsPage or def[3] == SpeechPage or def[3] == RotationPage then
             page:SetHeight(PAGE_HEIGHT + SETTINGS_EXTRA_HEIGHT)
         end
         def[3](page)

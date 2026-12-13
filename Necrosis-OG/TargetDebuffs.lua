@@ -58,14 +58,12 @@ local castHistory = {}
 local barWrackChannel = false
 local localWrackChannel = false
 local barSiphonImmune = false
-local lastSiphonCastAt
+local lastDotFamily, lastDotAt
 local immuneGuids = {}
-local targetImmuneByHit = false
 local pendingImmuneAt
 
 local HAS_SIPHON = type(Core.SPELLS.siphonLife) == "table" and #Core.SPELLS.siphonLife > 0
 local WRACK_IDS = Core.SPELLS.wrack and Core.SpellIdSet({ "wrack" }) or {}
-local SIPHON_IDS = HAS_SIPHON and Core.SpellIdSet({ "siphonLife" }) or {}
 
 local function Now() return type(GetTime) == "function" and GetTime() or 0 end
 local function Knows(id) return id and Plain(C_SpellBook.IsSpellKnown, id) == true or false end
@@ -106,22 +104,23 @@ local function TargetPlate()
     return nil
 end
 
-local function IsSiphonImmuneNow()
-    if not HAS_SIPHON then return false end
-    if barSiphonImmune or targetImmuneByHit then return true end
-    local guid = Plain(UnitGUID, "target")
-    if guid and immuneGuids[guid] then return true end
-    if not guid then
-        local plate = TargetPlate()
-        if plate and immuneGuids[plate] then return true end
-    end
-    if Plain(UnitExists, "target") == true and type(UnitCreatureType) == "function" then
-        local ok, _, typeID = pcall(UnitCreatureType, "target")
-        if ok and not IsSecret(typeID) and typeID and Core.SIPHON_IMMUNE_TYPES and Core.SIPHON_IMMUNE_TYPES[typeID] then
-            return true
+local function ImmuneKey()
+    return Plain(UnitGUID, "target") or TargetPlate() or "target"
+end
+
+local function IsImmuneNow(familyKey)
+    if familyKey == "siphonLife" then
+        if not HAS_SIPHON then return false end
+        if barSiphonImmune then return true end
+        if Plain(UnitExists, "target") == true and type(UnitCreatureType) == "function" then
+            local ok, _, typeID = pcall(UnitCreatureType, "target")
+            if ok and not IsSecret(typeID) and typeID and Core.SIPHON_IMMUNE_TYPES and Core.SIPHON_IMMUNE_TYPES[typeID] then
+                return true
+            end
         end
     end
-    return false
+    local mem = immuneGuids[ImmuneKey()]
+    return mem ~= nil and mem[familyKey] == true
 end
 
 local function HasLivingHostileTarget()
@@ -477,13 +476,13 @@ end
 
 local function ShowsDue(slot)
     if ns.demo or not dueFamilies[slot.familyKey] then return false end
-    if slot.familyKey == "siphonLife" and IsSiphonImmuneNow() then return false end
+    if IsImmuneNow(slot.familyKey) then return false end
     return HasLivingHostileTarget()
 end
 
 local function ShowsOff(slot)
     if ns.demo or IsWrackHeld() then return false end
-    if slot.familyKey == "siphonLife" and IsSiphonImmuneNow() then return false end
+    if IsImmuneNow(slot.familyKey) then return false end
     return HasLivingHostileTarget()
 end
 
@@ -540,7 +539,7 @@ end
 local function ApplySlotState(slot)
     local button = slot.button
     local icon = slot.icon
-    local immune = slot.familyKey == "siphonLife" and IsSiphonImmuneNow()
+    local immune = IsImmuneNow(slot.familyKey)
     local demo = ns.demo == true
     local hostile = HasLivingHostileTarget()
     local clickable = IsClickable()
@@ -912,7 +911,7 @@ local function CreateSlot(familyDef, mode)
     dueKey:SetPoint("TOPRIGHT", top, "TOPRIGHT", -3, -3)
 
     local immuneCross
-    if familyDef.key == "siphonLife" then
+    do
         immuneCross = top:CreateTexture(nil, "OVERLAY")
         immuneCross:SetSize(16, 16)
         immuneCross:SetPoint("CENTER", top, "CENTER", 0, 0)
@@ -968,7 +967,7 @@ local function CreateSlot(familyDef, mode)
 
     ns.RangeCover.AddSpell(cover, ICON_SIZE, button, function()
         if ns.demo or not HasLivingHostileTarget() then return nil end
-        if slot.familyKey == "siphonLife" and IsSiphonImmuneNow() then return nil end
+        if IsImmuneNow(slot.familyKey) then return nil end
         local spellID = slot.castKey == "searingPain" and Core.SEARING_PAIN or slot.iconSpell
         return spellID, slot.castKey
     end)
@@ -1196,13 +1195,6 @@ end
 
 local function OnPlayerCast(spellID)
     if not IsEnabled() or ns.demo then return end
-    if HAS_SIPHON and SIPHON_IDS[spellID] then
-        lastSiphonCastAt = Now()
-        if pendingImmuneAt and lastSiphonCastAt - pendingImmuneAt <= Core.TIMER_RESIST_WINDOW then
-            pendingImmuneAt = nil
-            ns.TargetDebuffs.MarkImmune()
-        end
-    end
     local familyKey = Core.EnemySlotOfSpell(spellID)
     local spellKey = familyKey and Core.EnemySlotSpellKey(familyKey, spellID) or nil
     if not familyKey and Core.DEMONIC_BRAND_TALENT and KnowsFamily(Core.DEMONIC_BRAND_TALENT) then
@@ -1213,6 +1205,11 @@ local function OnPlayerCast(spellID)
         end
     end
     if not familyKey then return end
+    lastDotFamily, lastDotAt = familyKey, Now()
+    if pendingImmuneAt and lastDotAt - pendingImmuneAt <= Core.TIMER_IMMUNE_WINDOW then
+        pendingImmuneAt = nil
+        TargetDebuffs.MarkImmune(familyKey)
+    end
     local slot = slotsByFamily[familyKey]
     if not slot then return end
 
@@ -1256,10 +1253,10 @@ function TargetDebuffs.SetWrackChannel(active)
     ApplyAllStates()
 end
 
-function TargetDebuffs.MarkImmune()
-    targetImmuneByHit = true
-    local key = Plain(UnitGUID, "target") or TargetPlate()
-    if key then immuneGuids[key] = true end
+function TargetDebuffs.MarkImmune(familyKey)
+    local key = ImmuneKey()
+    immuneGuids[key] = immuneGuids[key] or {}
+    immuneGuids[key][familyKey] = true
     ApplyAllStates()
 end
 
@@ -1418,7 +1415,7 @@ table.insert(ns.onSphere, function()
         elseif event == "NAME_PLATE_UNIT_ADDED" or event == "NAME_PLATE_UNIT_REMOVED" then
             if type(arg1) == "string" then immuneGuids[arg1] = nil end
         elseif event == "PLAYER_TARGET_CHANGED" then
-            targetImmuneByHit = false
+            immuneGuids.target = nil
             targetAlive = HasLivingHostileTarget()
             ApplyAllStates()
         elseif event == "UNIT_HEALTH" or event == "UNIT_FLAGS" or event == "UNIT_FACTION" then
@@ -1436,7 +1433,6 @@ table.insert(ns.onSphere, function()
             EnsureKeyFrame()
             castHistory = {}
             immuneGuids = {}
-            targetImmuneByHit = false
             pendingCombatUpdate = false
             if graceTimer and graceTimer.Cancel then graceTimer:Cancel() end
             if C_Timer and C_Timer.NewTimer then
@@ -1481,9 +1477,9 @@ table.insert(ns.onSphere, function()
                 ApplyAllStates()
             end
         elseif event == "UNIT_COMBAT" then
-            if HAS_SIPHON and arg1 == "target" and Core.IsImmuneText(arg2, arg5) then
-                if lastSiphonCastAt and (Now() - lastSiphonCastAt) <= Core.TIMER_RESIST_WINDOW then
-                    TargetDebuffs.MarkImmune()
+            if arg1 == "target" and Core.IsImmuneText(arg2) then
+                if lastDotFamily and (Now() - lastDotAt) <= Core.TIMER_IMMUNE_WINDOW then
+                    TargetDebuffs.MarkImmune(lastDotFamily)
                 else
                     pendingImmuneAt = Now()
                 end

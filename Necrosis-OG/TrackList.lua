@@ -48,6 +48,7 @@ end
 function TrackList.SyncSlot()
     if not ns.db or not ns.db.timers then return false end
     local slot = TrackList.ActiveSlot()
+    local previous = ns.db.timers.slot
     local changed, replaced = Core.SwapTrackSlot(ns.db.timers, slot)
     if Core.FEATURES.specTrackList and changed and not replaced and Core.RETAIL_SPEC_DEFAULTS
         and Core.RETAIL_SPEC_DEFAULTS[slot] then
@@ -57,7 +58,16 @@ function TrackList.SyncSlot()
         replaced = true
     end
     if replaced then Announce() end
-    if changed then ns.SetSetting("timers.slot", ns.db.timers.slot) end
+    if changed then
+        applying = true
+        for _, path in ipairs(Core.SwapSlotSettings(ns.db, previous, slot)) do
+            local value = ns.db
+            for _, key in ipairs(Core.SplitPath(path)) do value = value[key] end
+            ns.SetSetting(path, value)
+        end
+        applying = false
+        ns.SetSetting("timers.slot", ns.db.timers.slot)
+    end
     return replaced
 end
 

@@ -349,6 +349,12 @@ function Core.SacrificedDemon(aura)
     return aura ~= nil and Core.SACRIFICE_BUFFS[aura] or nil
 end
 
+function Core.RemindChoice(saved, last, soulLink)
+    if saved and saved ~= "" and saved ~= "default" then return saved end
+    if last and last ~= "" then return last end
+    if not soulLink then return "imp" end
+end
+
 function Core.SameDemon(a, b)
     if a == b then return true end
     return (a == "succubus" and b == "incubus") or (a == "incubus" and b == "succubus")

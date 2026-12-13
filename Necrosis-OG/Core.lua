@@ -150,7 +150,7 @@ Core.DEFAULTS = {
     controlButtons = {
         armour = { on = true }, healthstone = { on = true },
         soulLink = { on = true }, demon = { on = true },
-        sacrifice = { on = true, preferred = "", keep = "" }, weaponStone = { on = true },
+        sacrifice = { on = true, preferred = "", keep = "", remind = "" }, weaponStone = { on = true },
         soulstone = { on = true }, shards = { on = true }, unendingBreath = { on = true },
         food = { on = true }, flask = { on = true }, detectInvisibility = { on = true },
     },

@@ -84,6 +84,7 @@ local function ReminderTitle(key, button)
         or SpellName(Core.SPELLS[def.spells[#def.spells]][1]) or ""
 end
 
+local UpdateShown
 local dismissedUntil = {}
 
 local function DismissClick(mouse)
@@ -94,7 +95,7 @@ local function Dismiss(key, button)
     local due = GetTime() + Core.REMINDER_DISMISS_SECONDS
     dismissedUntil[key] = due
     ns.Print(string.format(Text.REMINDER_DISMISSED, ReminderTitle(key, button), Core.REMINDER_DISMISS_SECONDS / 60))
-    Buttons.Refresh()
+    if not Buttons.Refresh() then UpdateShown() end
     C_Timer.After(Core.REMINDER_DISMISS_SECONDS, function()
         if dismissedUntil[key] == due and GetTime() >= due then
             dismissedUntil[key] = nil
@@ -345,6 +346,12 @@ local function PactLearned()
     return Buttons.IsKnown(Core.SPELLS.demonicPact[1])
 end
 
+local function SacrificeBuild()
+    if IS_RETAIL_SACRIFICE or #(Core.SPELLS.demonicSacrifice or {}) == 0 or PactLearned() then return false end
+    return Buttons.IsKnown(Core.SPELLS.demonicSacrifice[1])
+        and Core.HighestKnown(Core.SPELLS.soulLink or {}, Buttons.IsKnown) == nil
+end
+
 function Controls.SacrificeInfo(key)
     if IS_RETAIL_SACRIFICE or Saved("sacrifice").keep == "off" then return nil, false end
     local _, aura = SacrificeOn()
@@ -364,6 +371,11 @@ end
 local function Preferred(which) return SacrificeChoice(Saved("sacrifice")[which]) end
 
 local function ToSacrifice()
+    if not IS_RETAIL_SACRIFICE and not PactLearned() then
+        if Saved("sacrifice").on == false then return end
+        return SacrificeChoice(Core.RemindChoice(Saved("sacrifice").remind, ns.db.buttons.lastSacrificed,
+            Core.HighestKnown(Core.SPELLS.soulLink or {}, Buttons.IsKnown) ~= nil))
+    end
     local preferred = Preferred("preferred")
     if preferred then return preferred end
     if Saved("sacrifice").on == false or not PactLearned() then return end
@@ -445,7 +457,7 @@ local function DemonMissing()
     if buttons.demon then buttons.demon.state = { petOut = pet } end
     if pet == nil then return nil end
     if pet then
-        local preferred = ToSacrifice()
+        local preferred = PactLearned() and ToSacrifice() or nil
         return preferred ~= nil and not InCombat() and Plain(UnitIsDeadOrGhost, "player") == false
             and SacrificeOn() == false and not PreferredPetOut(preferred)
     end
@@ -478,7 +490,6 @@ local function SacrificeDue()
     return sacrificeDue
 end
 
-local UpdateShown
 local SeenMissing
 local soulstoneCheckFor
 
@@ -783,7 +794,11 @@ local function Missing(key, soulstoneReady)
     end
     if key == "sacrifice" and not IS_RETAIL_SACRIFICE then
         local preferred = ToSacrifice()
-        if preferred and not PreferredPetOut(preferred) then return false end
+        if preferred then
+            if not PreferredPetOut(preferred) then return false end
+        elseif not PactLearned() then
+            return false
+        end
     end
     local on = BuffOn(def)
     if on == nil then return nil end
@@ -850,6 +865,13 @@ local function UpdateSacrificePulse(now, combat)
     ns.Menus.SetPulse(def.pulseMenu, menuPulse)
 end
 
+local sacrificeSeen = false
+
+local function DemonQuietInCombat()
+    if IS_RETAIL_SACRIFICE or PactLearned() then return false end
+    return SacrificeBuild() or sacrificeSeen or castInFight.sacrifice == true
+end
+
 local TRAVEL = {}
 
 local demoStep = 0
@@ -860,6 +882,12 @@ function UpdateShown()
     local soulstoneReady = WatchSoulstone()
     local combat = inCombat or InCombat()
     petWasOut = PetOut()
+    if not combat then
+        local on = SacrificeOn()
+        if on ~= nil then sacrificeSeen = on end
+        local quiet = DemonQuietInCombat()
+        if buttons.demon:GetAttribute("quiet") ~= quiet then buttons.demon:SetAttribute("quiet", quiet) end
+    end
     local hidden = false
     local wanted = {}
     local safe = not combat and SafeState(false) or nil
@@ -909,6 +937,12 @@ function UpdateShown()
         elseif placingOn then
             want = placingOn[key] == true
             button.why = want and "unlocked" or "unlocked (not needed, past the placing count)"
+        elseif combat and Saved(key).on == false then
+            want = false
+            button.why = "switched off"
+        elseif (dismissedUntil[key] or 0) > now then
+            want = false
+            button.why = "dismissed"
         elseif Core.TravelHides(key, travel) then
             want = false
             button.why = "mounted or flying"
@@ -938,7 +972,7 @@ function UpdateShown()
             elseif combat and button.warning then
                 want = true
             elseif combat and SHOWN_IN_COMBAT[key] then
-                want = missing ~= false
+                want = missing ~= false and not (key == "demon" and DemonQuietInCombat())
             elseif combat and key == "soulLink" and button:GetAttribute("forced") == true then
                 want = missing ~= false and not castInFight[key]
             elseif combat then
@@ -1163,7 +1197,7 @@ local function Refresh()
         end
         item.face.icon:SetDesaturated(id == nil and not def.noClick and not ns.demo)
         local required = not def.requires or Core.HighestKnown(Core.SPELLS[def.requires], Buttons.IsKnown) ~= nil
-        if key == "sacrifice" and Preferred("preferred") then required = true end
+        if key == "sacrifice" and (not IS_RETAIL_SACRIFICE or Preferred("preferred")) then required = true end
         local available = id ~= nil or def.noClick == true
             or (key == "demon" and Core.PickSpell(def.spells, Buttons.IsKnown) ~= nil)
         button.ready = saved.on ~= false and ns.db.reminderBar.on ~= false

@@ -163,7 +163,9 @@ Core.BAR_DRIVERS = {
 Core.BAR_DRIVER_SNIPPETS = {
     demon = [[
         local slot = self:GetFrameRef("demon")
-        slot:SetAttribute("forced", newstate == "gone" and not IsMounted() and not UnitIsDead("player"))
+        local quiet = slot:GetAttribute("quiet")
+        if quiet and newstate == "gone" then slot:SetAttribute("wanted", false) end
+        slot:SetAttribute("forced", newstate == "gone" and not quiet and not IsMounted() and not UnitIsDead("player"))
         self:RunAttribute("layout")
     ]],
     breath = [[

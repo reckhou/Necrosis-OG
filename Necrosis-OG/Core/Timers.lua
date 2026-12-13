@@ -358,14 +358,15 @@ Core.TIMER_TEXT_RULES = {
 
 Core.TIMER_BAR_TEXT_RULES = Core.WithTenths(Core.TIMER_TEXT_RULES)
 
+Core.TIMER_IMMUNE_WINDOW = Core.TIMER_IMMUNE_WINDOW or 0.5
 Core.RESIST_TEXTS = { MISS = true, RESIST = true, IMMUNE = true, EVADE = true }
 
 function Core.IsResist(action, school)
     return Core.RESIST_TEXTS[action] == true and school ~= 1
 end
 
-function Core.IsImmuneText(action, school)
-    return action == "IMMUNE" and school ~= 1
+function Core.IsImmuneText(action)
+    return action == "IMMUNE"
 end
 
 function Core.SortTimers(timers)
@@ -405,6 +406,67 @@ end
 function Core.TrackSlotsSeen(timers)
     if Core.IsNumber(timers.slot) and timers.slot > 1 then return true end
     return type(timers.slots) == "table" and timers.slots[2] ~= nil
+end
+
+Core.SLOT_SETTINGS = {
+    "controlButtons.demon", "controlButtons.sacrifice", "controlButtons.soulLink", "controlButtons.weaponStone",
+    "buttons.menuOrder", "buttons.menuOff",
+    "timers.barHighlight", "timers.wrackHelper", "timers.preset",
+    "alerts.shadowTranceOn", "alerts.decimationOn", "alerts.amplifyCurseOn", "alerts.revelationOn",
+    "alerts.shadowVulnerabilityOn", "alerts.shadowAndFlameOn",
+    "alerts.glows", "alerts.sacrificeOn", "alerts.sacrificeAt", "alerts.healthFunnelOn", "alerts.healthFunnelAt",
+    "sphere.clicks",
+}
+
+local function SameValue(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+    for key, value in pairs(a) do if not SameValue(value, b[key]) then return false end end
+    for key in pairs(b) do if a[key] == nil then return false end end
+    return true
+end
+
+local function PathHolder(db, keys, create)
+    local holder = db
+    for i = 1, #keys - 1 do
+        if type(holder[keys[i]]) ~= "table" then
+            if not create then return nil end
+            holder[keys[i]] = {}
+        end
+        holder = holder[keys[i]]
+    end
+    return holder
+end
+
+function Core.SwapSlotSettings(db, from, to)
+    local changed = {}
+    if from == to then return changed end
+    local function IsSlot(slot) return Core.IsNumber(slot) and slot >= 1 and slot == math.floor(slot) end
+    if not IsSlot(to) then return changed end
+    if type(db.slotSettings) ~= "table" then db.slotSettings = {} end
+    if IsSlot(from) then
+        local stored = {}
+        for _, path in ipairs(Core.SLOT_SETTINGS) do
+            local keys = Core.SplitPath(path)
+            local holder = PathHolder(db, keys, false)
+            local value = holder and holder[keys[#keys]]
+            if value ~= nil then stored[path] = Core.Copy(value) end
+        end
+        db.slotSettings[from] = stored
+    end
+    local target = db.slotSettings[to]
+    if type(target) ~= "table" then return changed end
+    for _, path in ipairs(Core.SLOT_SETTINGS) do
+        local value = target[path]
+        if value ~= nil then
+            local keys = Core.SplitPath(path)
+            local holder = PathHolder(db, keys, true)
+            if not SameValue(holder[keys[#keys]], value) then
+                holder[keys[#keys]] = Core.Copy(value)
+                changed[#changed + 1] = path
+            end
+        end
+    end
+    return changed
 end
 
 function Core.WrackRuleStep(timers, running)
