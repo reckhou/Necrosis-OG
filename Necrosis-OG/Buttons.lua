@@ -44,6 +44,9 @@ end
 function Buttons.DemoMode() return ns.demo == true end
 
 function Buttons.OnRefresh(refresh) refreshers[#refreshers + 1] = refresh end
+local laidOut = {}
+
+function Buttons.OnLaidOut(fn) laidOut[#laidOut + 1] = fn end
 function Buttons.OnCreate(create) creators[#creators + 1] = create end
 
 -- add button into the ring, can drag it alone
@@ -61,6 +64,7 @@ local ShowTooltip, HideTooltip = Tips.Show, Tips.Hide
 
 -- run before each click of secure button
 function Buttons.PreClick(button, mouse)
+    if button.beforeClick then button.beforeClick() end
     if button.summonKey and not InCombat() and Buttons.ConfirmRiskySummon(button, mouse) then return end
     if button.speechSubject and ns.Speech then
         local subject, target = button.speechSubject(mouse)
@@ -290,6 +294,7 @@ function Buttons.Refresh()
     pending = false
     ns.Fire(refreshers)
     Layout()
+    ns.Fire(laidOut)
     return true
 end
 
@@ -1202,6 +1207,9 @@ handlers.PLAYER_REGEN_ENABLED = function()
 end
 
 handlers.SPELLS_CHANGED = function() Buttons.Refresh() end
+
+handlers.DISPLAY_SIZE_CHANGED = function() Buttons.Refresh() end
+handlers.UI_SCALE_CHANGED = function() Buttons.Refresh() end
 handlers.MODIFIER_STATE_CHANGED = function(key)
     UpdateSpherePreview()
     if stoneButtons.soulstone and (key == "LSHIFT" or key == "RSHIFT") then
@@ -1291,11 +1299,66 @@ Buttons.Header = function() return header end
 Buttons.SphereButton = function() return sphereButton end
 Buttons.IsPending = function() return pending end
 
+function Buttons.EditFlash()
+    if not created or not ns.Align or not ns.Align.NewEditFlash then return end
+    for _, slot in ipairs(Core.BUTTON_SLOTS) do
+        local frame = slots[slot]
+        if frame and frame:IsShown() then
+            if slot == "weaponStone" then
+                for _, kind in ipairs({ "firestone", "spellstone" }) do
+                    local stone = stoneButtons[kind]
+                    if stone and stone:IsShown() then
+                        stone.editFlash = stone.editFlash or ns.Align.NewEditFlash(stone)
+                        ns.Align.PlayEditFlash(stone.editFlash)
+                    end
+                end
+            else
+                frame.editFlash = frame.editFlash or ns.Align.NewEditFlash(frame)
+                ns.Align.PlayEditFlash(frame.editFlash)
+            end
+        end
+    end
+end
+
+local previewButtons = false
+
+local function SyncLoopHighlight()
+    if not created or not ns.Align or not ns.Align.NewLoopHighlight then return end
+    for _, slot in ipairs(Core.BUTTON_SLOTS) do
+        local frame = slots[slot]
+        if frame then
+            if slot == "weaponStone" then
+                for _, kind in ipairs({ "firestone", "spellstone" }) do
+                    local stone = stoneButtons[kind]
+                    if stone then
+                        local on = previewButtons and frame:IsShown() and stone:IsShown()
+                        if on then stone.tabHighlight = stone.tabHighlight or ns.Align.NewLoopHighlight(stone, "round") end
+                        ns.Align.SetLoopHighlight(stone.tabHighlight, on)
+                    end
+                end
+            else
+                local on = previewButtons and frame:IsShown()
+                if on then frame.tabHighlight = frame.tabHighlight or ns.Align.NewLoopHighlight(frame, "round") end
+                ns.Align.SetLoopHighlight(frame.tabHighlight, on)
+            end
+        end
+    end
+end
+
+Buttons.OnRefresh(SyncLoopHighlight)
+if ns.onPreview then
+    table.insert(ns.onPreview, function(scope, on)
+        if scope == "buttons" then
+            previewButtons = on == true
+            SyncLoopHighlight()
+        end
+    end)
+end
+
 -- show or hide one button
 function Buttons.SetShown(slot, on)
     if not Core.ToSet(Core.BUTTON_SLOTS)[slot] then return end
-    ns.db.buttons.show[slot] = on == true
-    Buttons.Refresh()
+    ns.SetSetting("buttons.show." .. slot, on == true)
     ns.Sphere.UpdateShards()
 end
 
@@ -1305,6 +1368,6 @@ function Buttons.SetMenuShift(menu, axis, value)
     ns.SetSetting("buttons.menuOffset." .. menu .. "." .. field, Core.ClampMenuShift(value))
 end
 
-ns.OnSetting({ "buttons.free", "buttons.places", "buttons.ringOrder", "buttons.menuOrder", "buttons.menuOff",
+ns.OnSetting({ "buttons.free", "buttons.places", "buttons.ringOrder", "buttons.show", "buttons.menuOrder", "buttons.menuOff",
     "buttons.menuCloses", "buttons.menuDirection", "buttons.menuOffset", "buttons.skipReplaceEnchant", "sphere.clicks", "sphere.buttonSize", "sphere.rotation",
     "sphere.spacing", "sphere.distance", "controlButtons", "reminderBar.on", "reminderBar.scale", "reminderBar.spacing" }, function() Buttons.Refresh() end)

@@ -47,6 +47,7 @@ function Dialog.New(opts)
     frame:SetWidth(DIALOG_INNER + DIALOG_PAD * 2)
     frame:SetPoint("CENTER", UIParent, "CENTER", 0, 160)
     frame:SetFrameStrata("FULLSCREEN_DIALOG")
+    frame:SetFrameLevel(400)
     frame:SetClampedToScreen(true)
     frame:EnableMouse(true)
     if frame.SetBackdrop then frame:SetBackdrop(DIALOG_BACKDROP) end

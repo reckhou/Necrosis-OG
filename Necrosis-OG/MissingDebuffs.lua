@@ -28,6 +28,7 @@ local nativeRequired = false
 local wrackChannel = false
 local targetSiphonImmune = false
 local demoSet
+local previewTarget = false
 local sample
 local plateMetrics
 local TARGET_SIZE, PLATE_SIZE = 18, 14
@@ -196,7 +197,7 @@ end
 local function RefreshDemo(strip)
     local textures = {}
     if strip.enabled then
-        local families = Core.EnemySlotsKnown(KnowsFamily, true, ns.db.timers.trackOff, ns.db.timers.trackOrder)
+        local families = Core.EnemySlotsKnown(KnowsFamily, not previewTarget, ns.db.timers.trackOff, ns.db.timers.trackOrder)
         for _, index in ipairs(demoSet) do
             local family = families[index]
             if family then
@@ -209,13 +210,18 @@ local function RefreshDemo(strip)
     end
     PlaceIcons(strip, textures)
     strip:SetShown(#textures > 0 or (strip.enabled and strip.placing == true))
+    if strip == byUnit.target and ns.Align and ns.Align.NewLoopHighlight then
+        local on = previewTarget and strip.enabled == true and strip:IsShown()
+        if on then strip.tabHighlight = strip.tabHighlight or ns.Align.NewLoopHighlight(strip) end
+        ns.Align.SetLoopHighlight(strip.tabHighlight, on)
+    end
 end
 
 -- show missing debuff icon for one unit
 local function Refresh(unit, resync)
     local strip = byUnit[unit]
     if not strip then return end
-    if demoSet then return RefreshDemo(strip) end
+    if demoSet and (not previewTarget or unit == "target") then return RefreshDemo(strip) end
     strip.alive = Game.Plain(UnitIsDeadOrGhost, unit) == false
     local enemy = strip.enabled and strip.alive and Game.Plain(UnitCanAttack, "player", unit) == true
         and Game.Plain(UnitAffectingCombat, unit) == true
@@ -273,6 +279,11 @@ local function Refresh(unit, resync)
         end
     end
     strip:SetShown(shown or (strip.enabled and strip.placing == true))
+    if strip == byUnit.target and ns.Align and ns.Align.NewLoopHighlight then
+        local on = previewTarget and strip.enabled == true and strip:IsShown()
+        if on then strip.tabHighlight = strip.tabHighlight or ns.Align.NewLoopHighlight(strip) end
+        ns.Align.SetLoopHighlight(strip.tabHighlight, on)
+    end
 end
 
 function MissingDebuffs.SetWrackChannel(active)
@@ -876,6 +887,7 @@ table.insert(ns.onSphere, function()
         RefreshAll()
     end)
     table.insert(ns.onDemoData, function(on)
+        previewTarget = false
         demoSet = nil
         if on then
             local step = 0
@@ -888,9 +900,25 @@ table.insert(ns.onSphere, function()
         end
         for unit in pairs(byUnit) do Refresh(unit, true) end
     end)
+    if ns.onPreview then
+        table.insert(ns.onPreview, function(scope, on)
+            if scope ~= "debuffs" then return end
+            previewTarget = on == true
+            if on then
+                demoSet = {}
+                for i = 1, #Core.ENEMY_SLOTS do demoSet[i] = i end
+                Refresh("target")
+            else
+                demoSet = nil
+                Refresh("target", true)
+            end
+        end)
+    end
     ns.OnSetting(Core.MISSING_SETTINGS, function()
         ReadSpellbook()
         RefreshAll()
     end)
     SyncFrames()
 end)
+
+function MissingDebuffs.TargetFrame() return byUnit.target end

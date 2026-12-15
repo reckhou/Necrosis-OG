@@ -25,6 +25,7 @@ local Core = ns.Core
 Core.SUMMON_HELPERS = 2
 Core.SUMMON_AWAY_YARDS = 100
 Core.SUMMON_NEAR_YARDS = 28
+Core.SUMMON_BAND_NEAR = 300
 Core.SUMMON_ROWS = 20
 Core.SUMMON_OFFER_SECONDS = 120
 Core.SUMMON_TIMEOUT = 600
@@ -247,6 +248,13 @@ function Core.SummonHelpers(members)
         if member.visible == true and member.online ~= false and member.dead ~= true then count = count + 1 end
     end
     return count
+end
+
+function Core.SummonDistanceBand(yards)
+    if type(yards) ~= "number" or yards ~= yards then return nil end
+    if yards == math.huge then return "SUMMON_OTHER_CONTINENT" end
+    if yards <= Core.SUMMON_BAND_NEAR then return "SUMMON_BAND_NEAR" end
+    return nil
 end
 
 function Core.SummonDistance(x1, y1, m1, x2, y2, m2)

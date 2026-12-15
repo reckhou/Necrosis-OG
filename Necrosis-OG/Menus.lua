@@ -94,6 +94,7 @@ local MENUS = {
         menuName = "NecrosisOGCursesMenu", spell = #(Core.SPELLS.deathCoil or {}) > 0 and "deathCoil" or "curseOfWeakness" },
 }
 local MENU_KEYS = { "utility", "demons", "curses" }
+local menusHighlight = false
 
 local SpellName, IsSecret, Plain, InCombat = ns.Game.SpellName, ns.Game.IsSecret, ns.Game.Plain, ns.Game.InCombat
 
@@ -137,6 +138,7 @@ local function Amplify(entry)
 end
 
 local menus = {}
+local previewMenu
 
 local function OpensQueue(key)
     return key == "ritualOfSummoning" and ns.SummonQueue ~= nil and ns.SummonQueue.Takes()
@@ -467,6 +469,7 @@ local function CreateWindowItem(menu, header)
     return item
 end
 
+local PlaceMenu
 local LinkReminder
 
 -- menu name, left click and right click
@@ -615,6 +618,9 @@ local function CreateMenu(key, sphere, header)
     menu.faceOwner = button
     ns.Sounds.Menu(menu)
     if ns.AutoHide then ns.AutoHide.AddMenu(menu) end
+    menu:HookScript("OnHide", function()
+        if previewMenu == key then previewMenu = nil end
+    end)
     SecureHandlerSetFrameRef(button, "menu", menu)
     header:WrapScript(button, "OnClick", (key == "demons" and GUARD_SUMMON .. TOGGLE_MENU) or (key == "utility" and UTILITY_CLICK)
         or TOGGLE_MENU)
@@ -623,6 +629,7 @@ local function CreateMenu(key, sphere, header)
     local items = {}
     for i, entry in ipairs(def.list) do items[i] = CreateItem(menu, header, entry, key) end
     menus[key] = { button = button, menu = menu, items = items }
+    button.beforeClick = function() if not menu:IsShown() then PlaceMenu(key) end end
     if key == "utility" and Core.UTILITY_WINDOW then
         menus[key].windowItem = CreateWindowItem(menu, header)
         if ns.AssignWindow then ns.AssignWindow.Link(button) end
@@ -652,12 +659,38 @@ local function OrderedItems(key)
     return ordered
 end
 
+local function ScreenFit(anchor, item)
+    local cx, cy = anchor:GetCenter()
+    local screen = UIParent
+    local from, to = item:GetEffectiveScale(), screen:GetEffectiveScale()
+    if type(cx) ~= "number" or type(cy) ~= "number" or type(from) ~= "number" or type(to) ~= "number" or to <= 0 then
+        return nil
+    end
+    local own = anchor:GetEffectiveScale()
+    if type(own) ~= "number" then return nil end
+    return cx * own / to, cy * own / to, from / to, screen:GetWidth(), screen:GetHeight()
+end
+
+PlaceMenu = function(key)
+    local state = menus[key]
+    local placed = state.placed
+    if not placed or #placed == 0 or InCombat() then return end
+    local shiftX, shiftY = Core.MenuShift(ns.db.buttons.menuOffset and ns.db.buttons.menuOffset[key])
+    local direction = ns.db.buttons.menuDirection[key]
+    local cx, cy, unit, w, h = ScreenFit(state.button, placed[1])
+    if cx then direction = Core.MenuFlip(key, direction, #placed, shiftX, shiftY, cx, cy, unit, w, h) end
+    for shown, item in ipairs(placed) do
+        item:ClearAllPoints()
+        local x, y = Core.MenuOffset(key, shown, direction)
+        item.dx, item.dy = x + shiftX, y + shiftY
+        item:SetPoint("CENTER", state.button, "CENTER", item.dx, item.dy)
+    end
+end
+
 local function RefreshMenu(key)
     local state = menus[key]
     local shown = 0
     WearGameIcon(key)
-    local direction = ns.db.buttons.menuDirection[key]
-    local shiftX, shiftY = Core.MenuShift(ns.db.buttons.menuOffset and ns.db.buttons.menuOffset[key])
     state.menu:SetAttribute("keepOpen", ns.db.buttons.menuCloses ~= true)
     local ordered, visible, spells = OrderedItems(key), {}, 0
     local windowItem = state.windowItem
@@ -668,18 +701,18 @@ local function RefreshMenu(key)
         end
     end
     if windowItem then WindowItemPicture(windowItem) end
+    local placed = {}
     for i, item in ipairs(ordered) do
         if item == windowItem then visible[i] = spells > 0 and not EntryOff(key, item.entry) end
         if visible[i] then
             shown = shown + 1
-            item:ClearAllPoints()
-            local x, y = Core.MenuOffset(key, shown, direction)
-            item.dx, item.dy = x + shiftX, y + shiftY
-            item:SetPoint("CENTER", state.button, "CENTER", item.dx, item.dy)
-            item:Show()
-        else
-            item:Hide()
+            placed[shown] = item
         end
+    end
+    state.placed = placed
+    PlaceMenu(key)
+    for i, item in ipairs(ordered) do
+        if visible[i] then item:Show() else item:Hide() end
     end
     state.button.wanted = spells > 0
     if key == "utility" then
@@ -767,29 +800,85 @@ function Menus.AttachDemonPicker(owner, header)
         end
     end
     picker = { owner = owner, menu = menu, items = items }
+    owner.beforeClick = function() if not menu:IsShown() then Menus.PlacePicker() end end
     LinkReminder()
 end
+
+local function PlacePicker()
+    local placed = picker and picker.placed
+    if not placed or #placed == 0 or InCombat() then return end
+    local sign = 1
+    local cx, cy, unit, w, h = ScreenFit(picker.owner, placed[1])
+    if cx and Core.DemonPickerFlip(#placed, cx, cy, unit, w, h) then sign = -1 end
+    for shown, item in ipairs(placed) do
+        item:ClearAllPoints()
+        item.dx, item.dy = 0, sign * Core.DemonPickerOffset(shown)
+        item:SetPoint("CENTER", picker.owner, "CENTER", item.dx, item.dy)
+    end
+end
+
+function Menus.PlacePicker() PlacePicker() end
 
 local function RefreshPicker()
     if not picker then return end
     picker.menu:SetAttribute("keepOpen", ns.db.buttons.menuCloses ~= true)
     local domination = Core.HighestKnown(Core.SPELLS.felDomination, Buttons.IsKnown)
     local dominationName = domination and SpellName(domination)
-    local shown = 0
+    picker.placed = {}
+    local keep = {}
     for _, item in ipairs(picker.items) do
-        if RefreshItem(item) then
-            shown = shown + 1
-            item:ClearAllPoints()
-            item.dx, item.dy = 0, Core.DemonPickerOffset(shown)
-            item:SetPoint("CENTER", picker.owner, "CENTER", item.dx, item.dy)
+        local on = RefreshItem(item) and true or false
+        keep[item] = on
+        if on then
+            picker.placed[#picker.placed + 1] = item
             local demonName = item.spellID and SpellName(item.spellID)
             item:SetAttribute("againmacro", demonName and Core.DemonAgainMacro(dominationName, demonName) or nil)
             item:SetAttribute("againkeep", demonName and Core.DemonAgainMacro(dominationName, demonName, true) or nil)
             item:SetAttribute("againart", item.entry.keys[1])
             item:SetAttribute("demonKey", item.entry.keys[1])
-            item:Show()
-        else
-            item:Hide()
+        end
+    end
+    PlacePicker()
+    for _, item in ipairs(picker.items) do
+        if keep[item] then item:Show() else item:Hide() end
+    end
+end
+
+function Menus.Reflow()
+    for _, key in ipairs(MENU_KEYS) do
+        if menus[key] then PlaceMenu(key) end
+    end
+    PlacePicker()
+end
+
+Buttons.OnLaidOut(Menus.Reflow)
+
+local function SyncMenuHighlight()
+    if not (ns.Align and ns.Align.NewLoopHighlight) then return end
+    for _, other in ipairs(MENU_KEYS) do
+        local state = menus[other]
+        if state then
+            local active = menusHighlight and previewMenu == other and state.menu:IsShown()
+            if state.button then
+                local onBtn = active and state.button:IsShown()
+                if onBtn then state.button.menuHighlight = state.button.menuHighlight or ns.Align.NewLoopHighlight(state.button, "round") end
+                ns.Align.SetLoopHighlight(state.button.menuHighlight, onBtn)
+            end
+            for _, item in ipairs(state.items or {}) do
+                if item.face then
+                    local onItem = active and item:IsShown()
+                    if onItem then item.face.menuHighlight = item.face.menuHighlight or ns.Align.NewLoopHighlight(item.face, "round") end
+                    ns.Align.SetLoopHighlight(item.face.menuHighlight, onItem)
+                end
+            end
+            if state.windowItem and state.windowItem.face then
+                local onWin = active and state.windowItem:IsShown()
+                if onWin then
+                    state.windowItem.face.menuHighlight = state.windowItem.face.menuHighlight
+                        or ns.Align.NewLoopHighlight(state.windowItem.face, "round")
+                end
+                ns.Align.SetLoopHighlight(state.windowItem.face.menuHighlight, onWin)
+            end
         end
     end
 end
@@ -797,6 +886,7 @@ end
 Buttons.OnRefresh(function()
     for _, key in ipairs(MENU_KEYS) do RefreshMenu(key) end
     RefreshPicker()
+    SyncMenuHighlight()
 end)
 
 local events = CreateFrame("Frame")
@@ -853,6 +943,10 @@ local function UpdateAllCooldowns()
 end
 
 cooldownEvents:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_REGEN_DISABLED" then
+        Menus.Preview(nil)
+        return
+    end
     if event == "UNIT_AURA" then
         for _, item in ipairs(shaded) do
             if BUFFS[item.entry.keys[1]] and item:IsVisible() then UpdateCooldown(item) end
@@ -867,9 +961,67 @@ end)
 
 table.insert(ns.onSphere, function()
     cooldownEvents:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+    cooldownEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
     cooldownEvents:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     cooldownEvents:RegisterUnitEvent("UNIT_AURA", "player")
 end)
 
+function Menus.Preview(key)
+    if not key then
+        local open = previewMenu
+        previewMenu = nil
+        local state = open and menus[open]
+        if state and state.menu:IsShown() then
+            if ns.Sounds and ns.Sounds.Hush then ns.Sounds.Hush(state.menu) end
+            pcall(state.menu.Hide, state.menu)
+        end
+        SyncMenuHighlight()
+        return
+    end
+    if InCombat() or not menus[key] then return end
+    if previewMenu == key and menus[key].menu:IsShown() then
+        SyncMenuHighlight()
+        return
+    end
+    previewMenu = nil
+    for _, other in ipairs(MENU_KEYS) do
+        local state = menus[other]
+        if other ~= key and state and state.menu:IsShown() then
+            if ns.Sounds and ns.Sounds.Hush then ns.Sounds.Hush(state.menu) end
+            pcall(state.menu.Hide, state.menu)
+        end
+    end
+    previewMenu = key
+    local menu = menus[key].menu
+    if not menu:IsShown() then
+        if ns.Sounds and ns.Sounds.HushShow then ns.Sounds.HushShow(menu) end
+        menu:Show()
+    end
+    SyncMenuHighlight()
+end
+
+function Menus.EditFlash(key)
+    local state = menus[key]
+    if not (state and state.menu:IsShown() and ns.Align and ns.Align.NewEditFlash) then return end
+    local function FlashItem(item)
+        if item and item:IsShown() and item.face then
+            item.face.editFlash = item.face.editFlash or ns.Align.NewEditFlash(item.face)
+            ns.Align.PlayEditFlash(item.face.editFlash)
+        end
+    end
+    for _, item in ipairs(state.items) do FlashItem(item) end
+    FlashItem(state.windowItem)
+end
+
+if ns.onPreview then
+    table.insert(ns.onPreview, function(scope, on)
+        if scope == "menus" then
+            menusHighlight = on == true
+            if not on then Menus.Preview(nil) else SyncMenuHighlight() end
+        end
+    end)
+end
+
 Menus.State = function(key) return menus[key] end
 Menus.Picker = function() return picker end
+Menus.PreviewKey = function() return previewMenu end

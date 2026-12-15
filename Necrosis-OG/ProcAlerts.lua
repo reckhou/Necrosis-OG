@@ -37,7 +37,9 @@ local bar
 local icons = {}
 local active = {}
 local demoOn = {}
-local previewKey, previewMode, previewTicker
+local previewKey
+local previewOn = false
+local previewIndex = 0
 local glowPreviewKeys = {}
 local usual = {}
 local glowSeen = {}
@@ -72,7 +74,7 @@ local function CastTime(spellID)
 end
 
 local function PlayAlertSound(proc)
-    if proc.mute or not ns.SoundsOn() or ns.db.alerts.sounds[proc.key] == false then return end
+    if proc.mute or ns.preview ~= nil or not ns.SoundsOn() or ns.db.alerts.sounds[proc.key] == false then return end
     if proc.sound then
         if type(PlaySoundFile) == "function" then pcall(PlaySoundFile, Core.SoundPath(proc.sound), "Master") end
     elseif proc.kit and type(PlaySound) == "function" then
@@ -320,7 +322,7 @@ local function RefreshAll()
         local item = icons[proc.key]
         item.ready = IconOn(proc.key)
         item.wanted = (active[proc.key] or demoOn[proc.key] or previewKey == proc.key
-            or (ns.placing and not ns.demoData and not previewKey)) == true
+            or (ns.placing and not ns.demoData and not previewOn)) == true
     end
     Bars.Layout(bar)
     local shownCount = 0
@@ -328,7 +330,7 @@ local function RefreshAll()
         local def = BY_KEY[item.key]
         if not (def and def.aura and fighting) and item.ready and item.wanted then shownCount = shownCount + 1 end
     end
-    local quiet = not ns.demoData and not previewKey
+    local quiet = not ns.demoData and not previewOn
     local slot = 0
     for _, spec in ipairs(AURA_SPECS) do
         local isPlayerAura = BY_KEY[spec.key] and BY_KEY[spec.key].aura == true
@@ -349,71 +351,54 @@ local function RefreshAll()
     end
 end
 
-local ALERT_PREVIEW_STEPS = {}
-for _, proc in ipairs(PROCS) do
-    ALERT_PREVIEW_STEPS[#ALERT_PREVIEW_STEPS + 1] = {
-        ready = function() return IconOn(proc.key) end,
-        run = function()
-            previewKey = proc.key
-            if not active[previewKey] then ShowTime(previewKey, GetTime(), Core.DEMO.procStep) end
-            PlayAlertSound(proc)
-        end,
-    }
-end
-
-function ProcAlerts.StopPreview()
-    if not previewTicker then return end
-    previewTicker:Cancel()
-    previewTicker = nil
-    previewMode = nil
-    if previewKey and not active[previewKey] then HideTime(previewKey) end
+local function AdvancePreviewAlert()
+    if previewKey and not active[previewKey] then
+        HideTime(previewKey)
+        ShowStacks(previewKey, nil)
+    end
     previewKey = nil
-    glowPreviewKeys = {}
-    if ns.BarHighlight and ns.BarHighlight.SetPreview then ns.BarHighlight.SetPreview(false) end
-    if ns.SacrificeGlow and ns.SacrificeGlow.SetPreview then ns.SacrificeGlow.SetPreview(nil) end
-    RefreshAll()
+    if not previewOn or ns.db.procBar.on == false then return end
+    for offset = 1, #PROCS do
+        local pos = (previewIndex + offset - 1) % #PROCS + 1
+        local proc = PROCS[pos]
+        if IconOn(proc.key) then
+            previewIndex = pos
+            previewKey = proc.key
+            if not active[previewKey] then
+                ShowTime(previewKey, GetTime(), Core.DEMO.procStep)
+                if proc.stacks then ShowStacks(previewKey, Core.DEMO.procStacks and Core.DEMO.procStacks[previewKey]) end
+            end
+            break
+        end
+    end
 end
 
-local function StartPreview(mode, steps)
-    ProcAlerts.StopPreview()
-    previewMode = mode
-    local index = 0
-    local function nextStep()
-        if previewKey and not active[previewKey] then HideTime(previewKey) end
-        previewKey = nil
-        if ns.SacrificeGlow and ns.SacrificeGlow.SetPreview then ns.SacrificeGlow.SetPreview(nil) end
-        repeat index = index + 1 until not steps[index] or steps[index].ready()
-        local step = steps[index]
-        if not step then
-            ProcAlerts.StopPreview()
-            return
+local function SetAlertsPreview(on)
+    if not bar then return end
+    previewOn = on == true
+    if previewKey and not active[previewKey] then
+        HideTime(previewKey)
+        ShowStacks(previewKey, nil)
+    end
+    previewKey = nil
+    previewIndex = 0
+    glowPreviewKeys = {}
+    if previewOn then
+        for _, proc in ipairs(PROCS) do glowPreviewKeys[proc.key] = true end
+        if ns.BarHighlight and ns.BarHighlight.SetPreview then ns.BarHighlight.SetPreview(true) end
+        if ns.SacrificeGlow and ns.SacrificeGlow.SetPreview then
+            ns.SacrificeGlow.SetPreview({ sacrifice = true, healthFunnel = true })
         end
-        step.run()
+        ns.DemoEvery(Core.DEMO.procStep, function()
+            AdvancePreviewAlert()
+            RefreshAll()
+        end)
+    else
+        if ns.BarHighlight and ns.BarHighlight.SetPreview then ns.BarHighlight.SetPreview(false) end
+        if ns.SacrificeGlow and ns.SacrificeGlow.SetPreview then ns.SacrificeGlow.SetPreview(nil) end
         RefreshAll()
     end
-    previewTicker = C_Timer.NewTicker(Core.DEMO.procStep, nextStep)
-    nextStep()
-end
-
-function ProcAlerts.TestAlerts()
-    ProcAlerts.StopPreview()
-    if not bar or ns.demoData or ns.Game.InCombat() or ns.db.procBar.on == false then return end
-    StartPreview("alerts", ALERT_PREVIEW_STEPS)
-end
-
-function ProcAlerts.TestGlows()
-    ProcAlerts.StopPreview()
-    if not bar or ns.demoData or ns.Game.InCombat() or ns.db.alerts.glows.on == false then return end
-    previewMode = "glows"
-    for _, proc in ipairs(PROCS) do glowPreviewKeys[proc.key] = true end
-    if ns.BarHighlight and ns.BarHighlight.SetPreview then
-        ns.BarHighlight.SetPreview(true)
-    end
-    if ns.SacrificeGlow and ns.SacrificeGlow.SetPreview then
-        ns.SacrificeGlow.SetPreview({ sacrifice = true, healthFunnel = true })
-    end
-    RefreshAll()
-    previewTicker = C_Timer.NewTicker(Core.DEMO.glowPreview, ProcAlerts.StopPreview)
+    if ns.Bars and ns.Bars.SetHighlight then ns.Bars.SetHighlight("procBar", previewOn) end
 end
 
 local function SetActive(proc, on, silent)
@@ -655,7 +640,6 @@ local function OnEvent(_, event, ...)
     elseif event == "UNIT_COMBAT" then
         OnTargetCombat(select(2, ...), select(5, ...))
     elseif event == "PLAYER_REGEN_DISABLED" then
-        ProcAlerts.StopPreview()
         fighting = true
         for _, proc in ipairs(PROCS) do
             if proc.aura then SetActive(proc, false) end
@@ -716,7 +700,6 @@ end
 
 table.insert(ns.onDemoData, function(on)
     if not bar then return end
-    ProcAlerts.StopPreview()
     for key in pairs(demoOn) do
         demoOn[key] = nil
         if not active[key] then
@@ -751,12 +734,18 @@ table.insert(ns.onDemoData, function(on)
     RefreshAll()
 end)
 
+if ns.onPreview then
+    table.insert(ns.onPreview, function(scope, on)
+        if scope == "alerts" then SetAlertsPreview(on) end
+    end)
+end
+
 -- settings changed, redraw
 function ProcAlerts.Refresh()
     if not bar then return end
-    if (previewMode == "alerts" and ns.db.procBar.on == false)
-        or (previewMode == "glows" and ns.db.alerts.glows.on == false) then
-        ProcAlerts.StopPreview()
+    if previewOn and (ns.db.procBar.on == false or (previewKey and not IconOn(previewKey))
+        or (not previewKey and ns.db.procBar.on ~= false)) then
+        AdvancePreviewAlert()
     end
     Bars.Apply(bar)
     RefreshAll()
@@ -781,5 +770,5 @@ end
 
 ProcAlerts.SnfState = function() return snf end
 
-ns.OnSetting({ "procBar.on", "procBar.scale", "procBar.spacing", "alerts.glows",
+ns.OnSetting({ "procBar.on", "procBar.scale", "procBar.spacing", "alerts",
     "timers.barHighlight.on", "timers.wrackHelper.on" }, function() ProcAlerts.Refresh() end)

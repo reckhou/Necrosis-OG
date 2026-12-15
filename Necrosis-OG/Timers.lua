@@ -63,14 +63,6 @@ local function PlayEndSound(key)
     pcall(PlaySoundFile, Core.SoundPath(file), "Master")
 end
 
-function Timers.TestWarn()
-    Warn({ name = SpellName(Core.SPELLS.fear[1]) or "Fear" })
-end
-
-function Timers.TestEndSound()
-    PlayEndSound("enslaveDemon")
-end
-
 local function Scale(key) return Core.TimerScale(ns.db.timers, key) / 100 end
 
 local host
@@ -128,6 +120,20 @@ local function SetName(fontString, timer)
     if not pcall(fontString.SetText, fontString, label) then fontString:SetText(timer.name) end
 end
 
+local previewControls = false
+
+local function SyncPreviewHighlight()
+    if not (ns.Align and ns.Align.NewLoopHighlight) then return end
+    local list = lists.control
+    if not list then return end
+    local on = previewControls and ns.db and ns.db.timers and ns.db.timers.controlOn ~= false
+    for i, bar in ipairs(list.bars or {}) do
+        local show = on and i == 1 and bar:IsShown()
+        if show then bar.tabHighlight = bar.tabHighlight or ns.Align.NewLoopHighlight(bar) end
+        ns.Align.SetLoopHighlight(bar.tabHighlight, show)
+    end
+end
+
 -- draw rows and ask the list to stack them
 local function Draw(list)
     local frame = Host()
@@ -154,6 +160,7 @@ local function Draw(list)
     list.rows = {}
     for i = 1, #shown do list.rows[i] = list.bars[i] end
     if frame then host.Layout(list.rows) end
+    SyncPreviewHighlight()
     return #shown
 end
 
@@ -343,14 +350,19 @@ local function StartDemoControl(def, now)
         target = string.format(Text.DEMO_ENEMY, 1), demo = true })
 end
 
-table.insert(ns.onDemoData, function(on)
+local function StartDemoControls(all)
     if not lists.control then return end
-    if on then
-        for _, def in ipairs(Core.DEMO.controls) do
+    local count = all and #Core.DEMO.controls or 1
+    for i = 1, count do
+        local def = Core.DEMO.controls[i]
+        if def then
             ns.DemoEvery(def.length + Core.DEMO.pause, function(now) StartDemoControl(def, now) end)
         end
-        return
     end
+end
+
+local function StopDemoControls()
+    if not lists.control then return end
     for key, timer in pairs(lists.control.timers) do
         if timer.demo then
             Forget(timer)
@@ -358,7 +370,21 @@ table.insert(ns.onDemoData, function(on)
         end
     end
     Update()
+end
+
+table.insert(ns.onDemoData, function(on)
+    if on then StartDemoControls(true) else StopDemoControls() end
 end)
+
+if ns.onPreview then
+    table.insert(ns.onPreview, function(scope, on)
+        if scope == "controls" then
+            previewControls = on == true
+            if on then StartDemoControls(false) else StopDemoControls() end
+            SyncPreviewHighlight()
+        end
+    end)
+end
 
 table.insert(ns.onSphere, Create)
 

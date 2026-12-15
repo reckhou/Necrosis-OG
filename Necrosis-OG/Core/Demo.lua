@@ -51,9 +51,9 @@ Core.DEMO = {
         waiting = { { name = "Aldric", class = "WARRIOR", role = "TANK", waited = 48 }, { name = "Mirela", class = "PRIEST", role = "HEALER", waited = 12 } },
         offered = { name = "Torvin", class = "PALADIN", left = 95 },
         expired = { name = "Sefa", class = "MAGE" },
-        away = { { name = "Garrick", class = "ROGUE" }, { name = "Ylva", class = "DRUID", role = "HEALER", reason = "inDungeon" },
-            { name = "Orin", class = "HUNTER", reason = "offline" }, { name = "Brenna", class = "MAGE" },
-            { name = "Rowan", class = "WARRIOR" }, { name = "Kestrel", class = "ROGUE" } },
+        away = { { name = "Garrick", class = "ROGUE", yards = 430 }, { name = "Ylva", class = "DRUID", role = "HEALER", reason = "inDungeon" },
+            { name = "Orin", class = "HUNTER", reason = "offline" }, { name = "Brenna", class = "MAGE", yards = 1240 },
+            { name = "Rowan", class = "WARRIOR", yards = 260 }, { name = "Kestrel", class = "ROGUE", yards = math.huge } },
     },
     practiceNear = { { name = "Perrin", class = "WARLOCK", near = true }, { name = "Vexa", class = "WARLOCK", near = true } },
     shardStep = 0.5,
@@ -66,7 +66,7 @@ function Core.DemoSummon(now, zone, group)
     local queue, members = Core.NewSummonQueue(), {}
     local function Member(who)
         local member = { name = who.name, class = who.class, role = who.role, zone = zone, online = who.reason ~= "offline",
-            inDungeon = who.reason == "inDungeon" }
+            inDungeon = who.reason == "inDungeon", yards = who.yards }
         members[#members + 1] = member
         return member
     end
@@ -96,6 +96,7 @@ function Core.PracticeGroup(mode, zone)
         members[index] = { name = who.name, class = who.class, role = who.role or "NONE", zone = zone,
             guid = "Practice-" .. who.name, unit = (raid and "raid" or "party") .. index,
             online = who.reason ~= "offline", inDungeon = who.reason == "inDungeon", visible = who.near == true,
+            yards = who.yards,
             dead = false, phased = false, seed = seed, warlock = who.class == "WARLOCK" }
     end
     for _, who in ipairs(made.waiting) do Member(who, { state = "waiting", waited = who.waited }) end

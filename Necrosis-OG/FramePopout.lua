@@ -32,14 +32,16 @@ local BODY_TOP = PADDING + TITLE_HEIGHT
 local WIDTH = 236
 local LEVEL = 100
 local SLIDER_ROW, DROPDOWN_ROW, CHECK_ROW, BUTTON_ROW, HEADING_ROW = 46, 46, 28, 28, 26
-local FOOTER_GAP, FOOTER_HEIGHT = 6, 20
+local FOOTER_GAP, FOOTER_HEIGHT, FOOTER_BUTTON_GAP = 6, 20, 4
+local FOOTER_ROWS_HEIGHT = FOOTER_HEIGHT * 2 + FOOTER_BUTTON_GAP
 local GAP = 12
 local NAME = "NecrosisOGFramePopout"
 local EDIT_FRAMES = "NecrosisOGUnlockFrame"
 
 local defs = {}
 local pages = {}
-local window, current
+local window, current, currentTab
+local switching, closingForLock, hidingForCombat = false, false, false
 
 -- each frame add its own page here
 function Popout.Register(key, def)
@@ -111,7 +113,7 @@ local function Fit()
     local page = current and pages[current]
     if not page then return end
     local height = page.rows:Layout()
-    window:SetSize(WIDTH + PADDING * 2, BODY_TOP + height + FOOTER_GAP * 2 + 1 + FOOTER_HEIGHT + PADDING)
+    window:SetSize(WIDTH + PADDING * 2, BODY_TOP + height + FOOTER_GAP * 2 + 1 + FOOTER_ROWS_HEIGHT + PADDING)
 end
 
 local function Refresh()
@@ -178,10 +180,24 @@ local function Create()
     window.close = close
 
     local footerRule = window:CreateTexture(nil, "ARTWORK")
-    footerRule:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", PADDING, PADDING + FOOTER_HEIGHT + FOOTER_GAP)
-    footerRule:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -PADDING, PADDING + FOOTER_HEIGHT + FOOTER_GAP)
+    footerRule:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", PADDING, PADDING + FOOTER_ROWS_HEIGHT + FOOTER_GAP)
+    footerRule:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -PADDING, PADDING + FOOTER_ROWS_HEIGHT + FOOTER_GAP)
     footerRule:SetSize(1, 1)
     footerRule:SetColorTexture(1, 1, 1, 0.16)
+
+    local more = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+    more:SetSize(WIDTH, FOOTER_HEIGHT)
+    more:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", PADDING, PADDING + FOOTER_HEIGHT + FOOTER_BUTTON_GAP)
+    more:SetText(Text.POPOUT_MORE_SETTINGS)
+    ns.SettingsWindow.FitButton(more)
+    more:SetScript("OnClick", function()
+        local targetTab = currentTab or (current and Core.FRAME_TAB and Core.FRAME_TAB[current])
+        if targetTab and ns.SettingsWindow and ns.SettingsWindow.OpenTab then
+            ns.SettingsWindow.OpenTab(targetTab)
+        end
+    end)
+    ns.Sounds.Button(more)
+    window.more = more
 
     local reset = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
     reset:SetSize(WIDTH, FOOTER_HEIGHT)
@@ -203,12 +219,31 @@ local function Create()
     window:SetScript("OnShow", HoldEditFrames)
     window:SetScript("OnHide", function()
         if C_Timer and C_Timer.After then C_Timer.After(0, ReturnEditFrames) else ReturnEditFrames() end
+        local closedTab = currentTab or (current and Core.FRAME_TAB and Core.FRAME_TAB[current])
+        local silentLock = closingForLock
+        closingForLock = false
+        if not switching and not hidingForCombat and not silentLock and closedTab and ns.SettingsWindow then
+            local settingsFrame = ns.SettingsWindow.Frame and ns.SettingsWindow.Frame()
+            local openTab = ns.SettingsWindow.CurrentTabKey and ns.SettingsWindow.CurrentTabKey()
+            if settingsFrame and settingsFrame:IsShown() and openTab == closedTab and ns.SettingsWindow.Close then
+                ns.SettingsWindow.Close()
+            end
+        end
+        if not switching and ns.SettingsWindow and ns.SettingsWindow.SyncPreview then
+            ns.SettingsWindow.SyncPreview()
+        end
     end)
     ns.Sounds.Window(window)
     window:RegisterEvent("PLAYER_REGEN_DISABLED")
     window:RegisterEvent("PLAYER_REGEN_ENABLED")
     window:SetScript("OnEvent", function(_, event)
         reset:SetEnabled(event == "PLAYER_REGEN_ENABLED")
+        if event == "PLAYER_REGEN_DISABLED" and window:IsShown() then
+            hidingForCombat = true
+            ns.Sounds.Hush(window)
+            window:Hide()
+            hidingForCombat = false
+        end
         if C_Timer and C_Timer.After then
             C_Timer.After(0, ns.SettingsWindow.RefreshControls)
         else
@@ -261,7 +296,7 @@ local function Place(def, anchor)
 end
 
 -- show the page of one frame
-function Popout.Open(key, anchor)
+function Popout.Open(key, anchor, tab)
     local def = defs[key]
     if not def or not ns.placing then return false end
     if not window then Create() end
@@ -270,25 +305,54 @@ function Popout.Open(key, anchor)
         each.body:SetShown(other == key)
         if each.info then each.info:SetShown(other == key) end
     end
+    switching = window:IsShown()
     current = key
+    currentTab = tab or (Core.FRAME_TAB and Core.FRAME_TAB[key])
     UpdateHeading()
     window:Show()
+    switching = false
     ns.SettingsWindow.RefreshControls()
     Fit()
     Place(def, anchor or def.anchor)
+    if ns.SettingsWindow and ns.SettingsWindow.SyncPreview then
+        ns.SettingsWindow.SyncPreview()
+    end
+    if ns.SettingsWindow and ns.SettingsWindow.MoveAside then
+        ns.SettingsWindow.MoveAside()
+    end
     return page ~= nil
 end
 
-function Popout.Close()
-    if window then window:Hide() end
+function Popout.Close(fromLock)
+    if window then
+        closingForLock = fromLock == true
+        window:Hide()
+        closingForLock = false
+    end
 end
 
 function Popout.Current()
     return window and window:IsShown() and current or nil
 end
 
+function Popout.CurrentTab()
+    return window and window:IsShown() and currentTab or nil
+end
+
+function Popout.PreviewScope()
+    local open = Popout.Current()
+    if not open then return nil end
+    if open == "sphere" then return "sphere" end
+    if open == "alertBar" then return "alerts" end
+    if open == "reminderBar" then return "reminders" end
+    if open == "focus" then return "controls" end
+    if open == "multi" then return currentTab == "controls" and "controls" or "debuffs" end
+    if open == "targetReminder" or open == "plateReminder" then return "debuffs" end
+    return nil
+end
+
 table.insert(ns.onPlacing, function(on)
-    if not on then Popout.Close() end
+    if not on then Popout.Close(true) end
 end)
 
 ns.OnSetting("", function()

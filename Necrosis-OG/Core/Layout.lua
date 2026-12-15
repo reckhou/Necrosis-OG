@@ -123,6 +123,43 @@ function Core.MenuOffset(menu, i, direction)
     return d[1] * distance, d[2] * distance
 end
 
+local function Overshoot(x, y, half, w, h)
+    return math.max(0, half - x) + math.max(0, x + half - w) + math.max(0, half - y) + math.max(0, y + half - h)
+end
+
+local OPPOSITE = { up = "down", down = "up", left = "right", right = "left" }
+
+function Core.MenuFlip(menu, direction, count, shiftX, shiftY, cx, cy, unit, w, h)
+    direction = Core.MenuDirection(menu, direction)
+    if count < 1 or type(cx) ~= "number" or type(cy) ~= "number" or type(unit) ~= "number" or unit <= 0
+        or type(w) ~= "number" or type(h) ~= "number" then
+        return direction
+    end
+    local half = Core.MENU_ITEM_SIZE / 2 * unit
+    local function Over(dir)
+        local total = 0
+        for _, i in ipairs({ 1, count }) do
+            local x, y = Core.MenuOffset(menu, i, dir)
+            total = total + Overshoot(cx + (x + shiftX) * unit, cy + (y + shiftY) * unit, half, w, h)
+        end
+        return total
+    end
+    local own = Over(direction)
+    if own > 0 and Over(OPPOSITE[direction]) < own then return OPPOSITE[direction] end
+    return direction
+end
+
+function Core.DemonPickerFlip(count, cx, cy, unit, w, h)
+    if count < 1 or type(cx) ~= "number" or type(cy) ~= "number" or type(unit) ~= "number" or unit <= 0
+        or type(w) ~= "number" or type(h) ~= "number" then
+        return false
+    end
+    local half = Core.MENU_ITEM_SIZE / 2 * unit
+    local up = Overshoot(cx, cy + Core.DemonPickerOffset(count) * unit, half, w, h)
+    local down = Overshoot(cx, cy - Core.DemonPickerOffset(count) * unit, half, w, h)
+    return up > 0 and down < up
+end
+
 Core.MENU_SHIFT_MIN, Core.MENU_SHIFT_MAX, Core.MENU_SHIFT_STEP = -100, 100, 1
 
 function Core.ClampMenuShift(value)
@@ -582,6 +619,95 @@ function Core.PopoutPlace(edges, width, height, screenWidth, screenHeight, gap)
     left = math.max(0, math.min(screenWidth - width, left))
     local top = math.max(height, math.min(screenHeight, edges.top))
     return left, top
+end
+
+Core.FRAME_TAB = {
+    sphere = "sphere",
+    alertBar = "alerts",
+    reminderBar = "reminders",
+    multi = "debuffs",
+    control = "controls",
+    targetReminder = "debuffs",
+    plateReminder = "debuffs",
+    focus = "controls",
+}
+
+local function RectOverlap(a, b)
+    local w = math.min(a.right, b.right) - math.max(a.left, b.left)
+    local h = math.min(a.top, b.top) - math.max(a.bottom, b.bottom)
+    if w <= 0 or h <= 0 then return 0 end
+    return w * h
+end
+
+local function TotalOverlap(rect, list)
+    local area = 0
+    for _, other in ipairs(list) do area = area + RectOverlap(rect, other) end
+    return area
+end
+
+function Core.AsidePlace(window, avoid, screen, gap)
+    if type(window) ~= "table" or type(avoid) ~= "table" or #avoid == 0 or type(screen) ~= "table" then
+        return window and window.left, window and window.top, false
+    end
+    gap = gap or 12
+    local covLeft, covRight, covBottom, covTop
+    for _, rect in ipairs(avoid) do
+        if RectOverlap(window, rect) > 0 then
+            covLeft = covLeft and math.min(covLeft, rect.left) or rect.left
+            covRight = covRight and math.max(covRight, rect.right) or rect.right
+            covBottom = covBottom and math.min(covBottom, rect.bottom) or rect.bottom
+            covTop = covTop and math.max(covTop, rect.top) or rect.top
+        end
+    end
+    if not covLeft then return window.left, window.top, false end
+    local w = window.right - window.left
+    local h = window.top - window.bottom
+    local maxLeft = math.max(0, screen.width - w)
+    local minTop = math.min(screen.height, h)
+    local function Candidate(rawLeft, rawTop)
+        local left = math.max(0, math.min(maxLeft, rawLeft))
+        local top = math.max(minTop, math.min(screen.height, rawTop))
+        local rect = { left = left, right = left + w, bottom = top - h, top = top }
+        local dist = math.abs(left - window.left) + math.abs(top - window.top)
+        return { left = left, top = top, overlap = TotalOverlap(rect, avoid), dist = dist }
+    end
+    local function Sides(l, r, b, t)
+        return {
+            Candidate(r + gap, window.top),
+            Candidate(l - gap - w, window.top),
+            Candidate(window.left, t + gap + h),
+            Candidate(window.left, b - gap),
+        }
+    end
+    local best
+    local function Consider(candidates)
+        for _, cand in ipairs(candidates) do
+            if not best then
+                best = cand
+            elseif (cand.overlap == 0) ~= (best.overlap == 0) then
+                if cand.overlap == 0 then best = cand end
+            elseif cand.overlap == 0 then
+                if cand.dist < best.dist then best = cand end
+            else
+                if cand.overlap < best.overlap - 1e-6
+                    or (math.abs(cand.overlap - best.overlap) <= 1e-6 and cand.dist < best.dist) then
+                    best = cand
+                end
+            end
+        end
+    end
+    Consider(Sides(covLeft, covRight, covBottom, covTop))
+    if best.overlap > 0 then
+        local allLeft, allRight, allBottom, allTop = avoid[1].left, avoid[1].right, avoid[1].bottom, avoid[1].top
+        for i = 2, #avoid do
+            allLeft = math.min(allLeft, avoid[i].left)
+            allRight = math.max(allRight, avoid[i].right)
+            allBottom = math.min(allBottom, avoid[i].bottom)
+            allTop = math.max(allTop, avoid[i].top)
+        end
+        Consider(Sides(allLeft, allRight, allBottom, allTop))
+    end
+    return best.left, best.top, true
 end
 
 local PLATE_STYLE = { modern = 0, block = 2, healthFocus = 3, castFocus = 4, classic = 6 }

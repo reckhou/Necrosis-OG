@@ -875,6 +875,7 @@ end
 local TRAVEL = {}
 
 local demoStep = 0
+local previewReminders = false
 local READY = {}
 
 function UpdateShown()
@@ -893,16 +894,19 @@ function UpdateShown()
     local safe = not combat and SafeState(false) or nil
     if safe then CheckGraceEnd(safe) end
     local travel
-    if not (ns.placing == true or Buttons.DemoMode()) then
+    if not (ns.placing == true or Buttons.DemoMode() or previewReminders) then
         travel = TRAVEL
         travel.mounted, travel.flying = Plain(IsMounted) == true, Plain(IsFlying) == true
         travel.onTaxi = Plain(UnitOnTaxi, "player") == true
     end
     local demoOn, demoWarn
-    if Buttons.DemoMode() then
+    if Buttons.DemoMode() or previewReminders then
         for i = #READY, 1, -1 do READY[i] = nil end
         for _, key in ipairs(Core.CONTROL_BUTTON_KEYS) do
-            if buttons[key].ready == true then READY[#READY + 1] = key end
+            local button = buttons[key]
+            if (Buttons.DemoMode() and button.ready == true) or (previewReminders and button.readyInPlay == true) then
+                READY[#READY + 1] = key
+            end
         end
         demoOn = Core.DemoRemindersOn(demoStep, READY, Core.DEMO.reminderSizes)
         for _, key in ipairs(READY) do
@@ -1013,7 +1017,7 @@ function UpdateShown()
     for _, key in ipairs(Core.CONTROL_BUTTON_KEYS) do
         Bars.SetFaded(buttons[key].item, combat and not wanted[key])
     end
-    local breathSeen = wanted.unendingBreath and buttons.unendingBreath:IsShown() and not ns.placing and not Buttons.DemoMode()
+    local breathSeen = wanted.unendingBreath and buttons.unendingBreath:IsShown() and not ns.placing and not Buttons.DemoMode() and not previewReminders
     if breathSeen and not breathSounded then BreathSound() end
     breathSounded = breathSeen and true or false
     if hidden then Recheck() end
@@ -1311,19 +1315,32 @@ Buttons.OnRefresh(Refresh)
 ns.OnSetting({ "reminderBar.hideInCities", "sphere.lowShards" }, function() UpdateShown() end)
 
 -- demo move the window of reminder one place every few second
-table.insert(ns.onDemoData, function(on)
-    if not on then return end
+local function StartDemoReminders()
     local step = 0
     ns.DemoEvery(Core.DEMO.reminderStep, function()
         demoStep = step
         step = step + 1
         UpdateShown()
     end)
+end
+
+table.insert(ns.onDemoData, function(on)
+    if on then StartDemoReminders() end
 end)
 
 table.insert(ns.onDemo, function(on)
     if not on then demoStep = 0 end
 end)
+
+if ns.onPreview then
+    table.insert(ns.onPreview, function(scope, on)
+        if scope ~= "reminders" then return end
+        previewReminders = on == true
+        demoStep = 0
+        if on then StartDemoReminders() else UpdateShown() end
+        if ns.Bars and ns.Bars.SetHighlight then ns.Bars.SetHighlight("reminderBar", previewReminders) end
+    end)
+end
 
 Controls.Refresh = function() Refresh() end
 Controls.Button = function(key) return buttons[key] end

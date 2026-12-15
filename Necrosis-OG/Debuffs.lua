@@ -38,6 +38,7 @@ local earlyCasts = {}
 local slotById = {}
 local nextSlotId = 0
 local debuffLengths = {}
+local previewFocus, previewMulti = false, false
 
 local IsSecret, Plain, InCombat, SpellName = ns.Game.IsSecret, ns.Game.Plain, ns.Game.InCombat, ns.Game.SpellName
 
@@ -453,7 +454,7 @@ end
 
 local function UpdateFocusCooldown()
     local item = lists.focus and lists.focus.deathCoil
-    if not item or not item.cooldown or ns.demo then return end
+    if not item or not item.cooldown or ns.demo or previewFocus then return end
     local id = item.frame:IsShown() and item.spell
     local duration = id and Plain(C_Spell.GetSpellCooldownDuration, id, true)
     DrawFocusCooldown(item, duration)
@@ -532,7 +533,7 @@ local function ArrangeFocus()
         return
     end
     ApplyPlace(list)
-    local driver = ns.demo == true and DEMO_FOCUS_STATE or FOCUS_STATE
+    local driver = (ns.demo == true or previewFocus) and DEMO_FOCUS_STATE or FOCUS_STATE
     if list.driver ~= driver then
         list.driver = driver
         RegisterStateDriver(list.header, "focus", driver)
@@ -540,7 +541,7 @@ local function ArrangeFocus()
     list.header:ClearAllPoints()
     list.header:SetPoint("TOPLEFT", list.frame, "TOPLEFT", 0, 0)
     local everything = ns.demo == true
-    local typeID, shown = not everything and FocusTypeID() or nil, {}
+    local typeID, shown = (not everything and not previewFocus) and FocusTypeID() or nil, {}
     for _, item in ipairs(list.items) do
         local def = item.def
         local id = Core.FocusIconSpell(def, def.pet and ns.PetKnows or IsKnown, everything)
@@ -575,7 +576,7 @@ end
 local function UpdateFocusFit()
     local list = lists.focus
     if not list or not list.items then return end
-    local typeID = ns.demo ~= true and FocusTypeID() or nil
+    local typeID = (ns.demo ~= true and not previewFocus) and FocusTypeID() or nil
     for _, item in ipairs(list.items) do
         local fits = typeID == nil or Core.FocusIconFits(item.def.key, typeID)
         item.frame:SetAlpha(fits and 1 or 0.3)
@@ -607,7 +608,7 @@ local function UpdateFocusRange()
     local list = lists.focus
     if not list or not list.items then return end
     local alpha = Core.FOCUS_RANGE_ALPHA
-    if ns.demoData then
+    if ns.demoData or previewFocus then
         for _, item in ipairs(list.items) do
             item.range:SetAlpha(item.def.key == Core.DEMO.focusOutOfRange and alpha or 0)
         end
@@ -892,7 +893,7 @@ local function Layout(rows)
     local multiOn = On("multi")
     local controlOn = ns.db.timers.controlOn ~= false
     for _, line in ipairs(AllLines(multi)) do
-        if line.demo then line:SetShown(ns.demoData == true and multiOn) end
+        if line.demo then line:SetShown((ns.demoData == true or previewMulti) and multiOn) end
     end
     Stack()
     local anyOn = multiOn or controlOn
@@ -1692,8 +1693,10 @@ local function DemoGates()
     end
 end
 
-local function StartDemoData()
-    local focus, multi = lists.focus, lists.multi
+local function StartFocusDemo()
+    CreateDemoParts()
+    ArrangeFocus()
+    local focus = lists.focus
     local pause = Core.DEMO.pause
     for _, item in ipairs(focus and focus.items or {}) do
         local length = Core.DEMO.focusLengths[item.def.key]
@@ -1714,6 +1717,25 @@ local function StartDemoData()
         end
     end
     UpdateFocusRange()
+end
+
+local function StopFocusDemo()
+    local focus = lists.focus
+    for _, item in ipairs(focus and focus.items or {}) do
+        StopDemoIcon(item.demo)
+        if item.cooldown then ClearFocusCooldown(item.cooldown) end
+        item.casted = false
+        ApplyFocusFlash(item)
+    end
+    UpdateFocusRange()
+    ArrangeFocus()
+end
+
+local function StartMultiDemo()
+    CreateDemoParts()
+    ArrangeMulti()
+    local multi = lists.multi
+    local pause = Core.DEMO.pause
     local demoLines = multi and multi.demoLines or {}
     local targetIndex = 1
     for i, line in ipairs(demoLines) do
@@ -1743,15 +1765,8 @@ local function StartDemoData()
     Layout()
 end
 
-local function StopDemoData()
-    local focus, multi = lists.focus, lists.multi
-    for _, item in ipairs(focus and focus.items or {}) do
-        StopDemoIcon(item.demo)
-        if item.cooldown then ClearFocusCooldown(item.cooldown) end
-        item.casted = false
-        ApplyFocusFlash(item)
-    end
-    UpdateFocusRange()
+local function StopMultiDemo()
+    local multi = lists.multi
     for _, line in ipairs(multi and multi.demoLines or {}) do
         for _, slot in ipairs(line.slots) do StopDemoIcon(slot.demo) end
         EndLine(line)
@@ -1771,8 +1786,45 @@ end)
 
 table.insert(ns.onDemoData, function(on)
     if not created then return end
-    if on then StartDemoData() else StopDemoData() end
+    if on then
+        StartFocusDemo()
+        StartMultiDemo()
+    else
+        StopFocusDemo()
+        StopMultiDemo()
+    end
 end)
+
+local function SyncPreviewHighlights()
+    if not (ns.Align and ns.Align.NewLoopHighlight) then return end
+    local multi = lists.multi
+    if multi and multi.frame then
+        local on = previewMulti and On("multi") and multi.frame:IsShown()
+        if on then multi.frame.tabHighlight = multi.frame.tabHighlight or ns.Align.NewLoopHighlight(multi.frame) end
+        ns.Align.SetLoopHighlight(multi.frame.tabHighlight, on)
+    end
+    local focus = lists.focus
+    if focus and focus.frame then
+        local on = previewFocus and On("focus") and focus.frame:IsShown()
+        if on then focus.frame.tabHighlight = focus.frame.tabHighlight or ns.Align.NewLoopHighlight(focus.frame) end
+        ns.Align.SetLoopHighlight(focus.frame.tabHighlight, on)
+    end
+end
+
+if ns.onPreview then
+    table.insert(ns.onPreview, function(scope, on)
+        if not created then return end
+        if scope == "controls" then
+            previewFocus = on == true
+            if on then StartFocusDemo() else StopFocusDemo() end
+            SyncPreviewHighlights()
+        elseif scope == "debuffs" then
+            previewMulti = on == true
+            if on then StartMultiDemo() else StopMultiDemo() end
+            SyncPreviewHighlights()
+        end
+    end)
+end
 
 -- settings changed, redraw lists
 function Debuffs.Refresh()
@@ -1781,6 +1833,7 @@ function Debuffs.Refresh()
     Update()
     SyncNameplateSettings()
     UpdateWarnings(InCombat())
+    SyncPreviewHighlights()
 end
 
 function Debuffs.Rescale(key, old)

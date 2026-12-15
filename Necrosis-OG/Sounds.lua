@@ -80,7 +80,10 @@ local function Watch(frame, openKind, closeKind, quietInCombat)
             self.nogWithInterface = nil
             return
         end
+        local hushed = self.nogHushedShow
+        self.nogHushedShow = nil
         self.nogHushed = nil
+        if hushed then return end
         Sounds.Play(openKind)
     end)
     frame:HookScript("OnHide", function(self)
@@ -102,6 +105,7 @@ function Sounds.Dialog(frame) Watch(frame, "ask", "cancel", true) end
 
 -- next time the frame close with no sound
 function Sounds.Hush(frame) frame.nogHushed = true end
+function Sounds.HushShow(frame) frame.nogHushedShow = true end
 
 local muted = {}
 

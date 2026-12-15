@@ -208,25 +208,123 @@ end
 
 Align.HideCue = HideCue
 
+local function CreatePurpleOverlay(parent, shape)
+    local glow = parent:CreateTexture(nil, "OVERLAY")
+    glow:SetAllPoints()
+    glow:SetColorTexture(0.6, 0.25, 0.75, 0.4)
+    glow:SetBlendMode("ADD")
+    if shape == "round" then
+        local mask = parent:CreateMaskTexture()
+        mask:SetTexture(Core.UiTexture("Mask"), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        mask:SetAllPoints(glow)
+        glow:AddMaskTexture(mask)
+    end
+    return glow
+end
+
 local function NewCue(surface, cover, shape)
     local cue = CreateFrame("Frame", nil, surface)
     cue:SetAllPoints(cover)
     cue:SetFrameLevel(surface:GetFrameLevel() + 20)
-    cue.glow = cue:CreateTexture(nil, "OVERLAY")
-    cue.glow:SetAllPoints()
-    cue.glow:SetColorTexture(0.6, 0.25, 0.75, 0.4)
-    cue.glow:SetBlendMode("ADD")
-    if shape == "round" then
-        local mask = cue:CreateMaskTexture()
-        mask:SetTexture(Core.UiTexture("Mask"), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-        mask:SetAllPoints(cue.glow)
-        cue.glow:AddMaskTexture(mask)
-    end
+    cue.glow = CreatePurpleOverlay(cue, shape)
     cue.label = cue:CreateFontString(nil, "OVERLAY", ns.Media.Font("GameFontNormalSmall", Core.DRAG_LABEL_SIZE, true))
     cue.label:SetPoint("CENTER", cue, "CENTER", 0, 0)
     cue.label:SetTextColor(1, 1, 1)
     cue:Hide()
     return cue
+end
+
+local HALF_EDIT_FLASH = 0.2
+
+function Align.NewEditFlash(parent)
+    local flash = CreateFrame("Frame", nil, parent)
+    flash:SetAllPoints(parent)
+    flash:SetFrameLevel(parent:GetFrameLevel() + 10)
+    flash.glow = CreatePurpleOverlay(flash, "round")
+    flash:SetAlpha(0)
+    flash:Hide()
+    if type(flash.CreateAnimationGroup) == "function" then
+        local group = ns.PopUpAnimation(flash:CreateAnimationGroup())
+        local fadeIn = group:CreateAnimation("Alpha")
+        if fadeIn.SetOrder then fadeIn:SetOrder(1) end
+        fadeIn:SetFromAlpha(0)
+        fadeIn:SetToAlpha(1)
+        fadeIn:SetDuration(HALF_EDIT_FLASH)
+        fadeIn:SetSmoothing("OUT")
+        local fadeOut = group:CreateAnimation("Alpha")
+        if fadeOut.SetOrder then fadeOut:SetOrder(2) end
+        fadeOut:SetFromAlpha(1)
+        fadeOut:SetToAlpha(0)
+        fadeOut:SetDuration(HALF_EDIT_FLASH)
+        fadeOut:SetSmoothing("IN")
+        group:SetScript("OnFinished", function()
+            flash:SetAlpha(0)
+            flash:Hide()
+        end)
+        flash.group = group
+    end
+    return flash
+end
+
+function Align.PlayEditFlash(flash)
+    if not flash then return end
+    if flash.group and flash.group:IsPlaying() then return end
+    if flash.instantTimer then return end
+    if ns.AnimationsOn and not ns.AnimationsOn() then
+        flash:SetAlpha(1)
+        flash:Show()
+        flash.instantTimer = true
+        local function Done()
+            flash.instantTimer = nil
+            flash:SetAlpha(0)
+            flash:Hide()
+        end
+        if C_Timer and C_Timer.After then C_Timer.After(HALF_EDIT_FLASH, Done) else Done() end
+        return
+    end
+    flash:SetAlpha(1)
+    flash:Show()
+    if flash.group then flash.group:Play() end
+end
+
+local LOOP_HIGHLIGHT_HALF = 0.6
+
+function Align.NewLoopHighlight(parent, shape)
+    local hl = CreateFrame("Frame", nil, parent)
+    hl:SetAllPoints(parent)
+    hl:SetFrameLevel(parent:GetFrameLevel() + 10)
+    hl.glow = CreatePurpleOverlay(hl, shape)
+    hl:SetAlpha(0)
+    hl:Hide()
+    if type(hl.CreateAnimationGroup) == "function" then
+        local group = hl:CreateAnimationGroup()
+        group:SetLooping("BOUNCE")
+        local pulse = group:CreateAnimation("Alpha")
+        pulse:SetFromAlpha(0.15)
+        pulse:SetToAlpha(1)
+        pulse:SetDuration(LOOP_HIGHLIGHT_HALF)
+        pulse:SetSmoothing("IN_OUT")
+        hl.group = group
+    end
+    return hl
+end
+
+function Align.SetLoopHighlight(hl, on)
+    if not hl then return end
+    if on then
+        hl:Show()
+        if ns.AnimationsOn and not ns.AnimationsOn() then
+            if hl.group then hl.group:Stop() end
+            hl:SetAlpha(0.75)
+        else
+            hl:SetAlpha(1)
+            if hl.group and not hl.group:IsPlaying() then hl.group:Play() end
+        end
+    else
+        if hl.group then hl.group:Stop() end
+        hl:SetAlpha(0)
+        hl:Hide()
+    end
 end
 
 -- hover make it bright, click open popout

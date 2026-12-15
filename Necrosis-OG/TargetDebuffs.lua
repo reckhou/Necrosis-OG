@@ -61,6 +61,7 @@ local barSiphonImmune = false
 local lastDotFamily, lastDotAt
 local immuneGuids = {}
 local pendingImmuneAt
+local previewOn = false
 
 local HAS_SIPHON = type(Core.SPELLS.siphonLife) == "table" and #Core.SPELLS.siphonLife > 0
 local WRACK_IDS = Core.SPELLS.wrack and Core.SpellIdSet({ "wrack" }) or {}
@@ -381,7 +382,7 @@ local function ApplyAlpha(entering)
     if not header then return end
     local cfg = Settings()
     local opacity = Core.ClampOpacity(cfg.opacity)
-    if cfg.fadeOutOfCombat == true and not (entering or InCombat() or ns.placing or ns.demo) then
+    if cfg.fadeOutOfCombat == true and not (entering or InCombat() or ns.placing or ns.demo or previewOn) then
         opacity = Core.TargetFadedOpacity(cfg.fadedOpacity, opacity)
     end
     SetDisplayAlpha(opacity / 100)
@@ -426,6 +427,13 @@ local function TravelState()
     }
 end
 
+local function SyncPreviewHighlight()
+    if not (frame and ns.Align and ns.Align.NewLoopHighlight) then return end
+    local on = previewOn and IsEnabled() and frame:IsShown()
+    if on then frame.tabHighlight = frame.tabHighlight or ns.Align.NewLoopHighlight(frame) end
+    ns.Align.SetLoopHighlight(frame.tabHighlight, on)
+end
+
 local function UpdateVisibility()
     if not header then return end
     if InCombat() then
@@ -438,14 +446,16 @@ local function UpdateVisibility()
             UnregisterStateDriver(header, "visibility")
         end
         header:Hide()
+        SyncPreviewHighlight()
         return
     end
-    if placing or ns.demo then
+    if placing or ns.demo or previewOn then
         if type(RegisterStateDriver) == "function" then
             RegisterStateDriver(header, "visibility", "show")
         end
         header:Show()
         frame:Show()
+        SyncPreviewHighlight()
         return
     end
     local driver
@@ -460,6 +470,7 @@ local function UpdateVisibility()
         header:Show()
     end
     frame:Show()
+    SyncPreviewHighlight()
 end
 
 local function SetWarn(pulses, on)
@@ -475,13 +486,13 @@ local function SetWarn(pulses, on)
 end
 
 local function ShowsDue(slot)
-    if ns.demo or not dueFamilies[slot.familyKey] then return false end
+    if ns.demo or previewOn or not dueFamilies[slot.familyKey] then return false end
     if IsImmuneNow(slot.familyKey) then return false end
     return HasLivingHostileTarget()
 end
 
 local function ShowsOff(slot)
-    if ns.demo or IsWrackHeld() then return false end
+    if ns.demo or previewOn or IsWrackHeld() then return false end
     if IsImmuneNow(slot.familyKey) then return false end
     return HasLivingHostileTarget()
 end
@@ -540,7 +551,7 @@ local function ApplySlotState(slot)
     local button = slot.button
     local icon = slot.icon
     local immune = IsImmuneNow(slot.familyKey)
-    local demo = ns.demo == true
+    local demo = ns.demo == true or previewOn
     local hostile = HasLivingHostileTarget()
     local clickable = IsClickable()
 
@@ -1081,7 +1092,7 @@ local function Rebuild()
                     slot.button:EnableMouse(clickable)
                     ApplySlotSpell(slot, resolved)
                     if slot.container and slot.container.SetEnabled then
-                        pcall(slot.container.SetEnabled, slot.container, not ns.demo)
+                        pcall(slot.container.SetEnabled, slot.container, not (ns.demo or previewOn))
                     end
                     slot.button:Show()
                 end
@@ -1194,7 +1205,7 @@ function TargetDebuffs.Sample(parent, size)
 end
 
 local function OnPlayerCast(spellID)
-    if not IsEnabled() or ns.demo then return end
+    if not IsEnabled() or ns.demo or previewOn then return end
     local familyKey = Core.EnemySlotOfSpell(spellID)
     local spellKey = familyKey and Core.EnemySlotSpellKey(familyKey, spellID) or nil
     if not familyKey and Core.DEMONIC_BRAND_TALENT and KnowsFamily(Core.DEMONIC_BRAND_TALENT) then
@@ -1508,7 +1519,7 @@ table.insert(ns.onSphere, function()
             PositionFrame()
         end
     end)
-    table.insert(ns.onDemoData, function(on)
+    local function SetDemoData(on)
         ClearDemo()
         if on then
             local step = 0
@@ -1518,7 +1529,16 @@ table.insert(ns.onSphere, function()
             end)
         end
         Rebuild()
-    end)
+    end
+    table.insert(ns.onDemoData, SetDemoData)
+    if ns.onPreview then
+        table.insert(ns.onPreview, function(scope, on)
+            if scope ~= "debuffs" then return end
+            previewOn = on == true
+            SetDemoData(on)
+            SyncPreviewHighlight()
+        end)
+    end
     ns.OnSetting(Core.MISSING_SETTINGS, function()
         if C_Timer and C_Timer.After then C_Timer.After(0, Rebuild) else Rebuild() end
     end)

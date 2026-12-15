@@ -51,6 +51,7 @@ Panel.BACKDROP = POPOUT_BACKDROP
 
 local panel
 local hidingForWelcome = false
+local hidingForCombat = false
 local reopenSettings = false
 
 local function db() return ns.db end
@@ -79,7 +80,7 @@ local function Button(parent, text, width, onClick)
 end
 
 -- small gear button, open the popout of one frame
-local function Gear(parent, key)
+local function Gear(parent, key, tab)
     local gear = CreateFrame("Button", nil, parent)
     gear:SetSize(GEAR_SIZE, GEAR_SIZE)
     local art = gear:CreateTexture(nil, "ARTWORK")
@@ -92,7 +93,7 @@ local function Gear(parent, key)
         if not title then return false end
         ns.Tips.Title(tooltip, title)
     end, "ANCHOR_RIGHT", true)
-    gear:SetScript("OnClick", function() ns.FramePopout.Open(key) end)
+    gear:SetScript("OnClick", function() ns.FramePopout.Open(key, nil, tab) end)
     ns.Sounds.Button(gear)
     return gear
 end
@@ -116,7 +117,7 @@ local function ToggleFrame(entry, on)
 end
 
 local function Closed()
-    if hidingForWelcome then return end
+    if hidingForWelcome or hidingForCombat then return end
     if UIParent and UIParent.IsShown and not UIParent:IsShown() then return end
     if db() and not db().locked then ns.SettingsWindow.SetLocked(true) end
     if reopenSettings then
@@ -129,6 +130,7 @@ local function Create()
     panel = CreateFrame("Frame", "NecrosisOGUnlockFrame", UIParent, "BackdropTemplate")
     ns.SettingsWindow.TrackScale(panel)
     panel:SetFrameStrata("FULLSCREEN_DIALOG")
+    panel:SetFrameLevel(10)
     panel:SetClampedToScreen(true)
     panel:EnableMouse(true)
     panel:SetMovable(true)
@@ -184,7 +186,7 @@ local function Create()
         local popouts = entry.popouts or {}
         local labelWidth = INNER_WIDTH - 24 - #popouts * (GEAR_SIZE + GEAR_GAP)
         for n, key in ipairs(popouts) do
-            local gear = Gear(page, key)
+            local gear = Gear(page, key, Core.FRAME_TAB and Core.FRAME_TAB[entry.key])
             gear:SetPoint("TOPLEFT", page, "TOPLEFT", INNER_WIDTH - (#popouts - n + 1) * (GEAR_SIZE + GEAR_GAP) + GEAR_GAP,
                 -(y + (i - 1) * FRAME_STEP + 3))
             local gearKey = (#popouts == 1) and entry.key or key
@@ -259,7 +261,19 @@ local function Create()
     ns.Sounds.Window(panel)
     panel:RegisterEvent("PLAYER_REGEN_DISABLED")
     panel:RegisterEvent("PLAYER_REGEN_ENABLED")
-    panel:SetScript("OnEvent", function() Panel.Refresh() end)
+    panel:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_REGEN_DISABLED" then
+            if panel:IsShown() then
+                reopenSettings = false
+                hidingForCombat = true
+                ns.Sounds.Hush(panel)
+                panel:Hide()
+                hidingForCombat = false
+            end
+            return
+        end
+        Panel.Refresh()
+    end)
 end
 
 function Panel.Refresh()
@@ -298,14 +312,23 @@ function Panel.Refresh()
     panel.lockButton:SetEnabled(not ns.editMode)
 end
 
+local keepSettingsOpen = false
+
+function Panel.KeepSettingsOnOpen(keep) keepSettingsOpen = keep == true end
+
 function Panel.Show()
     if not panel then Create() end
+    local keep = keepSettingsOpen
+    keepSettingsOpen = false
     local settingsFrame = ns.SettingsWindow and ns.SettingsWindow.Frame and ns.SettingsWindow.Frame()
-    if settingsFrame and settingsFrame:IsShown() then
+    if not keep and settingsFrame and settingsFrame:IsShown() then
         reopenSettings = true
         ns.SettingsWindow.Close()
     end
     panel:Show()
+    if keep and ns.SettingsWindow and ns.SettingsWindow.MoveAside then
+        ns.SettingsWindow.MoveAside()
+    end
 end
 
 function Panel.HideForWelcome()
@@ -322,6 +345,7 @@ table.insert(ns.onPlacing, function(on)
         if ns.WhatsNew and ns.WhatsNew.IsActive() then return end
         Panel.Show()
     else
+        keepSettingsOpen = false
         if panel then panel:Hide() end
         if ns.SetDemo and (ns.demo or ns.demoData) then ns.SetDemo(false) end
     end

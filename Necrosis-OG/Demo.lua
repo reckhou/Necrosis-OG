@@ -25,61 +25,87 @@ local InCombat = ns.Game.InCombat
 
 ns.demo = false
 ns.demoData = false
+ns.preview = nil
 ns.onDemo = {}
 ns.onDemoData = {}
+ns.onPreview = {}
 
 function ns.SoundsOn() return ns.db.soundsOn ~= false end
-function ns.Silent() return ns.demoData == true or not ns.SoundsOn() end
+function ns.Silent() return ns.demoData == true or ns.preview ~= nil or not ns.SoundsOn() end
 
 local clock
 local repeats = {}
 local onces = {}
 
 local function Now() return GetTime() end
+local function ClockRunning() return ns.demoData == true or ns.preview ~= nil end
 
-local function Tick()
-    if not ns.demoData then return end
-    local now = Now()
-    for _, entry in ipairs(repeats) do
-        if now >= entry.nextAt then
-            entry.nextAt = now + entry.every
-            entry.fn(now)
-            if not ns.demoData then return end
+local function StartClock()
+    if not clock then clock = C_Timer.NewTicker(Core.DEMO.tick, function()
+        if not ClockRunning() then return end
+        local now = Now()
+        for _, entry in ipairs(repeats) do
+            if now >= entry.nextAt then
+                entry.nextAt = now + entry.every
+                entry.fn(now)
+                if not ClockRunning() then return end
+            end
         end
-    end
-    local due, kept = {}, {}
-    for _, entry in ipairs(onces) do
-        if now >= entry.at then due[#due + 1] = entry else kept[#kept + 1] = entry end
-    end
-    onces = kept
-    table.sort(due, function(a, b) return a.at < b.at end)
-    for _, entry in ipairs(due) do
-        if not ns.demoData then return end
-        entry.fn(now)
-    end
+        local due, kept = {}, {}
+        for _, entry in ipairs(onces) do
+            if now >= entry.at then due[#due + 1] = entry else kept[#kept + 1] = entry end
+        end
+        onces = kept
+        table.sort(due, function(a, b) return a.at < b.at end)
+        for _, entry in ipairs(due) do
+            if not ClockRunning() then return end
+            entry.fn(now)
+        end
+    end) end
+end
+
+local function StopClock()
+    if clock then clock:Cancel() end
+    clock = nil
+    repeats, onces = {}, {}
 end
 
 -- call fn now, then every few sec while demo running
 function ns.DemoEvery(seconds, fn)
-    if not ns.demoData then return end
+    if not ClockRunning() then return end
     repeats[#repeats + 1] = { every = seconds, nextAt = Now() + seconds, fn = fn }
     fn(Now())
 end
 
 function ns.DemoAt(time, fn)
-    if not ns.demoData then return end
+    if not ClockRunning() then return end
     onces[#onces + 1] = { at = time, fn = fn }
+end
+
+function ns.SetPreview(scope)
+    if not scope then scope = nil end
+    if scope and (InCombat() or ns.demoData) then return end
+    if ns.preview == scope then return end
+    local old = ns.preview
+    if old then
+        ns.preview = nil
+        if not ns.demoData then StopClock() end
+        ns.Fire(ns.onPreview, old, false)
+    end
+    if scope and not InCombat() and not ns.demoData then
+        ns.preview = scope
+        StartClock()
+        ns.Fire(ns.onPreview, scope, true)
+    end
 end
 
 local function SetData(on)
     if ns.demoData == on then return end
     ns.demoData = on
     if on then
-        clock = C_Timer.NewTicker(Core.DEMO.tick, Tick)
-    else
-        if clock then clock:Cancel() end
-        clock = nil
-        repeats, onces = {}, {}
+        StartClock()
+    elseif not ns.preview then
+        StopClock()
     end
     ns.Fire(ns.onDemoData, on)
 end
@@ -94,6 +120,7 @@ end
 function ns.SetDemo(on)
     if InCombat() then return end
     if on == true then
+        ns.SetPreview(nil)
         SetButtons(true)
         SetData(true)
     else
@@ -107,6 +134,7 @@ events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_REGEN_DISABLED" then
+        ns.SetPreview(nil)
         SetData(false)
     elseif not ns.demoData then
         SetButtons(false)

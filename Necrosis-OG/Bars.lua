@@ -213,6 +213,7 @@ local function DragStop(bar)
     local saved = Saved(bar)
     saved.point, saved.relativePoint, saved.x, saved.y = "CENTER", "BOTTOMLEFT", x, y
     ApplyPlace(bar)
+    if bar.spec.secure and ns.Buttons and ns.Buttons.Refresh then ns.Buttons.Refresh() end
 end
 
 local POPOUTS = {
@@ -412,8 +413,30 @@ function Bars.AddDriver(bar, state)
     RegisterStateDriver(bar.frame, state, Core.BAR_DRIVERS[state])
 end
 
+local function SyncHighlight(bar)
+    if not (bar and bar.tabHighlight and ns.Align and ns.Align.SetLoopHighlight) then return end
+    ns.Align.SetLoopHighlight(bar.tabHighlight, bar.highlighting == true and Saved(bar).on ~= false)
+end
+
+function Bars.SetHighlight(saved, on)
+    for _, bar in ipairs(bars) do
+        if bar.spec.saved == saved then
+            bar.highlighting = on == true
+            if on and not bar.tabHighlight and ns.Align and ns.Align.NewLoopHighlight then
+                local hl = ns.Align.NewLoopHighlight(bar.frame)
+                hl:ClearAllPoints()
+                hl:SetAllPoints(bar.outline)
+                hl:SetFrameLevel(bar.frame:GetFrameLevel() + 20)
+                bar.tabHighlight = hl
+            end
+            SyncHighlight(bar)
+        end
+    end
+end
+
 local function UpdateOutline(bar)
     bar.outline:SetShown(ns.placing == true and Saved(bar).on ~= false)
+    SyncHighlight(bar)
 end
 
 table.insert(ns.onPlacing, function()

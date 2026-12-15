@@ -102,12 +102,21 @@ end
 local function MapOf(unit)
     local id = type(C_Map) == "table" and Plain(C_Map.GetBestMapForUnit, unit)
     local info = type(id) == "number" and Plain(C_Map.GetMapInfo, id)
-    if type(info) ~= "table" then return nil, nil end
+    if type(info) ~= "table" then return nil, nil, nil end
+    local mapType = type(info.mapType) == "number" and not IsSecret(info.mapType) and info.mapType or nil
     local dungeon
-    if type(info.mapType) == "number" and not IsSecret(info.mapType) then
-        dungeon = info.mapType == Core.SUMMON_MAP_DUNGEON
-    end
-    return not IsSecret(info.name) and info.name or nil, dungeon
+    if mapType then dungeon = mapType == Core.SUMMON_MAP_DUNGEON end
+    return not IsSecret(info.name) and info.name or nil, dungeon, mapType
+end
+
+local function InstanceZone(instance, zone, mapType)
+    if not instance or type(GetRealZoneText) ~= "function" then return nil, false end
+    if mapType == 3 or mapType == Core.SUMMON_MAP_DUNGEON or mapType == 5 then return nil, false end
+    local name = Plain(GetRealZoneText, instance)
+    if type(name) ~= "string" or name == "" then return nil, false end
+    if mapType == 2 and zone and name ~= zone then return name, true end
+    if not zone then return name, false end
+    return nil, false
 end
 
 local function RosterZone(unit)
@@ -170,9 +179,13 @@ local function Detail(member)
     local seen = Plain(UnitIsVisible, unit) == true
     member.visible = IsNear(unit, seen)
     member.nearby = IsNearby(unit, seen)
+    member.yards = DistanceYards(unit)
     member.phased = Plain(UnitPhaseReason, unit) ~= nil
     member.instance = InstanceOf(unit)
-    local zone, dungeon = MapOf(unit)
+    local zone, dungeon, mapType = MapOf(unit)
+    local instZone, instDungeon = InstanceZone(member.instance, zone, mapType)
+    if instZone then zone = instZone end
+    if instDungeon then dungeon = true end
     member.zone, member.inDungeon = RosterZone(unit) or zone, dungeon
     return member
 end
@@ -256,6 +269,7 @@ local function RowTooltip(tooltip, row)
     if not data then return false end
     ns.Tips.Title(tooltip, data.name)
     if data.zone then ns.Tips.Line(tooltip, data.zone) end
+    if data.distance then ns.Tips.Line(tooltip, data.distance) end
     if data.reason then
         ns.Tips.Note(tooltip, Text[data.reason])
         return
@@ -368,6 +382,12 @@ local function RoleOf(members, entry)
     return member and member.role or nil
 end
 
+local function Distance(member)
+    if member.inDungeon then return nil end
+    local key = Core.SummonDistanceBand(member.yards)
+    return key and Text[key] or nil
+end
+
 -- rows of each list from queue and group
 local function Rows(members, now, list, sample)
     local waiting, summoned = Core.SummonLists(list)
@@ -392,9 +412,11 @@ local function Rows(members, now, list, sample)
     end
     for _, member in ipairs(Core.SummonAway(members, list)) do
         local reason = Core.SummonBlocked(me, member)
+        local distance = Distance(member)
+        local info = distance or member.zone
         lists.away[#lists.away + 1] = { data = { section = "away", guid = member.guid, name = member.name,
-            class = member.class, role = member.role, zone = member.zone, reason = reason,
-            info = reason and Text[reason] or member.zone,
+            class = member.class, role = member.role, zone = member.zone, reason = reason, distance = distance,
+            info = reason and Text[reason] or info,
             castable = reason == nil and (ritual ~= nil or sample ~= nil) } }
     end
     local nextEntry = Core.SummonNext(waiting, summoned, Castable)

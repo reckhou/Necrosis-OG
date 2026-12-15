@@ -415,6 +415,18 @@ end
 
 local function TargetGuid() return Plain(UnitGUID, "target") end
 
+function BarHighlight.TargetPlate()
+    for i = 1, 40 do
+        local token = "nameplate" .. i
+        if Plain(UnitExists, token) == true and Plain(UnitIsUnit, token, "target") == true then return token end
+    end
+    return nil
+end
+
+function BarHighlight.TargetKey()
+    return TargetGuid() or BarHighlight.TargetPlate()
+end
+
 local function TimeLeft(family, native, now)
     if not native then
         for _, spell in ipairs(family.spells) do
@@ -425,9 +437,11 @@ local function TimeLeft(family, native, now)
             end
         end
     end
-    local guid = TargetGuid()
-    local cast = (estimates.target and estimates.target[family.key])
-        or (guid and estimates[guid] and estimates[guid][family.key])
+    local cast = estimates.target and estimates.target[family.key]
+    if not cast then
+        local key = BarHighlight.TargetKey()
+        cast = key and estimates[key] and estimates[key][family.key]
+    end
     if cast then return cast.endsAt - now, cast.spellKey, "cast" end
     return nil
 end
@@ -490,7 +504,12 @@ local function DebuffLength(spellID, family)
     return lengths[spellID]
 end
 
-local function OnCast(spellID)
+local function OnCast(spellID, castGUID)
+    local sent
+    if type(castGUID) == "string" and not IsSecret(castGUID) and BarHighlight.sentCasts then
+        sent = BarHighlight.sentCasts[castGUID]
+        BarHighlight.sentCasts[castGUID] = nil
+    end
     if type(spellID) ~= "number" or IsSecret(spellID) then
         lastCast = "secret"
         return
@@ -498,15 +517,23 @@ local function OnCast(spellID)
     local place = PlaceOfSpell(spellID)
     lastCast = tostring(spellID)
     if not place then return end
-    if place == siphonPlace then siphonCastAt = Now() end
-    lastDot = { place = place, at = Now(), serial = targetSerial }
+    local sameTarget = not sent or sent.serial == targetSerial
+    if sameTarget then
+        if place == siphonPlace then siphonCastAt = Now() end
+        lastDot = { place = place, at = Now(), serial = targetSerial }
+    end
     local family = families[place]
     local length = DebuffLength(spellID, family)
     lastCast = lastCast .. " " .. family.key .. " " .. tostring(length)
     if not length then return end
     local cast = { endsAt = Now() + length - Game.Latency() / 2,
         spellKey = family.brand and "demonicBrand" or Core.EnemySlotSpellKey(family.key, spellID) }
-    for _, key in ipairs({ "target", TargetGuid() or "target" }) do
+    local key = sent and sent.key or BarHighlight.TargetKey()
+    if sameTarget then
+        estimates.target = estimates.target or {}
+        estimates.target[family.key] = cast
+    end
+    if key then
         estimates[key] = estimates[key] or {}
         estimates[key][family.key] = cast
     end
@@ -526,8 +553,8 @@ local function SetSiphonSkipped()
 end
 
 local function ReadTargetImmunity()
-    local guid = TargetGuid()
-    textImmune = guid ~= nil and immuneGuids[guid] == true
+    local key = BarHighlight.TargetKey()
+    textImmune = key ~= nil and immuneGuids[key] == true
     typeImmune = false
     local ok, _, typeID = pcall(UnitCreatureType, "target")
     if ok and not IsSecret(typeID) and type(typeID) == "number" then
@@ -544,9 +571,9 @@ local function DropResisted(action, school)
     local family = families[lastDot.place]
     lastDot = nil
     if not family then return false end
-    for _, key in ipairs({ "target", TargetGuid() or "target" }) do
-        if estimates[key] then estimates[key][family.key] = nil end
-    end
+    local key = BarHighlight.TargetKey()
+    if estimates.target then estimates.target[family.key] = nil end
+    if key and estimates[key] then estimates[key][family.key] = nil end
     wrackEnds[family.key] = nil
     if trace then EmitTrace("ROT_EST", "drop", family.key, action or "", school or "") end
     return true
@@ -558,8 +585,8 @@ local function OnTargetCombat(action, school)
     if not Core.IsImmuneText(action, school) then return dropped end
     if siphonPlace == nil or Now() - siphonCastAt > Core.TIMER_RESIST_WINDOW then return dropped end
     textImmune = true
-    local guid = TargetGuid()
-    if guid then immuneGuids[guid] = true end
+    local key = BarHighlight.TargetKey()
+    if key then immuneGuids[key] = true end
     return SetSiphonSkipped() or dropped
 end
 
@@ -1387,7 +1414,7 @@ function BarHighlight.Report()
         lines[#lines + 1] = string.format(dotFmt, family.key, left and string.format("%.2f", left) or "-",
             source or "-", Core.AddLatency(lead, latency))
     end
-    lines[#lines + 1] = string.format(lastFmt, tostring(lastCast), tostring(TargetGuid()), table.concat(lit, " "))
+    lines[#lines + 1] = string.format(lastFmt, tostring(lastCast), tostring(BarHighlight.TargetKey()), table.concat(lit, " "))
     return lines
 end
 
@@ -1405,16 +1432,34 @@ function BarHighlight.Init(adapter)
         for _, event in ipairs({ "UNIT_AURA", "UNIT_FLAGS", "UNIT_FACTION", "UNIT_HEALTH", "UNIT_COMBAT" }) do
             eventsFrame:RegisterUnitEvent(event, "target")
         end
-        for _, event in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP",
+        eventsFrame:RegisterEvent("NAME_PLATE_UNIT_ADDED")
+        eventsFrame:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
+        for _, event in ipairs({ "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_INTERRUPTED",
+            "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP",
             "UNIT_SPELLCAST_CHANNEL_UPDATE" }) do
             eventsFrame:RegisterUnitEvent(event, "player")
         end
+        BarHighlight.sentCasts = {}
         local alive
-        eventsFrame:SetScript("OnEvent", function(_, event, _, second, spellID, _, school)
-            if event == "UNIT_COMBAT" then
+        eventsFrame:SetScript("OnEvent", function(_, event, unit, second, spellID, fourth, school)
+            if event == "NAME_PLATE_UNIT_ADDED" or event == "NAME_PLATE_UNIT_REMOVED" then
+                if type(unit) == "string" then
+                    immuneGuids[unit] = nil
+                    estimates[unit] = nil
+                end
+            elseif event == "UNIT_COMBAT" then
                 if OnTargetCombat(second, school) then Refresh() end
+            elseif event == "UNIT_SPELLCAST_SENT" then
+                if type(spellID) == "string" and not IsSecret(spellID)
+                    and type(fourth) == "number" and not IsSecret(fourth) and PlaceOfSpell(fourth) then
+                    BarHighlight.sentCasts[spellID] = { key = BarHighlight.TargetKey(), serial = targetSerial }
+                end
+            elseif event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_INTERRUPTED" then
+                if type(second) == "string" and not IsSecret(second) and BarHighlight.sentCasts then
+                    BarHighlight.sentCasts[second] = nil
+                end
             elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-                OnCast(spellID)
+                OnCast(spellID, second)
                 Tick()
             elseif event == "UNIT_SPELLCAST_CHANNEL_UPDATE" then
                 if UpdateWrackEnd() then Refresh() end
@@ -1442,14 +1487,16 @@ function BarHighlight.Init(adapter)
                 end
             elseif event == "PLAYER_ENTERING_WORLD" then
                 immuneGuids = {}
+                estimates = {}
+                BarHighlight.sentCasts = {}
                 ReadTargetImmunity()
                 BarHighlight.Rebuild()
             elseif event == "SPELLS_CHANGED" then
                 BarHighlight.Rebuild()
             elseif event == "PLAYER_TARGET_CHANGED" then
-                local guid = TargetGuid()
+                local key = BarHighlight.TargetKey()
                 targetSerial = targetSerial + 1
-                estimates.target = guid and estimates[guid] and Core.Copy(estimates[guid]) or nil
+                estimates.target = key and estimates[key] and Core.Copy(estimates[key]) or nil
                 wrackEnds = {}
                 alive = Plain(UnitIsDeadOrGhost, "target") == false
                 ReadTargetImmunity()
@@ -1461,7 +1508,10 @@ function BarHighlight.Init(adapter)
                 end)
             elseif event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_REGEN_DISABLED" then
                 if event == "PLAYER_REGEN_DISABLED" then previewAll = false end
-                if event == "PLAYER_REGEN_ENABLED" then PruneEstimates() end
+                if event == "PLAYER_REGEN_ENABLED" then
+                    PruneEstimates()
+                    BarHighlight.sentCasts = {}
+                end
                 if event == "PLAYER_REGEN_ENABLED" and BarHighlight.retry then
                     Scan()
                 else

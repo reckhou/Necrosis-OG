@@ -733,21 +733,12 @@ function Window.OpenEditFrames()
     end
 end
 
-local POINTER_HEIGHT = 48
-
-local function FramePointer(page, buttonWidth)
-    local line = Label(page, Text.SET_LOOK_POINTER, 0, 0, "GameFontDisableSmall", false)
-    line:SetWidth(PAGE_WIDTH)
-    PushButton(page, 0, -16, Text.UNLOCK_HEADING, function() Window.OpenEditFrames() end, buttonWidth or 130)
-end
-
 function Window.RefreshShardLimit()
     if shardLimitSlider and frame:IsShown() then shardLimitSlider:Refresh() end
 end
 
 local function SpherePage(page)
-    FramePointer(page)
-    local top = -POINTER_HEIGHT
+    local top = 0
     local autoHide = Heading(page, Text.SET_AUTO_HIDE_SPHERE, top)
     InfoIcon(page, autoHide, Text.SET_AUTO_HIDE_SPHERE, function(tooltip)
         local delay = Core.ClampAutoHideDelay(db().sphere.autoHide.delay)
@@ -838,8 +829,7 @@ local function SpherePage(page)
 end
 
 local function ButtonsPage(page)
-    FramePointer(page)
-    local top = -POINTER_HEIGHT
+    local top = 0
     local autoHide = Heading(page, Text.SET_AUTO_HIDE, top)
     InfoIcon(page, autoHide, Text.SET_AUTO_HIDE, function(tooltip)
         local delay = Core.ClampAutoHideDelay(db().sphere.autoHide.delay)
@@ -947,6 +937,10 @@ local function MenusPage(page)
         local key = menu.key
         local button = PushButton(page, (i - 1) * 98, -29, Text[menu.titleKey], function()
             selectedMenu = key
+            if frame and frame:IsShown() and ns.preview == "menus" and ns.Menus and ns.Menus.Preview then
+                ns.Menus.Preview(selectedMenu)
+                Window.MoveAside()
+            end
         end, selectorWidth)
         Window.TintSelector(button, i)
         function button:Refresh() self:SetSelected(selectedMenu == key) end
@@ -1107,7 +1101,6 @@ end
 
 local function ControlsPage(page)
     local timers = function() return db().timers end
-    FramePointer(page)
     local control = NewSection(page, Text.SET_CONTROL_TIMERS, function() return timers().controlOn == true end,
         "timers.controlOn", 0)
     InfoIcon(control, control.heading, Text.SET_CONTROL_TIMERS, function(tooltip)
@@ -1127,7 +1120,7 @@ local function ControlsPage(page)
             function(on) ns.SetSetting("timers.focusOff." .. key, (not on) or nil) end, 118,
             Core.SPELLS[key][1])
     end
-    Collapsing(page, POINTER_HEIGHT, { control, focus })
+    Collapsing(page, 0, { control, focus })
 end
 
 local ALERT_TALENTS = {
@@ -1311,16 +1304,15 @@ end
 
 local function DebuffsPage(page)
     local timers = function() return db().timers end
-    FramePointer(page)
     local tracker = NewSection(page, Text.SET_DEBUFF_TRACKER, function() return timers().multiOn == true end,
         "timers.multiOn", 0)
-    tracker:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -POINTER_HEIGHT)
+    tracker:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
     InfoIcon(tracker, tracker.heading, Text.SET_DEBUFF_TRACKER, function(tooltip)
         ns.Tips.Line(tooltip, Text.TIP_TRACKER_NAMEPLATES)
     end)
     local track = CreateFrame("Frame", nil, page)
     track:SetSize(PAGE_WIDTH, TRACK_HEIGHT + LIST_HELP_ROW + TRACK_NOTE_ROW)
-    track:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -(POINTER_HEIGHT + HEAD_ROW + SECTION_SPACE))
+    track:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -(HEAD_ROW + SECTION_SPACE))
     local trackHeading = Heading(track, Text.SET_TRACK, 0)
     InfoIcon(track, trackHeading, Text.SET_TRACK, function(tooltip)
         ns.Tips.Line(tooltip, Text.TIP_TRACK_DISPLAYS)
@@ -1447,14 +1439,6 @@ end
 local ALERT_ROW = 26
 
 local function AlertsPage(tab)
-    tab:SetScript("OnHide", function() ns.ProcAlerts.StopPreview() end)
-    local TEST_WIDTH, TEST_STEP = 92, 99
-    FramePointer(tab, TEST_WIDTH)
-    PushButton(tab, TEST_STEP, -16, Text.SET_TEST_ALERTS, function() ns.ProcAlerts.TestAlerts() end, TEST_WIDTH,
-        function() return not InCombat() and not ns.demoData and db().procBar.on ~= false end)
-    PushButton(tab, TEST_STEP * 2, -16, Text.SET_TEST_GLOWS, function() ns.ProcAlerts.TestGlows() end, TEST_WIDTH,
-        function() return not InCombat() and not ns.demoData and db().alerts.glows.on ~= false end)
-
     local alertBar = NewSection(tab, Text.SET_PROC_BAR, function() return db().procBar.on ~= false end,
         "procBar.on", math.ceil(#Core.ALERT_KEYS / 2) * ALERT_ROW)
     for i, key in ipairs(Core.ALERT_KEYS) do
@@ -1501,11 +1485,10 @@ local function AlertsPage(tab)
     end
     healthRow("healthFunnel", SpellName(Core.SPELLS.healthFunnel[1]) or Text.SET_HEALTH_FUNNEL_GLOW,
         Text.SET_HEALTH_FUNNEL_HEALTH, Core.FEATURES.smartRotation and -105 or -30)
-    Collapsing(tab, POINTER_HEIGHT, { alertBar, glows })
+    Collapsing(tab, 0, { alertBar, glows })
 end
 
 local function RemindersPage(tab)
-    FramePointer(tab)
     local isRetailSac = #(Core.SPELLS.grimoireOfSacrifice or {}) > 0
     local keys = isRetailSac
         and { "healthstone", "demon", "soulstone", "unendingBreath", "food", "flask", "sacrifice" }
@@ -1594,7 +1577,7 @@ local function RemindersPage(tab)
         ShownWith(remind, false)
     end
     table.insert(ns.onSpellsChanged, function() Window.Refresh() end)
-    Collapsing(tab, POINTER_HEIGHT, { section })
+    Collapsing(tab, 0, { section })
 end
 
 -- tall box for emote or line text
@@ -1839,20 +1822,172 @@ function Window.NewSummonOptions(page, width)
 end
 
 local PAGES = {
-    { "SETTINGS_TAB_GENERAL", "Ability_Creature_Cursed_03", GeneralPage },
-    { "SETTINGS_TAB_SPHERE", "INV_Misc_Gem_Amethyst_02", SpherePage },
-    { "SETTINGS_TAB_BUTTONS", "Trade_Engineering", ButtonsPage },
-    { "SETTINGS_TAB_MENUS", "INV_Misc_Book_01", MenusPage },
-    { "SETTINGS_TAB_ALERTS", "INV_Misc_Bell_01", AlertsPage },
-    { "SETTINGS_TAB_REMINDERS", "INV_Misc_PocketWatch_01", RemindersPage },
-    { "SETTINGS_TAB_DEBUFFS", Core.SPELLS.baneOfAgony[1] or Core.SPELLS.agony[1], DebuffsPage },
+    { "SETTINGS_TAB_GENERAL", "Ability_Creature_Cursed_03", GeneralPage, "general" },
+    { "SETTINGS_TAB_SPHERE", "INV_Misc_Gem_Amethyst_02", SpherePage, "sphere" },
+    { "SETTINGS_TAB_BUTTONS", "Trade_Engineering", ButtonsPage, "buttons" },
+    { "SETTINGS_TAB_MENUS", "INV_Misc_Book_01", MenusPage, "menus" },
+    { "SETTINGS_TAB_ALERTS", "INV_Misc_Bell_01", AlertsPage, "alerts" },
+    { "SETTINGS_TAB_REMINDERS", "INV_Misc_PocketWatch_01", RemindersPage, "reminders" },
+    { "SETTINGS_TAB_DEBUFFS", Core.SPELLS.baneOfAgony[1] or Core.SPELLS.agony[1], DebuffsPage, "debuffs" },
 }
 if Core.FEATURES.smartRotation then
-    PAGES[#PAGES + 1] = { "SETTINGS_TAB_ROTATION", Core.SPELLS.lifeTap[1], RotationPage }
+    PAGES[#PAGES + 1] = { "SETTINGS_TAB_ROTATION", Core.SPELLS.lifeTap[1], RotationPage, "rotation" }
 end
 
-PAGES[#PAGES + 1] = { "SETTINGS_TAB_CONTROLS", "Spell_Shadow_Cripple", ControlsPage }
-PAGES[#PAGES + 1] = { "SETTINGS_TAB_SPEECH", "ability_warrior_rallyingcry", SpeechPage }
+PAGES[#PAGES + 1] = { "SETTINGS_TAB_CONTROLS", "Spell_Shadow_Cripple", ControlsPage, "controls" }
+PAGES[#PAGES + 1] = { "SETTINGS_TAB_SPEECH", "ability_warrior_rallyingcry", SpeechPage, "speech" }
+
+local PAGE_BY_KEY = {}
+for i, def in ipairs(PAGES) do PAGE_BY_KEY[def[4]] = i end
+
+local PAGE_PREVIEW = {
+    sphere = "sphere",
+    buttons = "buttons",
+    menus = "menus",
+    alerts = "alerts",
+    reminders = "reminders",
+    debuffs = "debuffs",
+    controls = "controls",
+}
+
+local TAB_POPOUT = {
+    sphere = "sphere",
+    alerts = "alertBar",
+    reminders = "reminderBar",
+    debuffs = "targetReminder",
+    controls = function()
+        local timers = db().timers
+        return (timers and timers.controlOn == true) and "multi" or "focus"
+    end,
+}
+
+local PAGE_FLASH = {
+    sphere = {
+        prefixes = { "sphere", "skin", "buttons.autoDestroy", "buttons.shardLimit" },
+        flash = function() if ns.Sphere and ns.Sphere.EditFlash then ns.Sphere.EditFlash() end end,
+    },
+    buttons = {
+        prefixes = { "buttons.free", "buttons.places", "buttons.ringOrder", "buttons.show",
+            "sphere.autoHide", "sphere.buttonSize", "sphere.rotation", "sphere.spacing", "sphere.distance" },
+        flash = function() if ns.Buttons and ns.Buttons.EditFlash then ns.Buttons.EditFlash() end end,
+    },
+    menus = {
+        prefixes = { "buttons.menuCloses", "buttons.menuDirection", "buttons.menuOffset",
+            "buttons.menuOrder", "buttons.menuOff" },
+        flash = function() if ns.Menus and ns.Menus.EditFlash then ns.Menus.EditFlash(selectedMenu) end end,
+    },
+}
+
+local movedAside = false
+
+local function FrameRect(target)
+    if not target then return nil end
+    if target.IsVisible and not target:IsVisible() then return nil end
+    if target.IsShown and not target:IsShown() then return nil end
+    local scale = (target.GetEffectiveScale and target:GetEffectiveScale() or 1)
+        / (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale() or 1)
+    if target.GetRect then
+        local left, bottom, width, height = target:GetRect()
+        if Core.IsNumber(left) and Core.IsNumber(bottom) and Core.IsNumber(width) and Core.IsNumber(height)
+            and width > 0 and height > 0 then
+            return { left = left * scale, right = (left + width) * scale,
+                bottom = bottom * scale, top = (bottom + height) * scale }
+        end
+    end
+    local left = target.GetLeft and target:GetLeft()
+    local right = target.GetRight and target:GetRight()
+    local bottom = target.GetBottom and target:GetBottom()
+    local top = target.GetTop and target:GetTop()
+    if Core.IsNumber(left) and Core.IsNumber(right) and Core.IsNumber(bottom) and Core.IsNumber(top) then
+        return { left = left * scale, right = right * scale, bottom = bottom * scale, top = top * scale }
+    end
+    return nil
+end
+
+local function AddAvoid(avoid, target)
+    local rect = FrameRect(target)
+    if rect then avoid[#avoid + 1] = rect end
+end
+
+local function AddAvoidBar(avoid, bar)
+    if not bar then return end
+    AddAvoid(avoid, bar.outline)
+    AddAvoid(avoid, bar.tabHighlight)
+    for _, item in ipairs(bar.items or {}) do AddAvoid(avoid, item.face) end
+end
+
+local function PreviewAvoidRects()
+    local avoid = {}
+    local popoutKey = ns.FramePopout and ns.FramePopout.Current and ns.FramePopout.Current()
+    local key = (popoutKey and ns.FramePopout.PreviewScope and ns.FramePopout.PreviewScope())
+        or (PAGES[current] and PAGES[current][4])
+    if key == "sphere" then
+        AddAvoid(avoid, ns.Sphere and ns.Sphere.Frame and ns.Sphere.Frame())
+    elseif key == "buttons" then
+        AddAvoid(avoid, ns.Sphere and ns.Sphere.Frame and ns.Sphere.Frame())
+        if ns.Buttons and ns.Buttons.SlotFrame then
+            for _, slot in ipairs(Core.BUTTON_SLOTS) do AddAvoid(avoid, ns.Buttons.SlotFrame(slot)) end
+        end
+    elseif key == "menus" then
+        AddAvoid(avoid, ns.Sphere and ns.Sphere.Frame and ns.Sphere.Frame())
+        if ns.Buttons and ns.Buttons.SlotFrame then AddAvoid(avoid, ns.Buttons.SlotFrame(selectedMenu)) end
+        local state = ns.Menus and ns.Menus.State and ns.Menus.State(selectedMenu)
+        if state then
+            for _, item in ipairs(state.items or {}) do AddAvoid(avoid, item) end
+            AddAvoid(avoid, state.windowItem)
+        end
+    elseif key == "alerts" then
+        AddAvoidBar(avoid, ns.ProcAlerts and ns.ProcAlerts.Bar and ns.ProcAlerts.Bar())
+    elseif key == "reminders" then
+        AddAvoidBar(avoid, ns.Controls and ns.Controls.Bar and ns.Controls.Bar())
+    elseif key == "debuffs" then
+        AddAvoid(avoid, ns.Debuffs and ns.Debuffs.Frame and ns.Debuffs.Frame())
+        local lists = ns.Debuffs and ns.Debuffs.Lists and ns.Debuffs.Lists()
+        if lists and lists.multi then
+            for _, line in ipairs(lists.multi.demoLines or {}) do AddAvoid(avoid, line) end
+        end
+        AddAvoid(avoid, ns.TargetDebuffs and ns.TargetDebuffs.Frame and ns.TargetDebuffs.Frame())
+        AddAvoid(avoid, ns.MissingDebuffs and ns.MissingDebuffs.TargetFrame and ns.MissingDebuffs.TargetFrame())
+    elseif key == "controls" then
+        local lists = ns.Debuffs and ns.Debuffs.Lists and ns.Debuffs.Lists()
+        if lists and lists.focus then AddAvoid(avoid, lists.focus.frame) end
+        AddAvoid(avoid, ns.Debuffs and ns.Debuffs.Frame and ns.Debuffs.Frame())
+        for _, row in ipairs(ns.Timers and ns.Timers.Rows and ns.Timers.Rows() or {}) do AddAvoid(avoid, row) end
+    end
+    AddAvoid(avoid, ns.FramePopout and ns.FramePopout.Frame and ns.FramePopout.Frame())
+    AddAvoid(avoid, ns.UnlockPanel and ns.UnlockPanel.Frame and ns.UnlockPanel.Frame())
+    return avoid
+end
+
+function Window.MoveAside()
+    if not (frame and frame:IsShown()) or InCombat() then return end
+    local avoid = PreviewAvoidRects()
+    if #avoid == 0 then return end
+    local winRect = FrameRect(frame)
+    local sw = UIParent and UIParent.GetWidth and UIParent:GetWidth()
+    local sh = UIParent and UIParent.GetHeight and UIParent:GetHeight()
+    if not (winRect and Core.IsNumber(sw) and Core.IsNumber(sh) and sw > 0 and sh > 0) then return end
+    local left, top, moved = Core.AsidePlace(winRect, avoid, { width = sw, height = sh })
+    if not moved then return end
+    local scale = (frame.GetEffectiveScale and frame:GetEffectiveScale() or 1)
+        / (UIParent.GetEffectiveScale and UIParent:GetEffectiveScale() or 1)
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left / scale, top / scale)
+    movedAside = true
+end
+
+local function SyncPreview()
+    local popoutScope = ns.FramePopout and ns.FramePopout.PreviewScope and ns.FramePopout.PreviewScope()
+    local key = PAGES[current] and PAGES[current][4]
+    local scope = popoutScope or (frame and frame:IsShown() and PAGE_PREVIEW[key]) or nil
+    if ns.SetPreview then ns.SetPreview(scope) end
+    if scope == "menus" and ns.preview == "menus" and ns.Menus and ns.Menus.Preview then
+        ns.Menus.Preview(selectedMenu)
+    end
+end
+
+Window.SyncPreview = SyncPreview
+Window.CurrentTabKey = function() return PAGES[current] and PAGES[current][4] end
 
 function Window.ShowPage(index)
     current = index
@@ -1861,6 +1996,10 @@ function Window.ShowPage(index)
         tabs[i]:SetChecked(i == index)
     end
     pageTitle:SetText(Text[PAGES[index][1]])
+    if frame and frame:IsShown() then
+        SyncPreview()
+        Window.MoveAside()
+    end
 end
 
 local function SavePlace()
@@ -1880,10 +2019,23 @@ end
 CreateLockButton = function()
     local button = CreateFrame("Button", "NecrosisOGLockButton", frame, "UIPanelButtonTemplate")
     button:SetSize(60, 18)
-    button:SetPoint("CENTER", frame, "TOPLEFT", 306, -64)
-    FitButton(button, 100)
+    button:SetPoint("BOTTOMRIGHT", frame, "TOPLEFT", 336, -73)
+    FitButton(button, 120)
     button:SetScript("OnClick", function(self)
-        Changed(SetLocked)(not db().locked)
+        local unlocking = db().locked == true
+        local key = PAGES[current] and PAGES[current][4]
+        local entry = unlocking and key and TAB_POPOUT[key]
+        local popout = type(entry) == "function" and entry() or entry
+        if popout and ns.UnlockPanel and ns.UnlockPanel.KeepSettingsOnOpen then
+            ns.UnlockPanel.KeepSettingsOnOpen(true)
+        end
+        Changed(SetLocked)(not unlocking)
+        if ns.UnlockPanel and ns.UnlockPanel.KeepSettingsOnOpen then
+            ns.UnlockPanel.KeepSettingsOnOpen(false)
+        end
+        if popout and not InCombat() and ns.FramePopout and ns.FramePopout.Open then
+            ns.FramePopout.Open(popout, nil, key)
+        end
         ns.Tips.Redraw(self)
     end)
     ns.Sounds.Button(button)
@@ -1920,7 +2072,11 @@ function Window.ClassicFrame(window, titleText, secure, extraHeight)
     Window.TrackScale(window, secure)
     window:SetSize(WIDTH, HEIGHT + extraHeight)
     window:SetFrameStrata("FULLSCREEN_DIALOG")
-    window:HookScript("OnShow", function(self) self:Raise() end)
+    if window.SetFrameLevel then window:SetFrameLevel(200) end
+    window:HookScript("OnShow", function(self)
+        if self.SetFrameLevel then self:SetFrameLevel(200) end
+        self:Raise()
+    end)
     window:SetMovable(true)
     window:SetClampedToScreen(true)
     window:EnableMouse(true)
@@ -2013,6 +2169,7 @@ local function Create()
     title, pageTitle = Window.ClassicFrame(frame, Text.SETTINGS_TITLE, nil, SETTINGS_EXTRA_HEIGHT)
     frame:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
+        movedAside = false
         SavePlace()
     end)
     local saved = ns.db.settingsWindow
@@ -2068,7 +2225,22 @@ local function Create()
     end
 
     if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, frame:GetName()) end
-    frame:SetScript("OnShow", RefreshAll)
+    frame:SetScript("OnShow", function()
+        RefreshAll()
+        SyncPreview()
+        Window.MoveAside()
+    end)
+    frame:SetScript("OnHide", function()
+        SyncPreview()
+        if movedAside then
+            movedAside = false
+            local savedPlace = ns.db and ns.db.settingsWindow
+            if savedPlace then
+                frame:ClearAllPoints()
+                frame:SetPoint(savedPlace.point, UIParent, savedPlace.relativePoint, savedPlace.x, savedPlace.y)
+            end
+        end
+    end)
     frame:Hide()
     ns.Sounds.Window(frame)
     if ns.AutoHide then ns.AutoHide.AddWindow(frame) end
@@ -2084,6 +2256,24 @@ function Window.Open()
     if not frame then Create() end
     if ns.WhatsNew and ns.WhatsNew.Hide then ns.WhatsNew.Hide() end
     frame:Show()
+end
+
+function Window.OpenTab(name)
+    if not frame then Create() end
+    local index = PAGE_BY_KEY[name]
+    if frame:IsShown() then
+        if index and index ~= current then
+            Window.ShowPage(index)
+        else
+            SyncPreview()
+            Window.MoveAside()
+        end
+        if frame.SetFrameLevel then frame:SetFrameLevel(200) end
+        if frame.Raise then frame:Raise() end
+        return
+    end
+    if index and index ~= current then Window.ShowPage(index) end
+    Window.Open()
 end
 
 function Window.Close()
@@ -2237,9 +2427,28 @@ function NecrosisOG_OnAddonCompartmentLeave(_, button)
     if GameTooltip and GameTooltip:IsOwned(button) then GameTooltip:Hide() end
 end
 
+local flashPrefixes = {}
+for _, entry in pairs(PAGE_FLASH) do
+    for _, prefix in ipairs(entry.prefixes) do flashPrefixes[#flashPrefixes + 1] = prefix end
+end
+
+ns.OnSetting(flashPrefixes, function(path)
+    if not (frame and frame:IsShown()) or InCombat() then return end
+    local key = PAGES[current] and PAGES[current][4]
+    local entry = key and PAGE_FLASH[key]
+    if not entry then return end
+    for _, prefix in ipairs(entry.prefixes) do
+        if Core.PathUnder(path, prefix) then
+            entry.flash()
+            return
+        end
+    end
+end)
+
 ns.OnSetting("timers.slot", function() Window.Refresh() end)
 
 local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
 if Core.FEATURES.specTrackList then
     events:RegisterUnitEvent("PLAYER_SPECIALIZATION_CHANGED", "player")
@@ -2248,6 +2457,13 @@ else
 end
 
 events:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_REGEN_DISABLED" then
+        if frame and frame:IsShown() then
+            ns.Sounds.Hush(frame)
+            frame:Hide()
+        end
+        return
+    end
     if event == "PLAYER_TALENT_UPDATE" or event == "PLAYER_SPECIALIZATION_CHANGED" then
         Window.Refresh()
         return

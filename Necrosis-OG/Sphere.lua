@@ -47,6 +47,10 @@ local function ApplyLayout()
     frame:SetScale(Core.SphereFrameScale(saved.scale))
 end
 
+local function Placed()
+    if ns.Buttons and ns.Buttons.Refresh then ns.Buttons.Refresh() end
+end
+
 -- apply layout now, or wait after combat
 function Sphere.RequestLayout()
     if not frame then return end
@@ -56,6 +60,7 @@ function Sphere.RequestLayout()
     end
     layoutPending = false
     ApplyLayout()
+    Placed()
     return true
 end
 
@@ -395,6 +400,7 @@ local function Create()
         self:StopMovingOrSizing()
         ns.Align.Finish()
         SavePosition()
+        Placed()
     end
     frame:SetScript("OnDragStart", DragStart)
     frame:SetScript("OnDragStop", DragStop)
@@ -559,6 +565,26 @@ function Sphere.SetVisualAlpha(alpha)
     if body then body:SetAlpha(alpha) end
     local button = ns.Buttons and ns.Buttons.SphereButton and ns.Buttons.SphereButton()
     if button then button:SetAlpha(alpha) end
+end
+
+function Sphere.EditFlash()
+    if not frame or not ns.Align or not ns.Align.NewEditFlash then return end
+    local target = body or frame
+    target.editFlash = target.editFlash or ns.Align.NewEditFlash(target)
+    ns.Align.PlayEditFlash(target.editFlash)
+end
+
+local function SetLoopHighlight(on)
+    if not frame or not ns.Align or not ns.Align.NewLoopHighlight then return end
+    local target = body or frame
+    target.tabHighlight = target.tabHighlight or ns.Align.NewLoopHighlight(target, "round")
+    ns.Align.SetLoopHighlight(target.tabHighlight, on == true)
+end
+
+if ns.onPreview then
+    table.insert(ns.onPreview, function(scope, on)
+        if scope == "sphere" then SetLoopHighlight(on) end
+    end)
 end
 
 Sphere.Frame = function() return frame, fill, countText, ring, needle, glow, arrivalFlash end
