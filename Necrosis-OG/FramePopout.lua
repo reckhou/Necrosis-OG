@@ -152,7 +152,6 @@ local function Create()
     window = CreateFrame("Frame", NAME, UIParent, "BackdropTemplate")
     ns.SettingsWindow.TrackScale(window)
     window:SetFrameStrata("FULLSCREEN_DIALOG")
-    window:SetFrameLevel(LEVEL)
     window:SetClampedToScreen(true)
     window:EnableMouse(true)
     window:SetMovable(true)
@@ -160,6 +159,7 @@ local function Create()
     if window.SetBackdrop then window:SetBackdrop(ns.UnlockPanel.BACKDROP) end
     window:SetScript("OnDragStart", window.StartMoving)
     window:SetScript("OnDragStop", window.StopMovingOrSizing)
+    if ns.WindowStack then ns.WindowStack.Register(window, "window") end
     window:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 
     window.heading = window:CreateFontString(nil, "ARTWORK", "GameFontNormal")
@@ -173,6 +173,7 @@ local function Create()
     divider:SetColorTexture(0.78, 0.65, 0.35, 0.45)
 
     local close = CreateFrame("Button", NAME .. "Close", window, "UIPanelCloseButton")
+    if close.SetFixedFrameLevel then close:SetFixedFrameLevel(false) end
     close:SetSize(26, 26)
     close:SetPoint("TOPRIGHT", window, "TOPRIGHT", -5, -5)
     close:SetScript("OnClick", function() window:Hide() end)
@@ -216,7 +217,7 @@ local function Create()
 
     if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, NAME) end
     window:Hide()
-    window:SetScript("OnShow", HoldEditFrames)
+    window:HookScript("OnShow", HoldEditFrames)
     window:SetScript("OnHide", function()
         if C_Timer and C_Timer.After then C_Timer.After(0, ReturnEditFrames) else ReturnEditFrames() end
         local closedTab = currentTab or (current and Core.FRAME_TAB and Core.FRAME_TAB[current])
@@ -250,6 +251,7 @@ local function Create()
             ns.SettingsWindow.RefreshControls()
         end
     end)
+
     ns.SettingsWindow.Watch(function()
         Refresh()
         if window:IsShown() then
@@ -310,6 +312,7 @@ function Popout.Open(key, anchor, tab)
     currentTab = tab or (Core.FRAME_TAB and Core.FRAME_TAB[key])
     UpdateHeading()
     window:Show()
+    if ns.WindowStack then ns.WindowStack.BringToFront(window) end
     switching = false
     ns.SettingsWindow.RefreshControls()
     Fit()

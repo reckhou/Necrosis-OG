@@ -44,7 +44,7 @@ Core.FEATURES = {
 function Core.IsRetail() return Core.EDITION == "retail" end
 
 Core.DEFAULTS = {
-    version = 40,
+    version = 41,
     locked = false,
     soundsOn = true,
     sounds = { impSpeech = true },
@@ -61,6 +61,7 @@ Core.DEFAULTS = {
         showCount = true,
         showThreat = true,
         soulOrbsAnimation = true,
+        showSoulOrigin = false,
         lowShards = 3,
         rotation = 180,
         spacing = 1,
@@ -162,6 +163,7 @@ Core.DEFAULTS = {
         requestWords = "123\nsum\nsummon", x = 746, y = 40 },
     assign = { x = -300, y = 120 },
     settingsWindow = { point = "TOPLEFT", relativePoint = "TOPLEFT", x = 100, y = -100 },
+    souls = { shards = {}, seen = {}, healthstones = {}, soulstones = {}, collection = {}, pity = 0, pvpPity = 0 },
 }
 
 Core.FIRST_RUN = {
@@ -178,6 +180,8 @@ Core.FIRST_RUN = {
         utility = { "lifeTap", "drainSoul", "drainMana", "banish", "fear", "howlOfTerror" },
         curses = {},
     },
+    showSoulOrigin = true,
+    speechOff = { "mount", "hearthstone" },
     trackOff = { "curse" },
     trackOrder = { "demonicBrand", "curse", "bane", "corruption", "siphonLife", "immolate" },
 }
@@ -354,6 +358,10 @@ Core.MIGRATIONS = {
         if type(target) ~= "table" or not Core.IsNumber(target.scale) then return end
         target.scale = math.max(Core.SCALE_MIN or 50, math.floor(target.scale / 2 + 0.5))
     end,
+    [40] = function(saved)
+        if type(saved.sphere) ~= "table" then saved.sphere = {} end
+        saved.sphere.showSoulOrigin = false
+    end,
 }
 
 -- rotation glow need action bar glows on too
@@ -403,6 +411,8 @@ function Core.NewSettings()
         for _, key in ipairs(keys) do db.buttons.menuOff[menu][key] = true end
     end
     for _, key in ipairs(Core.FIRST_RUN.trackOff) do db.timers.trackOff[key] = true end
+    db.sphere.showSoulOrigin = Core.FIRST_RUN.showSoulOrigin
+    for _, key in ipairs(Core.FIRST_RUN.speechOff) do db.speech.off[key] = true end
     db.timers.trackOrder = copy(Core.FIRST_RUN.trackOrder)
     db.timers.wrackRan = false
     db.welcomed = false

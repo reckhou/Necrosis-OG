@@ -171,8 +171,9 @@ function Sphere.UpdateShards(immediate)
     knownCount = count
     local gained = prev ~= nil and Core.OrbGain(prev, count) or 0
     if not immediate and gained > 0 and ns.Orbs then
+        if ns.Souls and ns.Souls.ScanNow then ns.Souls.ScanNow() end
         local targetCount, held = count, heldCount or prev
-        if ns.Orbs.Launch(gained, function()
+        local function Land()
             if demoShards ~= nil then return end
             if heldCount then
                 local landed = math.max(heldCount, math.min(targetCount, knownCount))
@@ -180,7 +181,23 @@ function Sphere.UpdateShards(immediate)
                 ApplyShards(landed)
             end
             Sphere.Flash()
-        end) then
+        end
+        local tiers = ns.Souls and ns.Souls.ConsumeWispTiers and ns.Souls.ConsumeWispTiers(gained) or {}
+        if #tiers < gained and ns.Souls and ns.Souls.ConsumeWispTiers and C_Timer and C_Timer.After
+            and ns.Souls.DisplayOn and ns.Souls.DisplayOn() and ns.Orbs.Enabled and ns.Orbs.Enabled() then
+            heldCount = held
+            C_Timer.After(0.25, function()
+                if ns.Souls.ScanNow then ns.Souls.ScanNow() end
+                local late = ns.Souls.ConsumeWispTiers(gained - #tiers)
+                for i = 1, #late do tiers[#tiers + 1] = late[i] end
+                if not ns.Orbs.Launch(gained, Land, nil, nil, tiers) then
+                    heldCount = nil
+                    ApplyShards(knownCount)
+                end
+            end)
+            return
+        end
+        if ns.Orbs.Launch(gained, Land, nil, nil, tiers) then
             heldCount = held
             return
         end
@@ -203,11 +220,17 @@ local goalPercent
 local hasAggro = false
 local flashElapsed = 0
 
+local drawnR, drawnG, drawnB, drawnA
+
 local function DrawSegments(percent, tint, flashAlpha)
     local r, g, b = Core.ThreatColor(percent)
-    if tint and tint > 0 then r, g, b = Core.ThreatFlashColor(r, g, b, tint) end
-    local alpha = Core.ThreatAlpha(percent) * (flashAlpha or 1)
-    for _, segment in ipairs(ring.segments) do segment:SetVertexColor(r, g, b, alpha) end
+    if tint and tint > 0 then r, g, b = Core.ThreatFlashColor(r, g, b, Core.ThreatTintStep(tint)) end
+    local alpha = Core.ThreatAlpha(percent)
+    if r ~= drawnR or g ~= drawnG or b ~= drawnB or alpha ~= drawnA then
+        drawnR, drawnG, drawnB, drawnA = r, g, b, alpha
+        for _, segment in ipairs(ring.segments) do segment:SetVertexColor(r, g, b, alpha) end
+    end
+    ring.segmentFrame:SetAlpha(flashAlpha or 1)
 end
 
 local function DrawThreat(percent, tint, flashAlpha)
@@ -254,11 +277,13 @@ local function CreateRing()
     ring:SetPoint("CENTER", body, "CENTER", 0, 0)
     ring:SetFrameLevel(frame:GetFrameLevel() + 2)
     ring.segments = {}
+    ring.segmentFrame = CreateFrame("Frame", nil, ring)
+    ring.segmentFrame:SetAllPoints(ring)
     for i, place in ipairs(Core.RingSegments(Core.SPHERE_SIZE)) do
-        local segment = ring:CreateTexture(nil, "OVERLAY", nil, 0)
+        local segment = ring.segmentFrame:CreateTexture(nil, "OVERLAY", nil, 0)
         segment:SetTexture("Interface\\Buttons\\WHITE8X8")
         segment:SetSize(Core.RING_SEGMENT_WIDTH, Core.RING_SEGMENT_HEIGHT)
-        segment:SetPoint("CENTER", ring, "CENTER", place.x, place.y)
+        segment:SetPoint("CENTER", ring.segmentFrame, "CENTER", place.x, place.y)
         segment:SetRotation(place.rotation)
         ring.segments[i] = segment
     end
@@ -477,7 +502,7 @@ table.insert(ns.onDemoData, function(on)
         Sphere.UpdateThreat()
         return
     end
-    local shardStep, prevDemo = 0, nil
+    local shardStep, prevDemo, demoTierIndex = 0, nil, 0
     ns.DemoEvery(Core.DEMO.shardStep, function()
         local maxDemoShards = Core.DEMO.shardsMax or Core.SHARD_COUNT_MAX
         local nextCount = Core.DemoBounce(shardStep, maxDemoShards)
@@ -487,12 +512,13 @@ table.insert(ns.onDemoData, function(on)
         shardStep = shardStep + 1
         if gained and ns.Orbs and ns.Orbs.DemoOrigin then
             local ox, oy = ns.Orbs.DemoOrigin()
+            demoTierIndex = demoTierIndex % #Core.SOUL_TIERS + 1
             if ox and ns.Orbs.Launch(1, function()
                 if demoShards == nil then return end
                 demoShards = nextCount
                 ApplyShards(nextCount)
                 Sphere.Flash()
-            end, ox, oy) then
+            end, ox, oy, Core.SOUL_TIERS[demoTierIndex]) then
                 return
             end
         end

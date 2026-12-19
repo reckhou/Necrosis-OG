@@ -27,13 +27,20 @@ function ns.Print(message)
     print(ns.Prefixed(message))
 end
 
+function ns.Shared()
+    if type(NecrosisOGSharedDB) ~= "table" then NecrosisOGSharedDB = {} end
+    NecrosisOGSharedDB.version = 1
+    if type(NecrosisOGSharedDB.immune) ~= "table" then NecrosisOGSharedDB.immune = {} end
+    return NecrosisOGSharedDB
+end
+
 function ns.Prefixed(message)
     return Core.Gradient(Text.CHAT_PREFIX, Core.GRADIENT_TITLE) .. " " .. message
 end
 
 -- show line at top of screen with r, g, b color
 function ns.Banner(message, red, green, blue)
-    if not UIErrorsFrame then return end
+    if not UIErrorsFrame or ns.Dead() then return end
     pcall(UIErrorsFrame.AddMessage, UIErrorsFrame, ns.Prefixed(message), red, green, blue, 1.0)
 end
 
@@ -107,6 +114,32 @@ ns.editMode = false
 ns.onEditMode = {}
 
 ns.onRecall = {}
+
+ns.onDead = {}
+local wasDead = false
+
+-- true when player dead or ghost
+function ns.Dead()
+    return ns.Game.Dead() and not ns.placing and not ns.demoData
+end
+
+local function NoteDead()
+    local dead = ns.Game.Dead()
+    if dead == wasDead then return end
+    wasDead = dead
+    ns.Fire(ns.onDead, dead)
+end
+
+table.insert(ns.onSphere, function()
+    local deadEvents = CreateFrame("Frame")
+    for _, event in ipairs({ "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_ENTERING_WORLD" }) do
+        deadEvents:RegisterEvent(event)
+    end
+    deadEvents:SetScript("OnEvent", NoteDead)
+    table.insert(ns.onPlacing, function() ns.Fire(ns.onDead, wasDead) end)
+end)
+
+ns.NoteDead = NoteDead
 
 ns.onPetSpells = {}
 

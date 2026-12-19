@@ -134,8 +134,8 @@ local function Announce(subject, targetName, taken)
         if globalCooldown > 0 then spokeGlobalAt = now end
     end
     local names = { player = Plain(UnitName, "player"), target = targetName,
-        pet = settings.petNames[subject] }
-    local fallback = { player = "", target = Text.SPEECH_NO_TARGET, pet = Text.SPEECH_NO_PET }
+        pet = settings.petNames[subject], soul = ns.Souls and ns.Souls.SpeechSoul and ns.Souls.SpeechSoul(subject) or nil }
+    local fallback = { player = "", target = Text.SPEECH_NO_TARGET, pet = Text.SPEECH_NO_PET, soul = Text.SPEECH_NO_SOUL }
     local emote = set.emote ~= "" and Core.FillSpeech(set.emote, names, fallback) or nil
     local line = set.line ~= "" and Core.FillSpeech(set.line, names, fallback) or nil
     if ritual then
@@ -182,8 +182,9 @@ local function EmoteNow(targetName)
     if spokeAt[RITUAL] and now - spokeAt[RITUAL] < Core.SpeechCooldown(RITUAL) then return nil end
     local set = NextSet(RITUAL, Core.SpeechSets(RITUAL, settings.sets, Text))
     if not set or set.emote == "" then return nil end
-    local names = { player = Plain(UnitName, "player"), target = targetName, pet = settings.petNames[RITUAL] }
-    local fallback = { player = "", target = Text.SPEECH_NO_TARGET, pet = Text.SPEECH_NO_PET }
+    local names = { player = Plain(UnitName, "player"), target = targetName, pet = settings.petNames[RITUAL],
+        soul = ns.Souls and ns.Souls.SpeechSoul and ns.Souls.SpeechSoul(RITUAL) or nil }
+    local fallback = { player = "", target = Text.SPEECH_NO_TARGET, pet = Text.SPEECH_NO_PET, soul = Text.SPEECH_NO_SOUL }
     local emote = Core.FillSpeech(set.emote, names, fallback)
     if blockedHere[RITUAL] or not Send(emote, "EMOTE") then
         blockedHere[RITUAL] = true

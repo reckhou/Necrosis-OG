@@ -104,7 +104,8 @@ function Core.PresetName(set, limit, empty)
     return string.sub(text, 1, cut) .. "..."
 end
 
-local TAG_COLOURS = { { "<target>", "|cff3fa9ff" }, { "<pet>", "|cff6be46b" }, { "<player>", "|cffff8c42" } }
+local TAG_COLOURS = { { "<target>", "|cff3fa9ff" }, { "<pet>", "|cff6be46b" }, { "<player>", "|cffff8c42" },
+    { "<soul>", "|cffc050ff" } }
 
 function Core.ColourTags(text)
     if type(text) ~= "string" or not text:find("<", 1, true) then return text end
@@ -138,6 +139,7 @@ function Core.FillSpeech(text, names, fallback)
     text = string.gsub(text, "<player>", function() return Name("player") end)
     text = string.gsub(text, "<target>", function() return Name("target") end)
     text = string.gsub(text, "<pet>", function() return Name("pet") end)
+    text = string.gsub(text, "<soul>", function() return Name("soul") end)
     return text
 end
 

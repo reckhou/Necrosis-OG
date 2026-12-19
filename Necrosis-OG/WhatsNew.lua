@@ -105,9 +105,16 @@ end
 
 local function IconOf(key)
     local id = ({ wrack = Core.SPELLS.wrack, shadowVulnerability = Core.SHADOW_VULNERABILITY.debuff,
-        shadowAndFlame = Core.SHADOW_AND_FLAME.talent })[key]
+        shadowAndFlame = Core.SHADOW_AND_FLAME.talent, corruption = Core.SPELLS.corruption,
+        lifeTap = Core.SPELLS.lifeTap })[key]
     if key == "assign" then return Core.ASSIGN_MENU_ICON end
     if key == "sphere" then return "Interface\\Icons\\INV_Misc_Gem_Amethyst_02" end
+    if key == "smartRotation" then
+        if C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("SmartRotation") then
+            return "Interface\\AddOns\\SmartRotation\\Assets\\AddonIcon"
+        end
+        id = Core.SPELLS.lifeTap[1] and Core.SPELLS.lifeTap or Core.SPELLS.corruption
+    end
     return id and ns.Game.Plain(C_Spell.GetSpellTexture, id[1])
 end
 
@@ -126,9 +133,8 @@ end
 
 local function Create()
     card = CreateFrame("Frame", "NecrosisOGWhatsNew", UIParent)
-    card:SetFrameStrata("FULLSCREEN_DIALOG")
-    card:SetFrameLevel(20)
     local title, heading = Window.ClassicFrame(card, Text.SETTINGS_TITLE)
+    if ns.WindowStack then ns.WindowStack.RegisterLoginCard(card) end
     heading:SetText(Text.NEWS_TITLE)
     local version = card:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     version:SetPoint("LEFT", title, "RIGHT", 4, 0)
@@ -170,13 +176,33 @@ local function Create()
             Line(Format(Text[row[2]], "|cffffffff"), "GameFontHighlightSmall", 9)
         end
     end
-    if #release.fixes > 0 then
-        Line(Core.Gradient(string.format(Text.NEWS_HIGHLIGHTS, release.featureVersion), Core.GRADIENT_HEADING), "GameFontNormalLarge", 6)
+    -- one bullet row in list
+    local function Bullet(row, last)
+        local text = "- [gold]" .. Text[row[1]] .. ":[/gold] " .. Text[row[2]]:gsub("\n+", " ")
+        local line = body:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        line:SetPoint("TOPLEFT", body, "TOPLEFT", 6, -y)
+        line:SetWidth(width - 6)
+        line:SetJustifyH("LEFT")
+        line:SetSpacing(1.5)
+        line:SetText(Format(text, "|cffffffff"))
+        y = y + line:GetStringHeight() + (last and 10 or 5)
     end
-    Rows(release.highlights)
-    for _, group in ipairs(release.fixes) do
-        Line(Core.Gradient(string.format(Text.NEWS_FIXES, group.version), Core.GRADIENT_HEADING), "GameFontNormalLarge", 6)
-        Rows(group.rows)
+    if release.releases and #release.releases > 0 then
+        for _, group in ipairs(release.releases) do
+            Line(Core.Gradient(group.version, Core.GRADIENT_HEADING), "GameFontNormalLarge", 4)
+            for index, row in ipairs(group.items) do
+                Bullet(row, index == #group.items)
+            end
+        end
+    else
+        if #release.fixes > 0 then
+            Line(Core.Gradient(string.format(Text.NEWS_HIGHLIGHTS, release.featureVersion), Core.GRADIENT_HEADING), "GameFontNormalLarge", 6)
+        end
+        Rows(release.highlights)
+        for _, group in ipairs(release.fixes) do
+            Line(Core.Gradient(string.format(Text.NEWS_FIXES, group.version), Core.GRADIENT_HEADING), "GameFontNormalLarge", 6)
+            Rows(group.rows)
+        end
     end
     body:SetHeight(math.max(1, y))
     local function Button(words, x, w, click)
@@ -249,7 +275,8 @@ local function TryShow()
     if not pending then return end
     if ns.Game.InCombat() or not UIParent:IsShown() or ns.Welcome.IsActive()
         or ns.editMode or Busy(Window) or Busy(ns.FramePopout) or Busy(ns.SoulstoneShortcut)
-        or Busy(ns.SummonQueue) or DialogOpen() then
+        or Busy(ns.SummonQueue) or DialogOpen()
+        or (ns.WindowStack and ns.WindowStack.AnyLoginCardShown(card)) then
         C_Timer.After(1, TryShow)
     else
         News.Show()

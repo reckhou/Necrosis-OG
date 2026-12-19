@@ -114,3 +114,343 @@ function Tips.Attach(frame, build, anchor, always)
     frame:SetScript("OnEnter", Tips.Show)
     frame:SetScript("OnLeave", Tips.Hide)
 end
+
+local function TooltipLine(tooltip, side, index)
+    local name = tooltip.GetName and tooltip:GetName()
+    if name then return _G[name .. "Text" .. side .. index] end
+    return tooltip["Text" .. side .. index]
+end
+
+local createdByPattern
+
+-- check if line is the made-by text
+local function IsCreatedByLine(text)
+    if type(text) ~= "string" then return false end
+    if not createdByPattern then
+        local fmt = _G.ITEM_CREATED_BY or "<Made by %s>"
+        local escaped = fmt:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%%%s", ".+")
+        createdByPattern = "^" .. escaped .. "$"
+    end
+    return text:match(createdByPattern) ~= nil
+end
+
+local function ResolveItemGuid(tooltip, data)
+    if data and type(data.guid) == "string" and data.guid ~= "" then return data.guid end
+    if tooltip.GetOwner then
+        local owner = tooltip:GetOwner()
+        if owner and type(owner.GetBagID) == "function" and type(owner.GetID) == "function" then
+            local _, _, guid = ns.Souls.GetByBagSlot(owner:GetBagID(), owner:GetID())
+            if guid then return guid end
+        end
+    end
+    return nil
+end
+
+local function AddOrReuseLine(tooltip, index, text, r, g, b)
+    local num = tooltip.NumLines and tooltip:NumLines() or 0
+    if index <= num then
+        local left = TooltipLine(tooltip, "Left", index)
+        local right = TooltipLine(tooltip, "Right", index)
+        if left then
+            left:SetText(text)
+            if r then left:SetTextColor(r, g, b) end
+            left:Show()
+            if right then right:SetText(""); right:Hide() end
+            return
+        end
+    end
+    tooltip:AddLine(text, r, g, b, true)
+end
+
+local function AddOrReuseDoubleLine(tooltip, index, leftText, rightText, lr, lg, lb, rr, rg, rb)
+    local num = tooltip.NumLines and tooltip:NumLines() or 0
+    if index <= num then
+        local left = TooltipLine(tooltip, "Left", index)
+        local right = TooltipLine(tooltip, "Right", index)
+        if left and right then
+            left:SetText(leftText)
+            if lr then left:SetTextColor(lr, lg, lb) end
+            left:Show()
+            right:SetText(rightText)
+            if rr then right:SetTextColor(rr, rg, rb) end
+            right:Show()
+            return
+        end
+    end
+    tooltip:AddDoubleLine(leftText, rightText, lr, lg, lb, rr, rg, rb)
+end
+
+-- add soul origin line to tooltip
+local function AddSoulLine(tooltip, rec, hidden)
+    local tr, tg, tb = ns.Core.SoulTierColour(rec.tier)
+    tooltip:AddDoubleLine(ns.Core.Gradient(Text.SOUL_LABEL, ns.Core.GRADIENT_HEADING),
+        hidden or ns.Core.SoulDisplayName(rec, Text), LABEL[1], LABEL[2], LABEL[3], tr, tg, tb)
+    if tooltip.Show then tooltip:Show() end
+end
+
+local function OnSpellTooltip(tooltip, data)
+    if not ns.Souls or (ns.Souls.DisplayOn and not ns.Souls.DisplayOn()) or not tooltip or not data or not ns.Souls.IsSoulstoneAura(data.id) then return end
+    local rec, hidden = ns.Souls.GetSelfStoneSoul()
+    if rec then AddSoulLine(tooltip, rec, hidden) end
+end
+
+local stoneItems
+
+-- item is stone or not
+local function IsStoneItem(itemId)
+    if not stoneItems then
+        stoneItems = {}
+        for _, key in ipairs({ "HEALTHSTONES", "SOULSTONES", "FIRESTONES", "SPELLSTONES" }) do
+            for _, id in ipairs(ns.Core[key] or {}) do stoneItems[id] = true end
+        end
+    end
+    return stoneItems[itemId] == true
+end
+
+-- remove our made by line, so no double
+local function DropOwnMadeByLine(tooltip)
+    local playerName = ns.Game.Plain(UnitName, "player")
+    if type(playerName) ~= "string" or playerName == "" then return nil end
+    local own = (_G.ITEM_CREATED_BY or "<Made by %s>"):format(playerName)
+    local num = tooltip.NumLines and tooltip:NumLines() or 0
+    local found
+    for i = 2, num do
+        local left = TooltipLine(tooltip, "Left", i)
+        local txt = left and left.GetText and left:GetText()
+        if type(txt) == "string" and not ns.Game.IsSecret(txt) and txt == own then found = i; break end
+    end
+    if not found then return nil end
+    for i = found, num - 1 do
+        for _, side in ipairs({ "Left", "Right" }) do
+            local dest, src = TooltipLine(tooltip, side, i), TooltipLine(tooltip, side, i + 1)
+            if dest and src then
+                local txt = src.GetText and src:GetText()
+                dest:SetText(txt or "")
+                if src.GetTextColor then dest:SetTextColor(src:GetTextColor()) end
+                if txt and txt ~= "" and (not src.IsShown or src:IsShown()) then dest:Show() else dest:Hide() end
+            elseif dest then
+                dest:SetText(""); dest:Hide()
+            end
+        end
+    end
+    for _, side in ipairs({ "Left", "Right" }) do
+        local last = TooltipLine(tooltip, side, num)
+        if last then last:SetText(""); last:Hide() end
+    end
+    return num
+end
+
+local function OnItemTooltip(tooltip, data)
+    if not ns.Souls or not tooltip or not data then return end
+    local itemId = data.id
+    if not itemId and tooltip.GetItem then
+        local _, link = tooltip:GetItem()
+        if type(link) == "string" then itemId = tonumber(link:match("item:(%d+)")) end
+    end
+    if not itemId then return end
+
+    local Core = ns.Core
+    if itemId == Core.SOUL_SHARD_ITEM then
+        if ns.Souls.DisplayOn and not ns.Souls.DisplayOn() then return end
+        local guid = ResolveItemGuid(tooltip, data)
+        local rec, hidden
+        local shared = data.shared
+        if not shared then
+            local link = data.hyperlink
+            if not link and tooltip.GetItem then
+                local _, itemLink = tooltip:GetItem()
+                link = itemLink
+            end
+            shared = ns.Souls.GetShared(link)
+        end
+        if shared and shared.record then
+            data = { record = shared.record, hidden = shared.hidden }
+            shared, guid = nil, nil
+        end
+        if shared then
+            rec = { tier = shared.tier, kind = "shared" }
+        elseif data.record then
+            rec, hidden = data.record, data.hidden
+        else
+            rec, hidden = ns.Souls.GetByGuid(guid)
+        end
+        if not rec and not guid then return end
+        if not rec then rec = Core.UnknownSoulRecord(0) end
+
+        local shardLabel = Core.Gradient(Text.SOUL_SHARD_NAME, Core.GRADIENT_HEADING)
+        local kept = {}
+        local num = tooltip.NumLines and tooltip:NumLines() or 0
+        for i = 2, num do
+            local left = TooltipLine(tooltip, "Left", i)
+            local txt = left and left.GetText and left:GetText()
+            if type(txt) == "string" and txt ~= "" and not ns.Game.IsSecret(txt)
+                and not IsCreatedByLine(txt) and txt ~= shardLabel then
+                local lr, lg, lb = 1, 1, 1
+                if left.GetTextColor then lr, lg, lb = left:GetTextColor() end
+                kept[#kept + 1] = { txt, lr, lg, lb }
+            end
+        end
+
+        local tier = rec.tier or "unknown"
+        local tr, tg, tb = Core.SoulTierColour(tier)
+        local line1 = TooltipLine(tooltip, "Left", 1)
+        if line1 then
+            if shared then
+                line1:SetText(shared.title)
+            elseif hidden then
+                line1:SetText(hidden)
+            else
+                line1:SetText(Core.SoulTooltipTitle(rec, Text))
+            end
+            line1:SetTextColor(tr, tg, tb)
+        end
+
+        local nextIdx = 2
+        AddOrReuseLine(tooltip, nextIdx, shardLabel, 1, 1, 1)
+        nextIdx = nextIdx + 1
+
+        local detail
+        if shared then
+            detail = shared.detail
+        else
+            detail = Core.SoulDetailLine(rec, Text, rec.kind == "player" and ns.Souls.ClassInfo(rec.rank) or nil)
+        end
+        local place = type(rec.place) == "string" and rec.place ~= "" and rec.place or nil
+        if detail and place then
+            AddOrReuseDoubleLine(tooltip, nextIdx, detail, place, 0.78, 0.78, 0.78, 0.65, 0.65, 0.65)
+            nextIdx = nextIdx + 1
+        elseif detail then
+            AddOrReuseLine(tooltip, nextIdx, detail, 0.78, 0.78, 0.78)
+            nextIdx = nextIdx + 1
+        elseif place then
+            AddOrReuseLine(tooltip, nextIdx, place, 0.65, 0.65, 0.65)
+            nextIdx = nextIdx + 1
+        end
+        local isRef = (tooltip == ItemRefTooltip)
+        if rec.locked then
+            if guid and not isRef then
+                AddOrReuseDoubleLine(tooltip, nextIdx, Text.SOUL_UNLOCK_HINT, Text.SOUL_LOCKED,
+                    NOTE[1], NOTE[2], NOTE[3], LABEL[1], LABEL[2], LABEL[3])
+            else
+                AddOrReuseLine(tooltip, nextIdx, Text.SOUL_LOCKED, LABEL[1], LABEL[2], LABEL[3])
+            end
+            nextIdx = nextIdx + 1
+        elseif guid and not isRef then
+            AddOrReuseLine(tooltip, nextIdx, Text.SOUL_LOCK_HINT, NOTE[1], NOTE[2], NOTE[3])
+            nextIdx = nextIdx + 1
+        end
+        for _, extra in ipairs(kept) do
+            AddOrReuseLine(tooltip, nextIdx, extra[1], extra[2], extra[3], extra[4])
+            nextIdx = nextIdx + 1
+        end
+        for i = nextIdx, num do
+            local left = TooltipLine(tooltip, "Left", i)
+            local right = TooltipLine(tooltip, "Right", i)
+            if left then left:SetText(""); left:Hide() end
+            if right then right:SetText(""); right:Hide() end
+        end
+        if tooltip.Show then tooltip:Show() end
+        return
+    end
+
+    local freeLine = IsStoneItem(itemId) and DropOwnMadeByLine(tooltip) or nil
+    if ns.Souls.DisplayOn and not ns.Souls.DisplayOn() then
+        if freeLine and tooltip.Show then tooltip:Show() end
+        return
+    end
+    local guid = ResolveItemGuid(tooltip, data)
+    local weaponRec, weaponHidden = ns.Souls.GetWeaponSoul(itemId, data.guid)
+    if weaponRec then
+        AddSoulLine(tooltip, weaponRec, weaponHidden)
+        return
+    end
+    local stoneRec, stoneHidden = ns.Souls.GetStoneByGuid(guid)
+    if stoneRec then
+        local tr, tg, tb = Core.SoulTierColour(stoneRec.tier)
+        local soulLabel = Core.Gradient(Text.SOUL_LABEL, Core.GRADIENT_HEADING)
+        local soulName = stoneHidden or Core.SoulDisplayName(stoneRec, Text)
+        local left = freeLine and TooltipLine(tooltip, "Left", freeLine)
+        local right = freeLine and TooltipLine(tooltip, "Right", freeLine)
+        if left and right then
+            left:SetText(soulLabel); left:SetTextColor(LABEL[1], LABEL[2], LABEL[3]); left:Show()
+            right:SetText(soulName); right:SetTextColor(tr, tg, tb); right:Show()
+        else
+            tooltip:AddDoubleLine(soulLabel, soulName, LABEL[1], LABEL[2], LABEL[3], tr, tg, tb)
+        end
+        if stoneRec.kind == "player" then
+            local detail = Core.SoulDetailLine(stoneRec, Text, ns.Souls.ClassInfo(stoneRec.rank))
+            if detail then tooltip:AddLine(detail, 0.78, 0.78, 0.78, true) end
+        end
+    end
+    if (stoneRec or freeLine) and tooltip.Show then tooltip:Show() end
+end
+
+local function OnUnitTooltip(tooltip, data)
+    if not ns.Souls or (ns.Souls.DisplayOn and not ns.Souls.DisplayOn()) or not tooltip then return end
+    local guid = data and data.guid
+    if not guid and tooltip.GetUnit then
+        local _, unit = tooltip:GetUnit()
+        if unit then guid = ns.Game.Plain(UnitGUID, unit) end
+    end
+    if not guid or ns.Game.IsSecret(guid) then return end
+    local rec, hidden = ns.Souls.GetDemonSoul(guid)
+    if not rec then return end
+
+    local tr, tg, tb = ns.Core.SoulTierColour(rec.tier)
+    local value = hidden or ns.Core.SoulDisplayName(rec, Text)
+    local soulLabel = ns.Core.Gradient(Text.SOUL_LABEL, ns.Core.GRADIENT_HEADING)
+    local num = tooltip.NumLines and tooltip:NumLines() or 0
+    local playerName = ns.Game.Plain(UnitName, "player")
+    local replaced = false
+    for i = 2, num do
+        local left = TooltipLine(tooltip, "Left", i)
+        local right = TooltipLine(tooltip, "Right", i)
+        local txt = left and left.GetText and left:GetText()
+        if right and type(txt) == "string" and not ns.Game.IsSecret(txt) and (i == 2 or (playerName and txt:find(playerName, 1, true))) then
+            left:SetText(soulLabel)
+            left:SetTextColor(LABEL[1], LABEL[2], LABEL[3])
+            right:SetText(value)
+            right:SetTextColor(tr, tg, tb)
+            right:Show()
+            replaced = true
+            break
+        end
+    end
+    if not replaced then
+        tooltip:AddDoubleLine(soulLabel, value, LABEL[1], LABEL[2], LABEL[3], tr, tg, tb)
+    end
+    if tooltip.Show then tooltip:Show() end
+end
+
+local function OnSetItemRef(link, text)
+    if not ns.Souls or type(link) ~= "string" or type(ItemRefTooltip) ~= "table" then return end
+    if ItemRefTooltip.IsShown and not ItemRefTooltip:IsShown() then return end
+    local itemId = tonumber(link:match("^item:(%d+)"))
+    if itemId ~= ns.Core.SOUL_SHARD_ITEM then return end
+    local shared = ns.Souls.GetShared(link)
+    if shared then
+        OnItemTooltip(ItemRefTooltip, { id = itemId, shared = shared })
+        return
+    end
+    local title = type(text) == "string" and text:match("%[(.-)%]")
+    if not title or title == "" then return end
+    local rec, hidden, guid = ns.Souls.GetByTitle(title)
+    if rec then
+        OnItemTooltip(ItemRefTooltip, { id = itemId, guid = guid, record = rec, hidden = hidden })
+    end
+end
+
+if TooltipDataProcessor and Enum and Enum.TooltipDataType then
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, OnItemTooltip)
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, OnUnitTooltip)
+    if Enum.TooltipDataType.Spell then TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Spell, OnSpellTooltip) end
+end
+
+if type(hooksecurefunc) == "function" and type(SetItemRef) == "function" then
+    hooksecurefunc("SetItemRef", OnSetItemRef)
+end
+
+Tips._OnItemTooltip = OnItemTooltip
+Tips._OnUnitTooltip = OnUnitTooltip
+Tips._OnSpellTooltip = OnSpellTooltip
+Tips._OnSetItemRef = OnSetItemRef

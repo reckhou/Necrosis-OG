@@ -51,6 +51,7 @@ local graceTimer
 local pendingRebuild = false
 local pendingCombatUpdate = false
 local pendingBindRefresh = false
+local keysDirtyInFight = false
 local dragging = false
 local placing = false
 
@@ -61,6 +62,13 @@ local barSiphonImmune = false
 local lastDotFamily, lastDotAt
 local immuneGuids = {}
 local pendingImmuneAt
+local targetName
+local savedFamilies = {}
+local lastDotName
+local lastMark
+local immuneHold
+local recastWatch
+local targetSerial = 0
 local previewOn = false
 
 local HAS_SIPHON = type(Core.SPELLS.siphonLife) == "table" and #Core.SPELLS.siphonLife > 0
@@ -105,8 +113,33 @@ local function TargetPlate()
     return nil
 end
 
+local function HoldImmune()
+    immuneHold = { serial = targetSerial, till = GetTime() + Core.ITEM_IMMUNE_HOLD }
+end
+
+local function ImmuneHeld()
+    return immuneHold ~= nil and immuneHold.serial == targetSerial and GetTime() <= immuneHold.till
+end
+
 local function ImmuneKey()
     return Plain(UnitGUID, "target") or TargetPlate() or "target"
+end
+
+local function TargetImmuneKeys()
+    return Core.ImmuneKeys(Plain(UnitGUID, "target"), targetName)
+end
+
+local function ReadSavedImmunity(rename)
+    if rename then
+        local name = Plain(UnitName, "target")
+        targetName = type(name) == "string" and name ~= "" and name or nil
+    end
+    local new = Core.ImmuneKnown(ns.Shared(), TargetImmuneKeys())
+    local changed = false
+    for family in pairs(new) do if not savedFamilies[family] then changed = true end end
+    for family in pairs(savedFamilies) do if not new[family] then changed = true end end
+    savedFamilies = new
+    return changed
 end
 
 local function IsImmuneNow(familyKey)
@@ -120,6 +153,7 @@ local function IsImmuneNow(familyKey)
             end
         end
     end
+    if savedFamilies[familyKey] then return true end
     local mem = immuneGuids[ImmuneKey()]
     return mem ~= nil and mem[familyKey] == true
 end
@@ -242,6 +276,20 @@ local function MacroNamesSpell(macroIndex, castKey)
     return false
 end
 
+local runButtons, runSlots
+
+local function BarButtons()
+    return runButtons or ns.ActionButtons.Bar()
+end
+
+local function ActionInfo(slot)
+    local cached = runSlots and runSlots[slot]
+    if cached then return cached[1], cached[2], cached[3], cached[4] end
+    local ok, kind, id, sub = pcall(GetActionInfo, slot)
+    if runSlots then runSlots[slot] = { ok, kind, id, sub } end
+    return ok, kind, id, sub
+end
+
 local function ResolveKeybind(familyKey, castKey, spellID)
     if not castKey then return nil end
 
@@ -257,10 +305,10 @@ local function ResolveKeybind(familyKey, castKey, spellID)
     end
 
     if ns.ActionButtons and ns.ActionButtons.Bar then
-        for _, button in ipairs(ns.ActionButtons.Bar()) do
+        for _, button in ipairs(BarButtons()) do
             local slot = ns.ActionButtons.Slot(button)
             if type(slot) == "number" and not IsSecret(slot) and type(GetActionInfo) == "function" then
-                local ok, kind, id, sub = pcall(GetActionInfo, slot)
+                local ok, kind, id, sub = ActionInfo(slot)
                 if ok and not IsSecret(kind) then
                     local matched = false
                     if kind == "spell" then
@@ -654,7 +702,10 @@ end
 
 local function UpdateKeybinds()
     pendingBindRefresh = false
+    if not InCombat() then keysDirtyInFight = false end
     local show = ShowKeybinds()
+    local reading = show and not ns.demo and ns.ActionButtons and ns.ActionButtons.Bar
+    if reading then runButtons, runSlots = ns.ActionButtons.Bar(), {} end
     for i, slot in ipairs(slots) do
         if not show then
             slot.keyText = nil
@@ -665,9 +716,11 @@ local function UpdateKeybinds()
         end
         ShowKey(slot)
     end
+    runButtons, runSlots = nil, nil
 end
 
 local function QueueKeybindRefresh()
+    if InCombat() then keysDirtyInFight = true end
     if pendingBindRefresh then return end
     pendingBindRefresh = true
     if C_Timer and C_Timer.After then
@@ -1064,8 +1117,7 @@ local function Rebuild()
     local spellState = BuildSpellState()
 
     if enabled then
-        local off = ns.db.timers.trackOff
-        local order = ns.db.timers.trackOrder
+        local off, order = ns.Game.TrackLists()
         for _, def in ipairs(Core.OrderEnemySlots(order)) do
             if not (off and off[def.key]) then
                 local resolved = Core.TargetDebuffSpell(def.key, spellState)
@@ -1178,8 +1230,8 @@ end
 
 function TargetDebuffs.Sample(parent, size)
     size = size or 32
-    local families = Core.EnemySlotsKnown(KnowsFamily, true, ns.db and ns.db.timers and ns.db.timers.trackOff,
-        ns.db and ns.db.timers and ns.db.timers.trackOrder)
+    local off, order = ns.Game.TrackLists()
+    local families = Core.EnemySlotsKnown(KnowsFamily, true, off, order)
     local gap = math.floor(Core.TARGET_DEBUFF_GAP * size / ICON_SIZE + 0.5)
     local step = size + gap
     local row = CreateFrame("Frame", nil, parent)
@@ -1215,11 +1267,34 @@ local function OnPlayerCast(spellID)
             spellKey = "demonicBrand"
         end
     end
-    if not familyKey then return end
-    lastDotFamily, lastDotAt = familyKey, Now()
-    if pendingImmuneAt and lastDotAt - pendingImmuneAt <= Core.TIMER_IMMUNE_WINDOW then
+    if not familyKey then
+        local now = Now()
+        local item = Plain(IsPlayerSpell, spellID) == false
+        TargetDebuffs.lastOther = { at = now, window = Core.OtherSpellWindow(spellID), item = item }
+        if item and pendingImmuneAt and now - pendingImmuneAt <= Core.TIMER_IMMUNE_WINDOW then HoldImmune() end
         pendingImmuneAt = nil
-        TargetDebuffs.MarkImmune(familyKey)
+        local mark = lastMark
+        if item and mark and mark.serial == targetSerial and now - mark.at <= Core.ITEM_IMMUNE_SAME_MOMENT then
+            lastMark = nil
+            HoldImmune()
+            if immuneGuids[mark.key] then immuneGuids[mark.key][mark.family] = nil end
+            Core.ImmuneForget(ns.Shared(), mark.keys, mark.family)
+            TargetDebuffs.RefreshImmunity()
+        end
+        return
+    end
+    lastDotFamily, lastDotAt = familyKey, Now()
+    lastDotName = familyKey ~= "demonicBrand" and SpellName(spellID) or nil
+    local other = TargetDebuffs.lastOther
+    TargetDebuffs.dotGuarded = other ~= nil and Core.ImmuneGuarded(other.at, other.window, lastDotAt)
+    local texted = pendingImmuneAt and lastDotAt - pendingImmuneAt <= Core.TIMER_IMMUNE_WINDOW
+    pendingImmuneAt = nil
+    if TargetDebuffs.dotGuarded then
+        if not texted then TargetDebuffs.WatchRecast(familyKey) end
+    elseif texted then
+        if not ImmuneHeld() then TargetDebuffs.ConfirmImmune(familyKey) end
+    else
+        TargetDebuffs.WatchRecast(familyKey)
     end
     local slot = slotsByFamily[familyKey]
     if not slot then return end
@@ -1268,7 +1343,73 @@ function TargetDebuffs.MarkImmune(familyKey)
     local key = ImmuneKey()
     immuneGuids[key] = immuneGuids[key] or {}
     immuneGuids[key][familyKey] = true
+    recastWatch = nil
+    local keys = TargetImmuneKeys()
+    if #keys > 0 then
+        Core.ImmuneSave(ns.Shared(), keys, familyKey)
+    elseif ns.ImmuneList then
+        local serial = targetSerial
+        ns.ImmuneList.Request(function(name)
+            Core.ImmuneSave(ns.Shared(), Core.ImmuneKeys(nil, name), familyKey)
+            if serial == targetSerial then
+                targetName = targetName or name
+                if ReadSavedImmunity(false) then ApplyAllStates() end
+            end
+        end)
+    end
+    ReadSavedImmunity(false)
     ApplyAllStates()
+end
+
+local function LastDotOn()
+    if not lastDotName or not (C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName) then return nil end
+    local ok, aura = pcall(C_UnitAuras.GetAuraDataBySpellName, "target", lastDotName, "HARMFUL|PLAYER")
+    if not ok or IsSecret(aura) then return nil end
+    return aura ~= nil
+end
+
+function TargetDebuffs.ConfirmImmune(familyKey)
+    local on = LastDotOn()
+    if on == true then
+        recastWatch = nil
+        return
+    end
+    local key, keys = ImmuneKey(), TargetImmuneKeys()
+    local had = savedFamilies[familyKey] or (immuneGuids[key] and immuneGuids[key][familyKey]) or false
+    TargetDebuffs.MarkImmune(familyKey)
+    lastMark = not had and { at = Now(), serial = targetSerial, key = key, keys = keys, family = familyKey } or nil
+    if on ~= false or had or not (C_Timer and C_Timer.After) then return end
+    local serial, name = targetSerial, lastDotName
+    C_Timer.After(Core.IMMUNE_CONFIRM_DELAY, function()
+        if serial ~= targetSerial or name ~= lastDotName or LastDotOn() ~= true then return end
+        if immuneGuids[key] then immuneGuids[key][familyKey] = nil end
+        Core.ImmuneForget(ns.Shared(), keys, familyKey)
+        ReadSavedImmunity(false)
+        ApplyAllStates()
+    end)
+end
+
+function TargetDebuffs.RefreshImmunity()
+    if ReadSavedImmunity(false) then ApplyAllStates() end
+end
+
+function TargetDebuffs.WatchRecast(familyKey)
+    local key, keys = ImmuneKey(), TargetImmuneKeys()
+    local mem = immuneGuids[key]
+    if not (savedFamilies[familyKey] or (mem and mem[familyKey])) then return end
+    local watch = { key = key, keys = keys, family = familyKey, serial = targetSerial }
+    recastWatch = watch
+    if not (C_Timer and C_Timer.After) then return end
+    C_Timer.After(Core.TIMER_IMMUNE_WINDOW + 0.1, function()
+        if recastWatch ~= watch then return end
+        recastWatch = nil
+        if immuneGuids[watch.key] then immuneGuids[watch.key][watch.family] = nil end
+        Core.ImmuneForget(ns.Shared(), watch.keys, watch.family)
+        if watch.serial == targetSerial then
+            ReadSavedImmunity(false)
+            ApplyAllStates()
+        end
+    end)
 end
 
 function TargetDebuffs.SetTargetSiphonImmune(immune)
@@ -1354,6 +1495,8 @@ table.insert(ns.onSphere, function()
     frame:SetMovable(true)
     frame:SetClampedToScreen(true)
     frame:SetSize(ICON_SIZE, ICON_SIZE)
+    frame:SetAlpha(ns.Dead() and 0 or 1)
+    table.insert(ns.onDead, function() frame:SetAlpha(ns.Dead() and 0 or 1) end)
 
     header = CreateFrame("Frame", "NecrosisOGTargetDebuffsHeader", frame, "SecureHandlerStateTemplate")
     header:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
@@ -1427,6 +1570,9 @@ table.insert(ns.onSphere, function()
             if type(arg1) == "string" then immuneGuids[arg1] = nil end
         elseif event == "PLAYER_TARGET_CHANGED" then
             immuneGuids.target = nil
+            targetSerial = targetSerial + 1
+            recastWatch = nil
+            ReadSavedImmunity(true)
             targetAlive = HasLivingHostileTarget()
             ApplyAllStates()
         elseif event == "UNIT_HEALTH" or event == "UNIT_FLAGS" or event == "UNIT_FACTION" then
@@ -1454,14 +1600,18 @@ table.insert(ns.onSphere, function()
             if pendingRebuild then
                 Rebuild()
             else
+                local spellChanged = false
                 for _, byFamily in pairs(allSlots) do
                     for _, slot in pairs(byFamily) do
-                        if slot.pendingResolved then ApplySlotSpell(slot, slot.pendingResolved) end
+                        if slot.pendingResolved then
+                            ApplySlotSpell(slot, slot.pendingResolved)
+                            spellChanged = true
+                        end
                     end
                 end
                 UpdatePlacement()
                 UpdateVisibility()
-                QueueKeybindRefresh()
+                if spellChanged or keysDirtyInFight then QueueKeybindRefresh() end
                 ApplyAllStates()
             end
         elseif event == "PLAYER_UPDATE_RESTING" or event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS"
@@ -1489,8 +1639,19 @@ table.insert(ns.onSphere, function()
             end
         elseif event == "UNIT_COMBAT" then
             if arg1 == "target" and Core.IsImmuneText(arg2) then
+                local other = TargetDebuffs.lastOther
+                local others = other and Core.ImmuneGuarded(other.at, other.window, Now())
                 if lastDotFamily and (Now() - lastDotAt) <= Core.TIMER_IMMUNE_WINDOW then
-                    TargetDebuffs.MarkImmune(lastDotFamily)
+                    if others and other.at >= lastDotAt then
+                        recastWatch = nil
+                        if other.item then HoldImmune() end
+                    elseif TargetDebuffs.dotGuarded or ImmuneHeld() then
+                        recastWatch = nil
+                    else
+                        TargetDebuffs.ConfirmImmune(lastDotFamily)
+                    end
+                elseif others then
+                    if other.item then HoldImmune() end
                 else
                     pendingImmuneAt = Now()
                 end

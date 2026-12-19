@@ -40,8 +40,8 @@ local function KnowsFamily(id) return Knows(id) or Game.Plain(IsPlayerSpell, id)
 -- collect the debuff which warlock know, by slot order
 local function ReadSpellbook()
     known = {}
-    local off = ns.db.timers.trackOff
-    for _, slot in ipairs(Core.OrderEnemySlots(ns.db.timers.trackOrder)) do
+    local off, order = Game.TrackLists()
+    for _, slot in ipairs(Core.OrderEnemySlots(order)) do
         local family = { key = slot.key, ids = Core.SpellIdSet(slot.keys) }
         for _, key in ipairs(off[slot.key] and {} or slot.keys) do
             local ranks, id = Core.SPELLS[key], nil
@@ -197,7 +197,8 @@ end
 local function RefreshDemo(strip)
     local textures = {}
     if strip.enabled then
-        local families = Core.EnemySlotsKnown(KnowsFamily, not previewTarget, ns.db.timers.trackOff, ns.db.timers.trackOrder)
+        local off, order = Game.TrackLists()
+        local families = Core.EnemySlotsKnown(KnowsFamily, not previewTarget, off, order)
         for _, index in ipairs(demoSet) do
             local family = families[index]
             if family then
@@ -517,7 +518,8 @@ local function RefreshSample()
     local strip = sample.strip
     if not strip.dragging then ApplyLook(strip, sample) end
     local textures = {}
-    for _, family in ipairs(Core.EnemySlotsKnown(KnowsFamily, true, ns.db.timers.trackOff, ns.db.timers.trackOrder)) do
+    local off, order = Game.TrackLists()
+    for _, family in ipairs(Core.EnemySlotsKnown(KnowsFamily, true, off, order)) do
         if #textures < SAMPLE_ICONS then
             textures[#textures + 1] = Game.Plain(C_Spell.GetSpellTexture, Core.SPELLS[family.keys[1]][1])
         end
@@ -824,22 +826,47 @@ table.insert(ns.onSphere, function()
     end
     events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     local flasher = CreateFrame("Frame")
+    local function Fade(icon, alpha)
+        if icon.flashAlpha ~= alpha then
+            icon.flashAlpha = alpha
+            icon:SetAlpha(alpha)
+        end
+    end
     flasher:SetScript("OnUpdate", function()
         local now = GetTime()
         for _, group in pairs(byUnit) do
+            local flashing = group.flashing
+            local still = not next(flashing)
             for i, icon in ipairs(group.icons) do
-                local on = icon.family and group.flashing[icon.family]
-                icon:SetAlpha(on and group.alpha * Core.FlashFactor(now, (i - 1) * Core.MISSING_FLASH_STEP) or group.alpha)
+                if still then
+                    Fade(icon, group.alpha)
+                else
+                    local on = icon.family and flashing[icon.family]
+                    Fade(icon, on and group.alpha * Core.FlashFactor(now, (i - 1) * Core.MISSING_FLASH_STEP) or group.alpha)
+                end
             end
             for _, cell in pairs(group.cells) do
                 if cell and cell.slot then
-                    local on = group.flashing[cell.family]
-                    cell.icon:SetAlpha(on and group.alpha * Core.FlashFactor(now, (cell.slot - 1) * Core.MISSING_FLASH_STEP)
-                        or group.alpha)
+                    if still then
+                        Fade(cell.icon, group.alpha)
+                    else
+                        local on = flashing[cell.family]
+                        Fade(cell.icon, on and group.alpha * Core.FlashFactor(now, (cell.slot - 1) * Core.MISSING_FLASH_STEP)
+                            or group.alpha)
+                    end
                 end
             end
         end
     end)
+    local allDue = false
+    local function RefreshAllNextFrame()
+        if allDue then return end
+        allDue = true
+        C_Timer.After(0, function()
+            allDue = false
+            RefreshAll()
+        end)
+    end
     events:SetScript("OnEvent", function(_, event, unit, ...)
         if event == "PLAYER_ENTERING_WORLD" then
             ReadSpellbook()
@@ -848,7 +875,7 @@ table.insert(ns.onSphere, function()
             Recall("target", byUnit.target)
             Refresh("target", true)
         elseif event == "ADDON_RESTRICTION_STATE_CHANGED" then
-            C_Timer.After(0, RefreshAll)
+            RefreshAllNextFrame()
         elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
             local spellID = select(2, ...)
             if unit == "player" and type(spellID) == "number" and not Game.IsSecret(spellID) then OnCast(spellID) end
@@ -857,7 +884,7 @@ table.insert(ns.onSphere, function()
                 casts = {}
                 for _, group in pairs(byUnit) do group.flashing = {} end
             end
-            RefreshAll()
+            if event == "PLAYER_REGEN_ENABLED" then RefreshAllNextFrame() else RefreshAll() end
             if event == "PLAYER_REGEN_DISABLED" then HideSample() end
         elseif not Game.IsSecret(unit) and type(unit) == "string" then
             if event == "NAME_PLATE_UNIT_REMOVED" then

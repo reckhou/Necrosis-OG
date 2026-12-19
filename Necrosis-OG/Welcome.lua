@@ -258,9 +258,10 @@ local function Create()
 
     if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, card:GetName()) end
     card:Hide()
-    card:SetScript("OnShow", function() Welcome.Refresh() end)
+    card:HookScript("OnShow", function() Welcome.Refresh() end)
     card:SetScript("OnHide", Closed)
     ns.Sounds.Window(card)
+    if ns.WindowStack then ns.WindowStack.RegisterLoginCard(card) end
     card:RegisterEvent("PLAYER_REGEN_DISABLED")
     card:RegisterEvent("PLAYER_REGEN_ENABLED")
     card:SetScript("OnEvent", function() Welcome.Refresh() end)
@@ -369,7 +370,16 @@ table.insert(ns.onSphere, function()
     if not (ns.db and ns.db.welcomed == false) then return end
     ns.db.welcomed = true
     welcomePending = true
-    if C_Timer and C_Timer.After then C_Timer.After(1, Welcome.Show) else Welcome.Show() end
+    -- show card when ready
+    local function TryShow()
+        if not welcomePending then return end
+        if ns.WindowStack and ns.WindowStack.AnyLoginCardShown(card) then
+            C_Timer.After(1, TryShow)
+        else
+            Welcome.Show()
+        end
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(1, TryShow) else Welcome.Show() end
 end)
 
 Welcome.Frame = function() return card end

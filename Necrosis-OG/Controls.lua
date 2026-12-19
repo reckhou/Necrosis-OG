@@ -18,7 +18,6 @@
 --
 -- SPDX-License-Identifier: GPL-2.0-or-later
 
--- reminders, armor, healthstone, soul link, demon, stones, soulstone and breath
 local _, ns = ...
 local Core, Text = ns.Core, ns.Text
 local Buttons = ns.Buttons
@@ -34,6 +33,7 @@ local NAMES = { armour = "NecrosisOGArmourButton", healthstone = "NecrosisOGHeal
     unendingBreath = "NecrosisOGBreathAlertButton",
     food = "NecrosisOGFoodAlertButton", flask = "NecrosisOGFlaskAlertButton",
     detectInvisibility = "NecrosisOGDetectInvisibilityAlertButton" }
+
 local TITLES = { healthstone = "TIP_ALERT_HEALTHSTONE_TITLE", soulstone = "TIP_ALERT_SOULSTONE_TITLE",
     demon = "TIP_DEMONS_TITLE" }
 local TIPS = { armour = "TIP_ALERT_NOT_ON", healthstone = "TIP_ALERT_HEALTHSTONE", soulLink = "TIP_ALERT_NOT_ON",
@@ -279,7 +279,6 @@ local function AuraIds(def)
     return ids
 end
 
--- true when game hide this aura now
 local function AuraRestricted(id)
     if type(C_Secrets) ~= "table" then return false end
     if type(C_Secrets.ShouldSpellAuraBeSecret) == "function" then
@@ -315,7 +314,6 @@ local function FindFoodAura()
     return nil
 end
 
--- true, false or nil when it hidden
 local function BuffOn(def)
     if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then return nil end
     local restricted = false
@@ -388,7 +386,6 @@ local function PetHistory()
     return now ~= "" and now or nil, before ~= "" and before or nil
 end
 
--- save which demon is sacrificed, and which one player keep
 local function RememberSacrifice(aura)
     if IS_RETAIL_SACRIFICE then return end
     local demon = Core.SacrificeToRemember(aura, ns.db.buttons.lastDemon,
@@ -451,7 +448,6 @@ end
 
 local petWasOut
 
--- if no demon reminder show
 local function DemonMissing()
     local pet = PetOut()
     if buttons.demon then buttons.demon.state = { petOut = pet } end
@@ -491,6 +487,7 @@ local function SacrificeDue()
 end
 
 local SeenMissing
+
 local soulstoneCheckFor
 
 local function CheckSoulstoneAt(left)
@@ -500,7 +497,6 @@ local function CheckSoulstoneAt(left)
     C_Timer.After(left + 1, function() UpdateShown() end)
 end
 
--- soulstone cooldown in sec, nil when hidden
 local function SoulstoneLeft()
     local start, duration, hidden = ns.Stones.Cooldown("soulstone")
     if hidden then return nil end
@@ -510,7 +506,6 @@ end
 local SOULSTONE_SOUND = "SoulstoneEnd"
 local soulstoneAnnouncementPending = false
 
--- play sound and message when switch on
 local function SoulstoneReadySound()
     if ns.db.alerts.sounds.soulstone == false or ns.db.reminderBar.on == false then return end
     if ns.SoundsOn() and type(PlaySoundFile) == "function" then
@@ -521,7 +516,6 @@ end
 
 Controls.SoulstoneReadySound = SoulstoneReadySound
 
--- ready when cooldown and soulstone buff both gone
 local function WatchSoulstone()
     local dead = Plain(UnitIsDeadOrGhost, "player") == true
     local left = SoulstoneLeft()
@@ -564,7 +558,6 @@ end
 
 local ReadBreathBar
 
--- show breath reminder when breath bar falling
 local function UpdateBreath()
     if breath.on and not breathTicker and C_Timer and C_Timer.NewTicker then
         breathTicker = C_Timer.NewTicker(BREATH_CHECK, ReadBreathBar)
@@ -628,7 +621,6 @@ local function BreathSound()
     pcall(PlaySound, type(SOUNDKIT) == "table" and SOUNDKIT.RAID_WARNING or SOUND)
 end
 
--- remember when each buff end, for warn before expire
 local warnEnds = {}
 local warnSources = {}
 local seen = {}
@@ -722,7 +714,6 @@ local function ShowWarnTime(button, ending)
     ns.Durations.ShowText(time.binding, time.span)
 end
 
--- check again at time warning should start
 local warnCheckFor
 
 local function CheckWarnAt(at)
@@ -817,7 +808,6 @@ local function SafeState(combat)
         secondsSinceCombat = lastCombatEnd and (GetTime() - lastCombatEnd) or nil }
 end
 
--- set check at end of grace period
 local function CheckGraceEnd(state)
     local left = Core.SafeAreaGraceLeft(state.secondsSinceCombat)
     if left <= 0 then return end
@@ -861,6 +851,9 @@ local function UpdateSacrificePulse(now, combat)
         menuPulse = on
     elseif castInFight[key] then
         menuPulse = false
+    else
+        local ending = warnEnds[key]
+        menuPulse = buttons[key].ready == true and Core.ExpiryWarnOn(now, ending, Core.UsualWarnWindow(key))
     end
     ns.Menus.SetPulse(def.pulseMenu, menuPulse)
 end
@@ -1040,7 +1033,6 @@ end
 
 local armedHeld = {}
 
--- spell to cast, demon reminder also look at sacrifice buff
 local function ChooseSpell(def)
     if def.missing == "enchant" then
         local kind = ns.Stones.WeaponKind(Buttons.IsKnown)
@@ -1070,7 +1062,6 @@ local function ChooseSpell(def)
     return Core.HighestKnown(Core.SPELLS[key], Buttons.IsKnown), key
 end
 
--- what click do, cast spell or use stone
 local function ActionsFor(button, def, id)
     button.useKind = nil
     if def.missing == "soulstoneReady" then
@@ -1137,6 +1128,43 @@ local function WeaponStoneActions(button, id, kind)
     return actions
 end
 
+local function SoulstoneReadyActions(button, id, actions)
+    button.ssCreate, button.ssMirrors = id, true
+    actions.ssShortcut = ns.SoulstoneShortcut ~= nil and ns.SoulstoneShortcut.Mode()
+    if ns.SoulstoneShortcut ~= nil and ns.SoulstoneShortcut.Listing(actions.ssShortcut) then
+        if Core.FEATURES.soulstoneDirectCast then
+            actions.type2, actions.spell2, actions.macrotext2 = false, false, false
+        else
+            actions.type2, actions.spell2, actions.macrotext2 = id and "spell" or false, id or false, false
+        end
+    else
+        MirrorRight(actions)
+    end
+end
+
+function Controls.RefreshSoulstoneReady()
+    if InCombat() or not bar then return end
+    for _, key in ipairs(Core.CONTROL_BUTTON_KEYS) do
+        local def = Core.CONTROL_BUTTONS[key]
+        if def.missing == "soulstoneReady" and buttons[key] then
+            local button = buttons[key]
+            local id = ChooseSpell(def)
+            local actions = ActionsFor(button, def, id)
+            SoulstoneReadyActions(button, id, actions)
+            Buttons.SetActions(button, actions)
+        end
+    end
+end
+
+local function ShadeDemonReminder()
+    local button = buttons.demon
+    local item = button and button.item
+    if not (item and item.face and item.face.icon) then return end
+    local grey = button.spellID == nil
+    if not grey and not ns.demo and Plain(C_Spell.IsSpellUsable, button.spellID) == false then grey = true end
+    item.face.icon:SetDesaturated(grey)
+end
+
 local armedSacrifice
 
 local function Refresh()
@@ -1165,18 +1193,8 @@ local function Refresh()
         end
         local actions = def.missing == "enchant" and WeaponStoneActions(button, id, kind)
             or ActionsFor(button, def, id)
-        local listing = false
         if def.missing == "soulstoneReady" then
-            button.ssCreate, button.ssMirrors = id, true
-            actions.ssShortcut = ns.SoulstoneShortcut ~= nil and ns.SoulstoneShortcut.Mode()
-            listing = ns.SoulstoneShortcut ~= nil and ns.SoulstoneShortcut.Listing(actions.ssShortcut)
-        end
-        if listing then
-            if Core.FEATURES.soulstoneDirectCast then
-                actions.type2, actions.spell2, actions.macrotext2 = false, false, false
-            else
-                actions.type2, actions.spell2, actions.macrotext2 = id and "spell" or false, id or false, false
-            end
+            SoulstoneReadyActions(button, id, actions)
         elseif def.missing ~= "demon" then
             MirrorRight(actions)
         end
@@ -1200,6 +1218,7 @@ local function Refresh()
             item.face.icon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
         end
         item.face.icon:SetDesaturated(id == nil and not def.noClick and not ns.demo)
+        if def.missing == "demon" then ShadeDemonReminder() end
         local required = not def.requires or Core.HighestKnown(Core.SPELLS[def.requires], Buttons.IsKnown) ~= nil
         if key == "sacrifice" and (not IS_RETAIL_SACRIFICE or Preferred("preferred")) then required = true end
         local available = id ~= nil or def.noClick == true
@@ -1246,6 +1265,7 @@ Buttons.OnCreate(function(_, header)
     events:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
     events:RegisterUnitEvent("UNIT_AURA", "player")
     events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+    events:RegisterEvent("SPELL_UPDATE_USABLE")
     events:RegisterUnitEvent("UNIT_PET", "player")
     events:RegisterUnitEvent("UNIT_HEALTH", "pet")
     for _, event in ipairs({ "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_MOUNT_DISPLAY_CHANGED",
@@ -1254,6 +1274,10 @@ Buttons.OnCreate(function(_, header)
         events:RegisterEvent(event)
     end
     events:SetScript("OnEvent", function(_, event, _, secondsLeft, spellID)
+        if event == "SPELL_UPDATE_USABLE" then
+            ShadeDemonReminder()
+            return
+        end
         if event == "MODIFIER_STATE_CHANGED" then
             if buttons.weaponStone then WeaponStonePicture(buttons.weaponStone) end
             return
@@ -1314,7 +1338,6 @@ end)
 Buttons.OnRefresh(Refresh)
 ns.OnSetting({ "reminderBar.hideInCities", "sphere.lowShards" }, function() UpdateShown() end)
 
--- demo move the window of reminder one place every few second
 local function StartDemoReminders()
     local step = 0
     ns.DemoEvery(Core.DEMO.reminderStep, function()

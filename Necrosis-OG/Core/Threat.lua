@@ -86,6 +86,15 @@ function Core.ThreatFlashTint(elapsed)
     return Core.THREAT_FLASH_TINT * (1 - FlashWave(elapsed))
 end
 
+Core.THREAT_TINT_STEPS = 7
+
+-- one step of threat colour fade
+function Core.ThreatTintStep(tint)
+    local top = Core.THREAT_FLASH_TINT
+    if not isNumber(tint) or tint <= 0 then return 0 end
+    return math.floor(math.min(tint, top) / top * Core.THREAT_TINT_STEPS + 0.5) * top / Core.THREAT_TINT_STEPS
+end
+
 function Core.ThreatFlashColor(r, g, b, tint)
     local t = isNumber(tint) and math.max(0, math.min(1, tint)) or 0
     return r + (1 - r) * t, g + (1 - g) * t, b + (1 - b) * t

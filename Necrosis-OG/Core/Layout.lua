@@ -18,7 +18,6 @@
 --
 -- SPDX-License-Identifier: GPL-2.0-or-later
 
--- layout rules of buttons, menus and drag
 local _, ns = ...
 local Core = ns.Core
 local isNumber = Core.IsNumber
@@ -33,7 +32,7 @@ Core.BUTTON_RADIUS = 42 * 1.05
 Core.BUTTON_FIRST_ANGLE = 225
 
 function Core.BuildDerivedLayout()
-    Core.BUTTON_ANGLE_STEP = 360 / #Core.BUTTON_SLOTS  -- full circle share by all slot
+    Core.BUTTON_ANGLE_STEP = 360 / #Core.BUTTON_SLOTS
 end
 
 Core.BuildDerivedLayout()
@@ -46,7 +45,6 @@ Core.MENU_ITEM_STEP = 35
 
 Core.MENU_ICON_INSET = 7
 
--- round value to nearest step
 function Core.RoundToStep(value, step)
     if not isNumber(value) then return value end
     local rounded = math.floor(value / step + 0.5) * step
@@ -80,7 +78,6 @@ function Core.ButtonScale(size)
     return Core.BUTTON_SCALE * Core.ClampButtonSize(size)
 end
 
--- offsets of shown buttons around the sphere center
 function Core.ButtonOffsets(count, rotation, spacing, distance)
     local defaults = Core.DEFAULTS.sphere
     rotation, spacing, distance = Core.ClampRotation(rotation), Core.ClampSpacing(spacing), Core.ClampDistance(distance)
@@ -109,7 +106,6 @@ function Core.MenuDirection(menu, direction)
     return Core.MENU_DEFAULT_DIRECTION[menu] or "up"
 end
 
--- offset of i-th spell in menu from its button
 function Core.MenuOffset(menu, i, direction)
     direction = Core.MenuDirection(menu, direction)
     local step = (i - 1) * Core.MENU_ITEM_STEP
@@ -192,7 +188,6 @@ function Core.SphereClick(key, value)
     return Core.DEFAULTS.sphere.clicks[key]
 end
 
--- menu entries in player order, then the rest
 function Core.OrderMenu(list, saved)
     local byId, used, ordered = {}, {}, {}
     for _, entry in ipairs(list) do byId[Core.MenuEntryId(entry)] = entry end
@@ -232,7 +227,6 @@ function Core.MoveSlot(saved, from, to)
     return Core.MoveInOrder(entries, saved, from, to)
 end
 
--- new order after drag entry from -> to, return list of names
 function Core.MoveInOrder(list, saved, from, to)
     local ids = {}
     for i, entry in ipairs(Core.OrderMenu(list, saved)) do ids[i] = Core.MenuEntryId(entry) end
@@ -247,7 +241,6 @@ function Core.DragSlot(down, rowHeight, count)
     return math.max(1, math.min(math.floor(count), math.floor(down / rowHeight) + 1))
 end
 
--- place of row index while dragging from -> to
 function Core.DragPlace(index, from, to)
     if index == from then return to end
     if from < to and index > from and index <= to then return index - 1 end
@@ -264,7 +257,7 @@ end
 
 Core.DRAG_EASE = 22
 
-Core.DRAG_LABEL_SIZE = 12  -- px, name above a drag box
+Core.DRAG_LABEL_SIZE = 12
 
 function Core.EaseToward(current, goal, dt, speed)
     if not isNumber(current) or not isNumber(goal) then return goal end
@@ -286,7 +279,6 @@ local function Nearest(candidates, distance)
     return best or 0, line
 end
 
--- how far to move for line up with screen or other frame
 function Core.SnapOffset(box, others, screen, distance)
     distance = distance or Core.SNAP_DISTANCE
     local cx, cy = (box.left + box.right) / 2, (box.bottom + box.top) / 2
@@ -318,10 +310,34 @@ function Core.TempEnchant(enchants)
     for _, enchant in pairs(enchants) do
         if type(enchant) == "table" and enchant.hasEnchant == true and enchant.enchantType ~= 1 then
             local left = isNumber(enchant.timeLeft) and enchant.timeLeft > 0 and enchant.timeLeft / 1000 or nil
-            return true, left
+            return true, left, isNumber(enchant.enchantID) and enchant.enchantID > 0 and enchant.enchantID or nil
         end
     end
-    return false, nil
+    return false, nil, nil
+end
+
+Core.ENCHANT_TEMPORARY, Core.ENCHANT_IMBUE = 2, 3
+
+function Core.WeaponEnchants(enchants)
+    local imbue, temp
+    if type(enchants) == "table" then
+        for _, enchant in pairs(enchants) do
+            if type(enchant) == "table" and enchant.hasEnchant == true then
+                local found = {
+                    left = isNumber(enchant.timeLeft) and enchant.timeLeft > 0 and enchant.timeLeft / 1000 or nil,
+                    id = isNumber(enchant.enchantID) and enchant.enchantID > 0 and enchant.enchantID or nil }
+                if enchant.enchantType == Core.ENCHANT_IMBUE then imbue = imbue or found
+                elseif enchant.enchantType == Core.ENCHANT_TEMPORARY then temp = temp or found end
+            end
+        end
+    end
+    return imbue, temp
+end
+
+function Core.EnchantOwner(id, learned)
+    if type(id) ~= "number" or type(learned) ~= "table" or next(learned) == nil then return nil end
+    if learned[id] then return learned[id] end
+    return "other"
 end
 
 Core.ENCHANT_LENGTH = 7200
@@ -423,7 +439,6 @@ function Core.CooldownTextPoints(total)
     return points
 end
 
--- sec left of cooldown, short one is ignore
 function Core.CooldownLeft(start, duration, now)
     if not (isNumber(start) and isNumber(duration) and isNumber(now)) then return 0 end
     if start <= 0 or duration <= 2 then return 0 end
@@ -570,7 +585,6 @@ function Core.FrameOn(saved, entry)
     return false
 end
 
--- find which preset match the saved setting, else custom
 function Core.ActiveLayoutPreset(saved)
     for _, presetKey in ipairs(Core.LAYOUT_PRESET_ORDER) do
         local preset = Core.LAYOUT_PRESETS[presetKey]
@@ -592,7 +606,6 @@ function Core.ActiveLayoutPreset(saved)
     return nil
 end
 
--- list of path and value to set for one preset
 function Core.PresetChanges(presetKey)
     local preset = Core.LAYOUT_PRESETS[presetKey]
     if not preset then return nil end
@@ -611,7 +624,6 @@ function Core.PresetChanges(presetKey)
     return changes
 end
 
--- where popout can go, return left and top
 function Core.PopoutPlace(edges, width, height, screenWidth, screenHeight, gap)
     local rightRoom, leftRoom = screenWidth - edges.right - gap, edges.left - gap
     local right = rightRoom >= width or (leftRoom < width and rightRoom >= leftRoom)

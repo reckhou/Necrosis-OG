@@ -69,14 +69,15 @@ local function EnsureOverlay()
     return overlay
 end
 
-local function AcquireTexture()
+local function AcquireTexture(color)
     local tex = table.remove(texPool)
     if not tex then
         tex = EnsureOverlay():CreateTexture(nil, "OVERLAY")
         tex:SetTexture(ORB_TEXTURE)
         if tex.SetBlendMode then tex:SetBlendMode("ADD") end
     end
-    tex:SetVertexColor(Core.ORB_COLOR[1], Core.ORB_COLOR[2], Core.ORB_COLOR[3])
+    local c = color or Core.ORB_COLOR
+    tex:SetVertexColor(c[1], c[2], c[3])
     return tex
 end
 
@@ -151,7 +152,7 @@ local function StepDriver(_, delta)
 end
 
 -- launch orbs, onArrive run when first one land. false when skip
-function Orbs.Launch(shardsGained, onArrive, originX, originY)
+function Orbs.Launch(shardsGained, onArrive, originX, originY, tier)
     if not AnimationEnabled() then return false end
     if type(shardsGained) ~= "number" or shardsGained <= 0 then return false end
     local destX, destY = SphereCentre()
@@ -164,11 +165,14 @@ function Orbs.Launch(shardsGained, onArrive, originX, originY)
     EnsureOverlay()
     local bursts = math.min(math.floor(shardsGained), Core.ORB_MAX_BURSTS)
     for b = 1, bursts do
+        local burstTier = type(tier) == "table" and tier[b] or (type(tier) == "string" and tier) or nil
+        local wispColor = (burstTier and Core.SOUL_WISP_COLOR and Core.SOUL_WISP_COLOR[burstTier]) or Core.ORB_COLOR
+        local wispCount = (burstTier and Core.SOUL_WISP_COUNT and Core.SOUL_WISP_COUNT[burstTier]) or Core.ORB_COUNT
         local burst = { landed = false, onArrive = (b == bursts) and onArrive or nil }
-        for i = 1, Core.ORB_COUNT do
-            local ringX, ringY, c1x, c1y, c2x, c2y = Core.OrbControlPoints(i, Core.ORB_COUNT, startX, startY, destX, destY, screenH)
+        for i = 1, wispCount do
+            local ringX, ringY, c1x, c1y, c2x, c2y = Core.OrbControlPoints(i, wispCount, startX, startY, destX, destY, screenH)
             local trails = {}
-            for k = 1, Core.ORB_TRAIL_COUNT do trails[k] = AcquireTexture() end
+            for k = 1, Core.ORB_TRAIL_COUNT do trails[k] = AcquireTexture(wispColor) end
             live[#live + 1] = {
                 startX = startX,
                 startY = startY,
@@ -184,7 +188,7 @@ function Orbs.Launch(shardsGained, onArrive, originX, originY)
                 flightDur = Core.ORB_FLIGHT_SECONDS + (math.random() * 2 - 1) * Core.ORB_FLIGHT_JITTER,
                 delay = (b - 1) * 0.12 + (i - 1) * Core.ORB_STAGGER,
                 age = 0,
-                head = AcquireTexture(),
+                head = AcquireTexture(wispColor),
                 trails = trails,
                 burst = burst,
             }
@@ -195,6 +199,9 @@ function Orbs.Launch(shardsGained, onArrive, originX, originY)
     end
     return true
 end
+
+-- animation is on?
+function Orbs.Enabled() return AnimationEnabled() and true or false end
 
 function Orbs.DemoOrigin()
     local destX, destY = SphereCentre()

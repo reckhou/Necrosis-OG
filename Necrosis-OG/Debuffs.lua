@@ -892,25 +892,31 @@ local function Layout(rows)
     if not multi then return end
     local multiOn = On("multi")
     local controlOn = ns.db.timers.controlOn ~= false
-    for _, line in ipairs(AllLines(multi)) do
+    local all = AllLines(multi)
+    for _, line in ipairs(all) do
         if line.demo then line:SetShown((ns.demoData == true or previewMulti) and multiOn) end
     end
     Stack()
     local anyOn = multiOn or controlOn
     local count = 0
-    for _, line in ipairs(AllLines(multi)) do
+    for _, line in ipairs(all) do
         if line:IsShown() and line.seq then count = count + 1 end
     end
     local controls = controlRows
     local placing = ns.placing and anyOn
     multi.frame.shade:SetShown(placing)
     multi.frame.title:SetShown(placing and count + #controls == 0)
-    if multi.frame.title and multi.frame.title.label then
-        multi.frame.title.label:SetText(Core.Gradient(Text[Core.MultiFrameLabel(multiOn, controlOn)], Core.GRADIENT_HEADING))
+    local title = multi.frame.title
+    if title and title.label then
+        local words = Text[Core.MultiFrameLabel(multiOn, controlOn)]
+        if title.headingWords ~= words then
+            title.headingWords = words
+            title.label:SetText(Core.Gradient(words, Core.GRADIENT_HEADING))
+        end
     end
     local drag = placing and not ns.db.locked
     multi.frame:EnableMouse(drag)
-    for _, line in ipairs(AllLines(multi)) do DragsList(line, multi, drag) end
+    for _, line in ipairs(all) do DragsList(line, multi, drag) end
     for _, row in ipairs(controls) do DragsList(row, multi, drag) end
     multi.frame:SetShown(placing or count + #controls > 0)
     return count
@@ -919,7 +925,8 @@ end
 local function ArrangeMulti()
     local multi = lists.multi
     if not multi then return end
-    local known = Core.EnemySlotsKnown(KnowsFamily, ns.demo == true, ns.db.timers.trackOff, ns.db.timers.trackOrder)
+    local off, order = ns.Game.TrackLists()
+    local known = Core.EnemySlotsKnown(KnowsFamily, ns.demo == true, off, order)
     local ordinal = {}
     for i, slot in ipairs(known) do ordinal[slot.key] = i end
     multi.columns = #known
@@ -1582,8 +1589,22 @@ end
 handlers.PLAYER_REGEN_DISABLED = function() UpdateWarnings(true) end
 
 local multiDirty = false
+local multiWork = true
+
+-- check multi target row have something to show
+local function MultiHasWork()
+    if On("multi") then return true end
+    local list = lists.multi
+    if list then
+        for _, line in ipairs(list.lines) do
+            if line.seq then return true end
+        end
+    end
+    return AnyFrozen()
+end
+
 handlers.UNIT_THREAT_LIST_UPDATE = function(unit)
-    if multiDirty then return end
+    if multiDirty or not multiWork then return end
     if type(unit) == "string" and not IsSecret(unit) and not plates[unit] and unit ~= "target" then return end
     multiDirty = true
 end
@@ -1607,15 +1628,17 @@ table.insert(ns.onSphere, function()
     end
     events:SetScript("OnEvent", function(_, event, ...) handlers[event](...) end)
     local ticker = CreateFrame("Frame")
-    local elapsed = 0
+    local elapsed, sinceDraw = 0, Core.MULTI_REDRAW_SECONDS
     ticker:SetScript("OnUpdate", function(_, delta)
         elapsed = elapsed + delta
+        sinceDraw = sinceDraw + delta
         if elapsed >= Core.MULTI_INTERVAL then
             elapsed = 0
-            if next(plates) or AnyFrozen() then multiDirty = true end
+            multiWork = MultiHasWork()
+            if multiWork and (next(plates) or AnyFrozen()) then multiDirty = true end
         end
-        if multiDirty then
-            multiDirty = false
+        if multiDirty and sinceDraw >= Core.MULTI_REDRAW_SECONDS then
+            multiDirty, sinceDraw = false, 0
             UpdateMulti()
         end
     end)
@@ -1829,6 +1852,7 @@ end
 -- settings changed, redraw lists
 function Debuffs.Refresh()
     if not created then return end
+    multiWork = true
     Arrange()
     Update()
     SyncNameplateSettings()
@@ -1863,7 +1887,8 @@ function Debuffs.Sample(parent, index)
     line.demo = true
     DescribeDemo(line, index, def)
     local row2, n = -(Core.MULTI_HEAD + Core.MULTI_ROW_GAP), 0
-    for _, family in ipairs(Core.EnemySlotsKnown(KnowsFamily, true, ns.db.timers.trackOff, ns.db.timers.trackOrder)) do
+    local off, order = ns.Game.TrackLists()
+    for _, family in ipairs(Core.EnemySlotsKnown(KnowsFamily, true, off, order)) do
         local slot = SlotOf(line, family.key)
         if def.slots[slot.def.key] then
             n = n + 1
@@ -1897,6 +1922,7 @@ Debuffs.Layout = Layout
 ns.Timers.SetHost({ Frame = Debuffs.Frame, Width = Debuffs.Width, Layout = Layout, Rescale = Debuffs.Rescale })
 
 ns.OnSetting(Core.TIMER_LIST_SETTINGS, function() Debuffs.Refresh() end)
+
 Debuffs.IconFace = IconFace
 Debuffs.RoundIcon = RoundIcon
 Debuffs.DemoIcon = DemoIcon
@@ -1905,5 +1931,6 @@ Debuffs.StopDemoIcon = StopDemoIcon
 Debuffs.TimeOptions = TimeOptions
 Debuffs.DebuffLength = DebuffLength
 Debuffs.CreateBlink = CreateBlink
+
 Debuffs.Lists = function() return lists end
 Debuffs.Plates = function() return plates end

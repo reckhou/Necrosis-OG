@@ -629,6 +629,12 @@ local function SetStoneActions(kind)
     Buttons.SetActions(button, actions)
 end
 
+-- redo stone button action out of combat
+function Buttons.RefreshStone(kind)
+    if InCombat() or not stoneButtons[kind] then return end
+    SetStoneActions(kind)
+end
+
 local function StoneName(kind)
     local name = held[kind] and C_Item and Plain(C_Item.GetItemNameByID, held[kind].id)
     return name or SpellName(stoneButtons[kind].createId or Core.SPELLS[STONES[kind].create][1]) or ""

@@ -116,6 +116,7 @@ Core.MULTI_ROW = 18
 Core.ROW_BACKDROP = { 0, 0, 0, 0.35 }
 Core.ROW_TARGET_TINT = { 0.6, 0.25, 1, 0.6 }
 Core.MULTI_INTERVAL = 0.5
+Core.MULTI_REDRAW_SECONDS = 0.2
 
 Core.FLASH_SECONDS, Core.FLASH_LOW, Core.FOCUS_DIM = 1, 0.5, 0.35
 
@@ -499,6 +500,7 @@ Core.TARGET_DEBUFF_MODES = { "persistent", "bars", "missing" }
 Core.TARGET_DEBUFF_ICON = 36
 Core.TARGET_DEBUFF_GAP = -2
 Core.TARGET_DEBUFF_TIME_SIZE = 14
+
 Core.TARGET_SCALE_BASE = 50
 Core.TARGET_DEBUFF_KEY_SIZE = 12
 Core.TARGET_DEBUFF_KEY_COLOUR = { 0.4, 1, 0.2 }
@@ -613,6 +615,7 @@ function Core.TargetDebuffSpell(familyKey, state)
     state = type(state) == "table" and state or {}
     local isKnown = state.isKnown
     local demo = state.demo == true
+
     if familyKey == "demonicBrand" then
         local brandID = Core.SPELLS.demonicBrand and Core.SPELLS.demonicBrand[1]
         if not brandID then return nil end
@@ -620,6 +623,7 @@ function Core.TargetDebuffSpell(familyKey, state)
         if not known then return nil end
         return { castKey = "searingPain", castByName = true, iconSpell = brandID, auraFamily = "demonicBrand" }
     end
+
     if familyKey == "bane" then
         local keys = Core.BANE_KEYS or {}
         local lastSlot = state.lastInSlot and state.lastInSlot.bane
@@ -637,6 +641,7 @@ function Core.TargetDebuffSpell(familyKey, state)
         end
         return nil
     end
+
     if familyKey == "curse" then
         local keys = Core.PLAIN_CURSE_KEYS or {}
         local lastSlot = state.lastInSlot and state.lastInSlot.curse
@@ -656,12 +661,14 @@ function Core.TargetDebuffSpell(familyKey, state)
         end
         return nil
     end
+
     if (familyKey == "corruption" or familyKey == "immolate") and state.witherKnown then
         local witherID = KnownSpellForKey("wither", isKnown, demo)
         if witherID then
             return { castKey = "wither", castByName = false, iconSpell = witherID, auraFamily = familyKey }
         end
     end
+
     local id = KnownSpellForKey(familyKey, isKnown, demo)
     if not id then return nil end
     return { castKey = familyKey, castByName = false, iconSpell = id, auraFamily = familyKey }

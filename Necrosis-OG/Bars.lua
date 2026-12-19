@@ -328,9 +328,16 @@ end
 
 function Bars.ApplyOpacity(saved)
     for _, bar in ipairs(bars) do
-        if bar.spec.saved == saved then bar.frame:SetAlpha(Core.ClampOpacity(ns.db[saved].opacity) / 100) end
+        if bar.spec.saved == saved then
+            bar.frame:SetAlpha(ns.Dead() and 0 or Core.ClampOpacity(ns.db[saved].opacity) / 100)
+        end
     end
 end
+
+table.insert(ns.onDead, function()
+    if not ns.db then return end
+    for _, saved in ipairs({ "procBar", "reminderBar" }) do Bars.ApplyOpacity(saved) end
+end)
 
 local function FitOutline(bar)
     local count = 0

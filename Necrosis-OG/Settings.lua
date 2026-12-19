@@ -412,6 +412,7 @@ local function OrderList(page, x, y, width, height, source)
             self.dragBand:Hide()
             self.name:SetTextColor(1, 1, 1)
             self:SetFrameLevel(self.baseLevel or self:GetFrameLevel())
+            if self.SetFixedFrameLevel then self:SetFixedFrameLevel(false) end
             local from = list.from
             if not from then return end
             Follow()
@@ -787,14 +788,23 @@ local function SpherePage(page)
         Check(page, 0, shardsTop - 16, Text.SET_AUTO_DESTROY_SHARDS, function() return db().buttons.autoDestroy end,
             function(on) ns.SetSetting("buttons.autoDestroy", on) end,
             RIGHT_COLUMN - 34)
-        shardLimitSlider = Slider(page, 5, shardsTop - 54, Text.SET_SHARD_LIMIT, low, high, 1,
+        local origin = Check(page, 0, shardsTop - 40, Text.SET_SHOW_SOUL_ORIGIN,
+            function() return db().sphere.showSoulOrigin == true end,
+            function(on) ns.SetSetting("sphere.showSoulOrigin", on) end)
+        local originInfo = InfoIcon(page, origin.label, Text.SET_SHOW_SOUL_ORIGIN, function(tooltip)
+            ns.Tips.Line(tooltip, Text.TIP_SHOW_SOUL_ORIGIN)
+        end)
+        originInfo:ClearAllPoints()
+        originInfo:SetPoint("LEFT", origin.label, "LEFT",
+            (origin.label.GetStringWidth and origin.label:GetStringWidth() or 0) + 4, 0)
+        shardLimitSlider = Slider(page, 5, shardsTop - 78, Text.SET_SHARD_LIMIT, low, high, 1,
             ns.Shards.Limit, ns.Shards.SetLimit, nil, { bounds = ns.Shards.LimitBounds })
-        GreyedBy(Slider(page, SLIDER_RIGHT, shardsTop - 54, Text.SET_SHARDS_BELOW, 0, Core.SHARD_COUNT_MAX, 1,
+        GreyedBy(Slider(page, SLIDER_RIGHT, shardsTop - 78, Text.SET_SHARDS_BELOW, 0, Core.SHARD_COUNT_MAX, 1,
             function() return Core.ClampThreshold(db().sphere.lowShards) end,
             function(value) ns.SetSetting("sphere.lowShards", Core.ClampThreshold(value)) end,
             nil, { off = 0 }),
             function() return db().controlButtons.shards.on ~= false end)
-        orbsX, clicksTop = RIGHT_COLUMN, shardsTop - 96
+        orbsX, clicksTop = RIGHT_COLUMN, shardsTop - 120
     end
     local orbs = GreyedBy(Check(page, orbsX, shardsTop - 16, Text.SET_SOUL_ORBS_ANIMATION,
         function() return db().sphere.soulOrbsAnimation end,
@@ -997,18 +1007,22 @@ local function FamilySource()
         rows = #Core.ENEMY_SLOTS,
         entries = function()
             local entries = {}
-            for i, slot in ipairs(Core.OrderEnemySlots(timers().trackOrder)) do
-                local off = timers().trackOff[slot.key] == true
+            local offList, order = ns.Game.TrackLists()
+            for i, slot in ipairs(Core.OrderEnemySlots(order)) do
+                local off = offList[slot.key] == true
                 local known = Core.EnemySlotKnown(slot, FamilyKnown)
                 entries[i] = { name = FamilyName(slot), icon = FamilyIcon(slot), known = known and not off,
                     tag = off and Text.SET_MENU_OFF or (not known and Text.SET_MENU_UNLEARNED) or nil }
             end
             return entries
         end,
+        canDrag = function() return not select(3, ns.Game.TrackLists()) end,
         move = function(from, to)
+            if select(3, ns.Game.TrackLists()) then return end
             ns.SetSetting("timers.trackOrder", Core.MoveEnemySlot(timers().trackOrder, from, to))
         end,
         toggle = function(place)
+            if select(3, ns.Game.TrackLists()) then return end
             local slot = Core.OrderEnemySlots(timers().trackOrder)[place]
             if not slot or not Core.EnemySlotKnown(slot, FamilyKnown) then return end
             ns.SetSetting("timers.trackOff." .. slot.key, (timers().trackOff[slot.key] ~= true) or nil)
@@ -1134,6 +1148,7 @@ local ALERT_TALENTS = {
     demonicArt = 428514,
     crashingChaos = 417234,
 }
+
 local ALERT_SPELLS = {
     decimation = Core.SPELLS.soulFire,
     demonicCore = Core.IsRetail() and Core.SPELLS.demonbolt or nil,
@@ -1317,12 +1332,14 @@ local function DebuffsPage(page)
     InfoIcon(track, trackHeading, Text.SET_TRACK, function(tooltip)
         ns.Tips.Line(tooltip, Text.TIP_TRACK_DISPLAYS)
     end)
-    ListHelp(track, -19)
+    local help = ListHelp(track, -19)
     local slotNote = Label(track, "", 0, -19 - TRACK_NOTE_ROW, "GameFontDisableSmall")
     controls[#controls + 1] = { Refresh = function()
         local savedTimers = db().timers
         local seen = Core.TrackSlotsSeen(savedTimers)
-        if not seen then
+        local following = select(3, ns.Game.TrackLists())
+        if help then help:SetText(following and Text.SET_TRACK_SMART or Text.SET_ORDER_HELP) end
+        if following or not seen then
             slotNote:SetText("")
         elseif Core.FEATURES.specTrackList then
             local slot = savedTimers.slot or 1
@@ -1362,7 +1379,6 @@ local function ShowSmartLink()
         smartLink.box = box
         smartLink.frame:HookScript("OnHide", function() box:ClearFocus() end)
     end
-    smartLink.frame:SetFrameLevel(500)
     smartLink.frame:Show()
     smartLink.box:SetText(SMART_ROTATION_URL)
     smartLink.box:SetFocus()
@@ -1407,12 +1423,32 @@ local function RotationPage(page)
     promo:SetWidth(PAGE_WIDTH - 8)
     promo:SetJustifyH("LEFT")
     promo:SetTextColor(0x87 / 255, 0xff / 255, 0xb5 / 255)
+    -- is smart rotation addon loaded
+    local function SmartRotationInstalled()
+        local isLoaded = C_AddOns and C_AddOns.IsAddOnLoaded
+        return type(isLoaded) == "function" and isLoaded("SmartRotation") == true
+    end
+    local function OpenSmartRotation()
+        Window.Close()
+        local open = rawget(_G, "SmartRotation_OpenSettings")
+        if type(open) == "function" then
+            open()
+        elseif type(SlashCmdList) == "table" and type(SlashCmdList.SMARTROTATION) == "function" then
+            SlashCmdList.SMARTROTATION("")
+        end
+    end
     local linkButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
     linkButton:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 4, 36)
     linkButton:SetSize(190, 24)
     linkButton:SetText(Text.SET_SMART_LINK)
     if Window.FitButton then Window.FitButton(linkButton) end
-    linkButton:SetScript("OnClick", function() ShowSmartLink() end)
+    linkButton:SetScript("OnClick", function()
+        if SmartRotationInstalled() then
+            OpenSmartRotation()
+        else
+            ShowSmartLink()
+        end
+    end)
     ns.Sounds.Button(linkButton)
     local takeover = CreateFrame("Frame", nil, page)
     takeover:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
@@ -1428,6 +1464,8 @@ local function RotationPage(page)
         takeover:SetShown(inCharge)
         helper:SetShown(not inCharge)
         promo:SetText(inCharge and Text.SET_SMART_THANKS or Text.SET_SMART_PROMO)
+        linkButton:SetText(SmartRotationInstalled() and Text.SET_SMART_OPEN or Text.SET_SMART_LINK)
+        if Window.FitButton then Window.FitButton(linkButton) end
     end }
     table.insert(ns.onSpellsChanged, function()
         wrackBox:Refresh()
@@ -2036,6 +2074,9 @@ CreateLockButton = function()
         if popout and not InCombat() and ns.FramePopout and ns.FramePopout.Open then
             ns.FramePopout.Open(popout, nil, key)
         end
+        if frame and frame:IsShown() and ns.WindowStack then
+            ns.WindowStack.BringToFront(frame)
+        end
         ns.Tips.Redraw(self)
     end)
     ns.Sounds.Button(button)
@@ -2072,17 +2113,13 @@ function Window.ClassicFrame(window, titleText, secure, extraHeight)
     Window.TrackScale(window, secure)
     window:SetSize(WIDTH, HEIGHT + extraHeight)
     window:SetFrameStrata("FULLSCREEN_DIALOG")
-    if window.SetFrameLevel then window:SetFrameLevel(200) end
-    window:HookScript("OnShow", function(self)
-        if self.SetFrameLevel then self:SetFrameLevel(200) end
-        self:Raise()
-    end)
     window:SetMovable(true)
     window:SetClampedToScreen(true)
     window:EnableMouse(true)
     if window.SetHitRectInsets then window:SetHitRectInsets(0, 30, 0, 70) end
     window:RegisterForDrag("LeftButton")
     window:SetScript("OnDragStart", window.StartMoving)
+    if ns.WindowStack then ns.WindowStack.Register(window, "window") end
 
     local corners = { { "TopLeft", "TOPLEFT", 256 }, { "TopRight", "TOPRIGHT", 128 },
         { "BottomLeft", "BOTTOMLEFT", 256 }, { "BottomRight", "BOTTOMRIGHT", 128 } }
@@ -2117,6 +2154,7 @@ function Window.ClassicFrame(window, titleText, secure, extraHeight)
     line:SetPoint("TOP", window, "TOPLEFT", 184, -50)
     line:SetTextColor(1, 0.8, 0)
     local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
+    if close.SetFixedFrameLevel then close:SetFixedFrameLevel(false) end
     close:SetPoint("CENTER", window, "TOPRIGHT", -46, -24)
     ns.Sounds.Button(close)
     return title, line, close
@@ -2225,7 +2263,7 @@ local function Create()
     end
 
     if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, frame:GetName()) end
-    frame:SetScript("OnShow", function()
+    frame:HookScript("OnShow", function()
         RefreshAll()
         SyncPreview()
         Window.MoveAside()
@@ -2268,8 +2306,11 @@ function Window.OpenTab(name)
             SyncPreview()
             Window.MoveAside()
         end
-        if frame.SetFrameLevel then frame:SetFrameLevel(200) end
-        if frame.Raise then frame:Raise() end
+        if ns.WindowStack then
+            ns.WindowStack.BringToFront(frame)
+        elseif frame.Raise then
+            frame:Raise()
+        end
         return
     end
     if index and index ~= current then Window.ShowPage(index) end
@@ -2344,6 +2385,11 @@ local DEBUG = {
     helper = { run = function()
         for _, line in ipairs(ns.BarHighlight and ns.BarHighlight.Report() or {}) do ns.Print(line) end
     end },
+    souls = { run = function()
+        for _, line in ipairs(ns.Souls and ns.Souls.DebugReport and ns.Souls.DebugReport() or { "Souls module not loaded." }) do
+            ns.Print(line)
+        end
+    end },
     buffs = { run = function()
         local known = {}
         for _, list in ipairs({ Core.WELL_FED_AURAS, Core.FLASK_AURAS }) do
@@ -2390,6 +2436,20 @@ if Core.FEATURES.raidAssign then
     end }
 end
 
+Window.COMMANDS[#Window.COMMANDS + 1] = { name = "immune", help = "HELP_IMMUNE", warlock = true, run = function(rest)
+    local word = Core.SplitCommand(rest)
+    if word == "clear" then
+        ns.Shared().immune = {}
+        ns.Print(Text.IMMUNE_CLEARED)
+        if ns.BarHighlight and ns.BarHighlight.RefreshImmunity then ns.BarHighlight.RefreshImmunity() end
+        if ns.TargetDebuffs and ns.TargetDebuffs.RefreshImmunity then ns.TargetDebuffs.RefreshImmunity() end
+        return
+    end
+    local lines = Core.ImmuneLines(ns.Shared())
+    if #lines == 0 then return ns.Print(Text.IMMUNE_LIST_EMPTY) end
+    ns.Print(Text.IMMUNE_LIST_HEADER)
+    for _, line in ipairs(lines) do ns.Print(line) end
+end }
 Window.COMMANDS[#Window.COMMANDS + 1] = { name = "help", help = "HELP_HELP", run = function() PrintHelp() end }
 Window.COMMANDS[#Window.COMMANDS + 1] = { name = "debug", warlock = true, hidden = true, run = function(rest)
     local word = Core.SplitCommand(rest)

@@ -12,11 +12,11 @@
 ## Notes-zhCN: 一个经典球体。术士的必备工具。
 ## Category: Class
 ## IconTexture: Interface\AddOns\Necrosis-OG\Media\UI\AddonIcon
-## Version: 3.4.0
+## Version: 3.5.0
 ## X-License: GPL-2.0-or-later
 ## X-Discord-Icon: Discord glyph from Font Awesome Free (https://fontawesome.com/icons/discord), rasterised under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 ## X-Website: https://github.com/reckhou/Necrosis-OG
-## SavedVariables: NecrosisOGNewsDB
+## SavedVariables: NecrosisOGNewsDB, NecrosisOGSharedDB
 ## SavedVariablesPerCharacter: NecrosisOGDB
 ## OptionalDeps: Bartender4, Dominos, ElvUI, EllesmereUIActionBars, EUIStandaloneActionBars
 ## AddonCompartmentFunc: NecrosisOG_OnAddonCompartmentClick
@@ -56,6 +56,7 @@ Locales\zhTW.lua
 Locales\csCZ.lua
 Core.lua
 Core\Shards.lua
+Core\Souls.lua
 Core\Threat.lua
 Core\Spells.lua
 Core\Rings.lua
@@ -97,12 +98,15 @@ AssignWindow.lua
 Bars.lua
 Menus.lua
 Shards.lua
+Souls.lua
+SoulBags.lua
 Timers.lua
 Debuffs.lua
 MissingDebuffs.lua
 TargetDebuffs.lua
 ActionButtons.lua
 SmartRotation\Engine\ActionButtons.lua
+SmartRotation\Engine\ImmuneList.lua
 SmartRotation\Engine\BarHighlight.lua
 BarHighlight.lua
 TrackList.lua

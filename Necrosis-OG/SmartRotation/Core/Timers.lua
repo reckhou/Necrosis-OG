@@ -93,8 +93,167 @@ function Core.IsResist(action, school)
     return Core.RESIST_TEXTS[action] == true and school ~= 1
 end
 
+Core.DOT_RESIST_WINDOW = Core.DOT_RESIST_WINDOW or 0.5
+
+Core.DOT_SCHOOLS = Core.DOT_SCHOOLS or { bane = 32, corruption = 32, siphonLife = 32, immolate = 4 }
+
+function Core.SchoolMatchesDot(familyKey, school)
+    local mask = Core.DOT_SCHOOLS[familyKey]
+    if not mask then return true end
+    if type(school) ~= "number" then return false end
+    return math.floor(school / mask) % 2 == 1
+end
+
+Core.DIRECT_SPELL_SCHOOLS = Core.DIRECT_SPELL_SCHOOLS or {
+    shadowBolt = 32, shadowburn = 32, wrack = 32,
+    searingPain = 4, incinerate = 4, conflagrate = 4, soulFire = 4,
+}
+Core.DIRECT_SPELL_WINDOW = Core.DIRECT_SPELL_WINDOW or 2
+
+function Core.DirectSpellSchool(spellID)
+    for key, school in pairs(Core.DIRECT_SPELL_SCHOOLS) do
+        for _, id in ipairs(Core.SPELLS and Core.SPELLS[key] or {}) do
+            if id == spellID then return school end
+        end
+    end
+    return nil
+end
+
+function Core.OwnSpellInFlight(familyKey, directSchool, directAt, dotAt)
+    if type(directSchool) ~= "number" or type(directAt) ~= "number" or type(dotAt) ~= "number" then return false end
+    local mask = Core.DOT_SCHOOLS[familyKey]
+    if not mask or math.floor(directSchool / mask) % 2 ~= 1 then return false end
+    return dotAt >= directAt and dotAt - directAt <= Core.DIRECT_SPELL_WINDOW
+end
+
+Core.IMMUNE_OTHER_WINDOW = Core.IMMUNE_OTHER_WINDOW or 1
+
+Core.IMMUNE_CONFIRM_DELAY = Core.IMMUNE_CONFIRM_DELAY or 0.3
+
+Core.ITEM_IMMUNE_HOLD = Core.ITEM_IMMUNE_HOLD or 15
+
+Core.ITEM_IMMUNE_SAME_MOMENT = Core.ITEM_IMMUNE_SAME_MOMENT or 0.1
+Core.TRAVEL_SPELLS = Core.TRAVEL_SPELLS or { "shadowBolt", "soulFire", "incinerate" }
+
+function Core.OtherSpellWindow(spellID)
+    for _, key in ipairs(Core.TRAVEL_SPELLS) do
+        for _, id in ipairs(Core.SPELLS and Core.SPELLS[key] or {}) do
+            if id == spellID then return Core.DIRECT_SPELL_WINDOW end
+        end
+    end
+    return Core.IMMUNE_OTHER_WINDOW
+end
+
+function Core.ImmuneGuarded(otherAt, otherWindow, dotAt)
+    if type(otherAt) ~= "number" or type(otherWindow) ~= "number" or type(dotAt) ~= "number" then return false end
+    return dotAt >= otherAt and dotAt - otherAt <= otherWindow
+end
+
+function Core.IsDotResist(action, school, familyKey)
+    if action == "EVADE" then return true end
+    if Core.RESIST_TEXTS[action] ~= true or school == 1 then return false end
+    if familyKey == nil then return true end
+    return Core.SchoolMatchesDot(familyKey, school)
+end
+
 function Core.IsImmuneText(action)
     return action == "IMMUNE"
+end
+
+function Core.NpcIdFromGuid(guid)
+    if type(guid) ~= "string" then return nil end
+    local id = guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")
+    return id and tonumber(id) or nil
+end
+
+function Core.ImmuneKeys(guid, name)
+    local keys = {}
+    local id = Core.NpcIdFromGuid(guid)
+    if id then keys[#keys + 1] = "npc:" .. id end
+    if type(name) == "string" and name ~= "" then keys[#keys + 1] = "name:" .. name end
+    return keys
+end
+
+local function ImmuneTable(db)
+    if type(db) ~= "table" then return nil end
+    if type(db.immune) ~= "table" then db.immune = {} end
+    return db.immune
+end
+
+function Core.ImmuneKnown(db, keys)
+    local set, list = {}, ImmuneTable(db)
+    if not list then return set end
+    for _, key in ipairs(keys or {}) do
+        for family in pairs(list[key] or {}) do set[family] = true end
+    end
+    return set
+end
+
+function Core.ImmuneSave(db, keys, familyKey)
+    local list = ImmuneTable(db)
+    if not list or not familyKey then return false end
+    local changed = false
+    for _, key in ipairs(keys or {}) do
+        list[key] = list[key] or {}
+        if not list[key][familyKey] then list[key][familyKey] = true; changed = true end
+    end
+    return changed
+end
+
+function Core.ImmuneForget(db, keys, familyKey)
+    local list = ImmuneTable(db)
+    if not list then return false end
+    local changed = false
+    for _, key in ipairs(keys or {}) do
+        if list[key] and list[key][familyKey] then
+            list[key][familyKey] = nil
+            changed = true
+            if next(list[key]) == nil then list[key] = nil end
+        end
+    end
+    return changed
+end
+
+function Core.ImmuneLines(db)
+    local lines, list = {}, ImmuneTable(db)
+    if not list then return lines end
+    for key, families in pairs(list) do
+        local names = {}
+        for family in pairs(families) do names[#names + 1] = family end
+        table.sort(names)
+        if #names > 0 then lines[#lines + 1] = key .. ": " .. table.concat(names, ", ") end
+    end
+    table.sort(lines)
+    return lines
+end
+
+Core.IMMUNE_WHISPER_PREFIX = "NOG-IMMUNE"
+Core.IMMUNE_WHISPER_TTL = 600
+
+local function PrefixPattern()
+    return (Core.IMMUNE_WHISPER_PREFIX:gsub("%p", "%%%0"))
+end
+
+function Core.FormatImmuneWhisper(token)
+    return Core.IMMUNE_WHISPER_PREFIX .. ":" .. tostring(token) .. ":%t"
+end
+
+function Core.IsImmuneWhisperText(text)
+    return type(text) == "string" and text:match("^" .. PrefixPattern() .. ":[^:]+:%d+:") ~= nil
+end
+
+function Core.ParseImmuneWhisper(text)
+    if type(text) ~= "string" then return nil, nil end
+    local stamp, seq, name = text:match("^" .. PrefixPattern() .. ":([^:]+):(%d+):(.+)$")
+    if not stamp then return nil, nil end
+    local token = stamp .. ":" .. seq
+    while true do
+        local rest = name:match("^%s*{[rR][tT][1-8]}%s*(.*)$")
+        if not rest then break end
+        name = rest
+    end
+    if name == "" or name:find("%%t") or name:find("[|\r\n]") then return nil, nil end
+    return token, name
 end
 
 Core.DURATION_WORDS = Core.DURATION_WORDS or {

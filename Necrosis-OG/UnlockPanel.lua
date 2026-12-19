@@ -130,7 +130,6 @@ local function Create()
     panel = CreateFrame("Frame", "NecrosisOGUnlockFrame", UIParent, "BackdropTemplate")
     ns.SettingsWindow.TrackScale(panel)
     panel:SetFrameStrata("FULLSCREEN_DIALOG")
-    panel:SetFrameLevel(10)
     panel:SetClampedToScreen(true)
     panel:EnableMouse(true)
     panel:SetMovable(true)
@@ -138,6 +137,7 @@ local function Create()
     if panel.SetBackdrop then panel:SetBackdrop(POPOUT_BACKDROP) end
     panel:SetScript("OnDragStart", panel.StartMoving)
     panel:SetScript("OnDragStop", panel.StopMovingOrSizing)
+    if ns.WindowStack then ns.WindowStack.Register(panel, "window") end
     panel:SetPoint("LEFT", UIParent, "LEFT", 20, 0)
 
     local heading = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
@@ -154,6 +154,7 @@ local function Create()
     panel.divider = divider
 
     local close = CreateFrame("Button", "NecrosisOGUnlockClose", panel, "UIPanelCloseButton")
+    if close.SetFixedFrameLevel then close:SetFixedFrameLevel(false) end
     close:SetSize(26, 26)
     close:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -5, -5)
     close:SetScript("OnClick", function() panel:Hide() end)
@@ -256,7 +257,7 @@ local function Create()
 
     if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, panel:GetName()) end
     panel:Hide()
-    panel:SetScript("OnShow", function() Panel.Refresh() end)
+    panel:HookScript("OnShow", function() Panel.Refresh() end)
     panel:SetScript("OnHide", Closed)
     ns.Sounds.Window(panel)
     panel:RegisterEvent("PLAYER_REGEN_DISABLED")

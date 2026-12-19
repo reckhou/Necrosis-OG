@@ -18,7 +18,6 @@
 --
 -- SPDX-License-Identifier: GPL-2.0-or-later
 
--- stones in bags, learned ranks, weapon enchant and cooldown
 local _, ns = ...
 local Core, Text = ns.Core, ns.Text
 
@@ -43,7 +42,6 @@ end
 
 Stones.KINDS = Core.STONE_KEYS or { "firestone", "spellstone", "healthstone", "soulstone" }
 
--- item ids of the stone kind, include learned ones
 local function StoneList(kind)
     local list = {}
     for _, id in ipairs(STONES[kind].list) do list[#list + 1] = id end
@@ -88,13 +86,12 @@ local function ScanBags()
     return found
 end
 
--- if weapon has temp enchant and the sec left
 local function ReadEnchant(slotName, slotNumber)
     local slot = Enum and Enum.WeaponSlot and Enum.WeaponSlot[slotName] or slotNumber
     local enchants = Plain(C_Item and C_Item.GetWeaponEnchantInfo, slot)
-    local ok, has, left = pcall(Core.TempEnchant, enchants)
-    if not ok then return false, nil end
-    return has, left
+    local ok, imbue, temp = pcall(Core.WeaponEnchants, enchants)
+    if not ok then return nil, nil end
+    return imbue, temp
 end
 
 local enchantSpan = {}
@@ -108,12 +105,41 @@ end
 
 local hasMainHand = false
 
+local otherEnchant = false
+local applied = nil
+local APPLIED_SECONDS = 20
+
+local function LearnEnchant(id)
+    if not applied then return end
+    if GetTime() - applied.at > APPLIED_SECONDS then applied = nil return end
+    if type(id) == "number" and id ~= applied.before then
+        local learned = ns.db.buttons.stoneEnchants
+        if type(learned) ~= "table" then learned = {} ns.db.buttons.stoneEnchants = learned end
+        learned[id] = applied.kind
+        applied = nil
+    end
+end
+
 local function ReadEquipped()
     local found = {}
     enchantSpan = {}
+    otherEnchant = false
     hasMainHand = type(Plain(GetInventoryItemID, "player", Core.MAIN_HAND_SLOT)) == "number"
-    local has, left = ReadEnchant("MainHand", 0)
-    if has then
+    local imbue, temp = ReadEnchant("MainHand", 0)
+    if applied then
+        if imbue then applied = nil
+        elseif temp then LearnEnchant(temp.id)
+        elseif GetTime() - applied.at > APPLIED_SECONDS then applied = nil end
+    end
+    local stone, left = imbue, imbue and imbue.left
+    if imbue then
+        otherEnchant = temp ~= nil
+    elseif temp then
+        local owner = Core.EnchantOwner(temp.id, ns.db.buttons.stoneEnchants)
+        otherEnchant = owner == "other"
+        stone, left = not otherEnchant and temp or nil, temp.left
+    end
+    if stone then
         local kind = AttributedKind()
         found[kind] = true
         if left then
@@ -124,7 +150,6 @@ local function ReadEquipped()
     return found
 end
 
--- stone in bags, else last one seen
 local function CooldownItem(kind)
     if held[kind] then return held[kind].id end
     local saved = ns.db.buttons[kind]
@@ -150,9 +175,8 @@ end
 function Stones.State() return held, equipped end
 
 function Stones.HasMainHandWeapon() return hasMainHand end
-function Stones.MainHandEnchanted() return equipped.firestone == true or equipped.spellstone == true end
+function Stones.MainHandEnchanted() return equipped.firestone == true or equipped.spellstone == true or otherEnchant end
 
--- which stone the weapon reminder put on
 function Stones.WeaponKind(isKnown)
     local function Learned(kind) return Core.HighestKnown(Core.SPELLS[STONES[kind].create], isKnown) ~= nil end
     local saved = ns.db.buttons.weaponStone
@@ -163,7 +187,12 @@ function Stones.WeaponKind(isKnown)
 end
 
 function Stones.NoteApplied(kind)
-    if STONES[kind] and STONES[kind].onWeapon then ns.db.buttons.weaponStone = kind end
+    if STONES[kind] and STONES[kind].onWeapon then
+        ns.db.buttons.weaponStone = kind
+        local imbue, temp = ReadEnchant("MainHand", 0)
+        local before = temp and temp.id
+        applied = { kind = kind, before = before or 0, at = GetTime() }
+    end
 end
 
 function Stones.Definition(kind) return STONES[kind] end
@@ -179,7 +208,6 @@ function Stones.SoulstoneCreate(createId)
     return { name = name, bestId = Core.SoulstoneOfCreate(createId) }
 end
 
--- use the stone, or create one when no stone
 function Stones.UseOrCreateMacro(createId, selfOnly)
     if Core.FEATURES.soulstoneDirectCast then
         local name = ns.Game.SpellName(createId or Core.SPELLS.createSoulstone[1])
@@ -193,7 +221,6 @@ function Stones.UseOrCreateMacro(createId, selfOnly)
         selfOnly and "me" or "friend", create)
 end
 
--- use macro of stone for current target
 function Stones.UseMacro(kind)
     local stone = STONES[kind]
     if not stone then return nil end
@@ -220,7 +247,6 @@ local function GameCooldown(kind)
     return start, duration, IsSecret(start) or IsSecret(duration)
 end
 
--- return start, length, hidden and enchant end
 function Stones.Cooldown(kind)
     local span = enchantSpan[kind]
     if span and span.ending > GetTime() then
@@ -239,7 +265,6 @@ local function RememberSoulstoneLength()
     if not hidden and type(duration) == "number" and duration > 60 then ns.db.buttons.soulstoneLength = duration end
 end
 
--- check saved soulstone use time if cooldown still runing
 function Stones.SoulstoneCoolingBySave()
     local at, length = ns.db.buttons.soulstoneAt, ns.db.buttons.soulstoneLength
     if type(length) ~= "number" or length <= 0 then length = Core.SOULSTONE_COOLDOWN end

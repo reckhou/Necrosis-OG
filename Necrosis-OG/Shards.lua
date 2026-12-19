@@ -122,11 +122,30 @@ local function AutoOn() return ns.db and ns.db.buttons.autoDestroy == true end
 -- destroy one shard over limit, only work inside a press
 function Shards.DestroyOne()
     local chosen = Extras()
-    local place = chosen[#chosen]
+    local place
+    if ns.Souls and #chosen > 0 then
+        if ns.Souls.HasUnlockedShard and not ns.Souls.HasUnlockedShard() then return false end
+        if ns.Souls.PickAutoDestroy then
+            local loose = {}
+            local bags = ReadBags()
+            for _, entry in ipairs(bags) do
+                if not entry.soul then
+                    for _, p in ipairs(entry.shards) do loose[#loose + 1] = p end
+                end
+            end
+            place = ns.Souls.PickAutoDestroy(loose)
+        end
+        if not place then place = chosen[#chosen] end
+    else
+        place = chosen[#chosen]
+    end
     if not place then return false end
     if Plain(C_Container.GetContainerItemID, place.bag, place.slot) ~= Core.SOUL_SHARD_ITEM then return false end
     if GetCursorInfo() ~= nil then return false end
+    if ns.Souls and ns.Souls.MarkPendingDestroy then ns.Souls.MarkPendingDestroy(place.bag, place.slot) end
+    if ns.Souls and ns.Souls.SuppressAltLock then ns.Souls.SuppressAltLock(true) end
     C_Container.PickupContainerItem(place.bag, place.slot)
+    if ns.Souls and ns.Souls.SuppressAltLock then ns.Souls.SuppressAltLock(false) end
     local kind, held = GetCursorInfo()
     if kind ~= "item" or held ~= Core.SOUL_SHARD_ITEM then
         EmptyCursor()
@@ -235,11 +254,13 @@ local function MoveToSoulBag(skip)
             end
         end
     end
+    if ns.Souls and ns.Souls.SuppressAltLock then ns.Souls.SuppressAltLock(true) end
     for _, move in ipairs(Core.ShardMoves(loose, free)) do
         C_Container.PickupContainerItem(move.from.bag, move.from.slot)
         C_Container.PickupContainerItem(move.to.bag, move.to.slot)
         EmptyCursor()
     end
+    if ns.Souls and ns.Souls.SuppressAltLock then ns.Souls.SuppressAltLock(false) end
 end
 
 -- left click, destroy one extra shard, then move shards to soul bag
@@ -295,8 +316,18 @@ local Tips = ns.Tips
 local function Tooltip(tooltip)
     Tips.Title(tooltip, Text.TIP_SHARDS_TITLE)
     Tips.Pair(tooltip, Text.TIP_SHARDS_HELD, string.format(Text.TIP_SHARDS_COUNT, Count(), Limit()))
-    local free = Shards.FreeSoulSlots()
-    if free then Tips.Pair(tooltip, Text.TIP_SHARDS_FREE, tostring(free)) end
+    if ns.Souls and ns.Souls.NextSoul and (not ns.Souls.DisplayOn or ns.Souls.DisplayOn()) then
+        local rec, hidden = ns.Souls.NextSoul()
+        local label = Core.Gradient(Text.TIP_SHARDS_NEXT, Core.GRADIENT_HEADING)
+        if hidden then
+            local r, g, b = Core.SoulTierColour(rec and rec.tier)
+            tooltip:AddDoubleLine(label, hidden, 1, 0.82, 0, r, g, b)
+        else
+            local name = Core.SoulDisplayName(rec, Text)
+            local hex = rec and Core.SoulTierHex(rec.tier) or "|cffffffff"
+            Tips.Pair(tooltip, label, hex .. name .. "|r")
+        end
+    end
     local on = AutoOn()
     Tips.Click(tooltip, "left", Text.ACT_DESTROY_SHARD)
     Tips.Click(tooltip, "right", (on and "|cff00ff00" or "|cffff2020") .. (on and Text.ACT_AUTO_ON or Text.ACT_AUTO_OFF) .. "|r")
@@ -404,6 +435,10 @@ end)
 ns.OnSetting("buttons.autoDestroy", function()
     Shards.Arm()
     if button then Changed() end
+end)
+
+ns.OnSetting("sphere.showSoulOrigin", function()
+    if button then Tips.Redraw(button) end
 end)
 
 Shards.Button = function() return button end

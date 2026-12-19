@@ -42,7 +42,20 @@ end
 
 local Plain = Game.Plain
 
+-- return keep up list from smart rotation
+function Game.TrackLists()
+    local share = rawget(_G, "SmartRotation_TrackList")
+    if type(share) == "function" and ns.SmartRotationInCharge and ns.SmartRotationInCharge() then
+        local ok, off, order = pcall(share)
+        if ok and type(off) == "table" and type(order) == "table" then return off, order, true end
+    end
+    local timers = ns.db and ns.db.timers
+    return timers and timers.trackOff or {}, timers and timers.trackOrder or {}, false
+end
+
 function Game.InCombat() return InCombatLockdown() == true end
+
+function Game.Dead() return Plain(UnitIsDeadOrGhost, "player") == true end
 
 function Game.Latency()
     local ok, _, _, home, world = pcall(GetNetStats)

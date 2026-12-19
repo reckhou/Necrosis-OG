@@ -147,6 +147,9 @@ local function BuildAdapter()
             local glows = ns.db and ns.db.alerts and ns.db.alerts.glows
             return glows ~= nil and glows.on ~= false and glows[key] ~= false and not SmartRotationInCharge()
         end,
+        immuneKnown = function(keys) return Core.ImmuneKnown(ns.Shared(), keys) end,
+        immuneSave = function(keys, familyKey) return Core.ImmuneSave(ns.Shared(), keys, familyKey) end,
+        immuneForget = function(keys, familyKey) return Core.ImmuneForget(ns.Shared(), keys, familyKey) end,
         onSiphonImmune = function(skipped)
             if ns.MissingDebuffs and ns.MissingDebuffs.SetTargetSiphonImmune then
                 ns.MissingDebuffs.SetTargetSiphonImmune(skipped)

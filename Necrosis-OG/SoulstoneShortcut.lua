@@ -689,7 +689,7 @@ function Shortcut.Preview()
     if popout and ns.debugGroup == nil then popout:Hide() end
 end
 
-Buttons.OnRefresh(function()
+local function Settle()
     if not popout then return end
     if not fighting and not Shortcut.Armed() then
         casting = nil
@@ -697,7 +697,9 @@ Buttons.OnRefresh(function()
         popout:Hide()
     end
     Layout()
-end)
+end
+
+Buttons.OnRefresh(Settle)
 
 -- fight start, set buttons now before game lock them
 local function EnterFight()
@@ -722,6 +724,19 @@ local function EnterFight()
     if popout then Layout() end
 end
 
+-- combat end, clean up
+local function LeaveFight()
+    fighting = false
+    if closeAfterCombat then Close() end
+    if Buttons.IsPending() or InCombat() then
+        Buttons.Refresh()
+        return
+    end
+    Buttons.RefreshStone("soulstone")
+    if ns.Controls then ns.Controls.RefreshSoulstoneReady() end
+    Settle()
+end
+
 local events = CreateFrame("Frame")
 local rosterDue = false
 events:SetScript("OnEvent", function(_, event)
@@ -735,9 +750,7 @@ events:SetScript("OnEvent", function(_, event)
     elseif event == "PLAYER_REGEN_DISABLED" then
         EnterFight()
     elseif event == "PLAYER_REGEN_ENABLED" then
-        fighting = false
-        if closeAfterCombat then Close() end
-        Buttons.Refresh()
+        LeaveFight()
     elseif not rosterDue then
         rosterDue = true
         C_Timer.After(0, function()

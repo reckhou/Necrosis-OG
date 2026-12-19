@@ -71,6 +71,28 @@ function TrackList.SyncSlot()
     return replaced
 end
 
+local followed
+
+local function FollowedList()
+    local off, order, following = ns.Game.TrackLists()
+    if not following then return "own" end
+    local parts = {}
+    for _, slot in ipairs(Core.OrderEnemySlots(order)) do
+        parts[#parts + 1] = (off[slot.key] and "-" or "+") .. slot.key
+    end
+    return table.concat(parts, " ")
+end
+
+function TrackList.SyncFollowed()
+    if not ns.db or not ns.db.timers then return end
+    local now = FollowedList()
+    if now == followed then return end
+    followed = now
+    Announce()
+    local window = ns.SettingsWindow
+    if window and window.RefreshControls then window.RefreshControls() end
+end
+
 local function KnowsWrack()
     return Core.HighestKnown(Core.SPELLS.wrack, function(id)
         return ns.Buttons.IsKnown(id) or Plain(IsPlayerSpell, id) == true
@@ -118,6 +140,11 @@ table.insert(ns.onSphere, function()
     end
     events:RegisterEvent("PLAYER_ENTERING_WORLD")
     TrackList.SyncSlot()
+    local watch = rawget(_G, "SmartRotation_WatchTrackList")
+    if type(watch) == "function" then
+        pcall(watch, TrackList.SyncFollowed)
+        TrackList.SyncFollowed()
+    end
 end)
 
 table.insert(ns.onSpellsChanged, CheckSoon)
