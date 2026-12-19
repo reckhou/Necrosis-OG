@@ -105,7 +105,7 @@ function Tips.Hide()
 end
 
 function Tips.Redraw(frame)
-    if type(GameTooltip) == "table" and GameTooltip.IsOwned and GameTooltip:IsOwned(frame) then Tips.Show(frame) end
+    if frame and type(GameTooltip) == "table" and GameTooltip.IsOwned and GameTooltip:IsOwned(frame) then Tips.Show(frame) end
 end
 
 -- set tooltip on frame, build() write the lines
