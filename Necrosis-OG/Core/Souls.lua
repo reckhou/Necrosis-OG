@@ -24,9 +24,11 @@ local Core = ns.Core
 Core.SOUL_CAP = 300
 Core.SOUL_CAPTURE_GRACE = 3
 Core.SOUL_SPEND_WINDOW = 2
+Core.SOUL_SUMMON_SPEND_WINDOW = 120
 Core.SOUL_SHADOWBURN_REFUND = 8
-Core.SOUL_BOSS_TIMING_STOP = 1.5
-Core.SOUL_BOSS_TIMING_SHARD = 3
+Core.SOUL_BOSS_TIMING_STOP = 5
+Core.SOUL_BOSS_TIMING_SHARD = 8
+Core.SOUL_BOSS_LATE_SHARD = 10
 Core.SOUL_BAG_DEBOUNCE = 0.1
 Core.SOUL_WHISPER_PREFIX = "NOG-SOUL"
 Core.SOUL_WHISPER_TTL = 600
@@ -155,6 +157,18 @@ local CREATURE_UPGRADE_CHANCE = {
     skull  = 1 / 2,
 }
 
+local CREATURE_DOUBLE_CHANCE = {
+    grey   = 0,
+    green  = 1 / 20,
+    yellow = 1 / 20,
+    orange = 1 / 6,
+    red    = 1 / 4,
+    skull  = 1 / 4,
+}
+
+local CREATURE_LADDER = { "common", "uncommon", "rare", "epic" }
+local CREATURE_LADDER_INDEX = { common = 1, uncommon = 2, rare = 3, epic = 4 }
+
 local PLAYER_ROLLS = {
     yellow = { 0.60, 0.90 },
     orange = { 0.40, 0.80 },
@@ -214,14 +228,18 @@ function Core.SoulRollTierWithPity(info, pityState, random)
         local cap = Core.SOUL_PITY_CAPS[diff] or Core.SOUL_PITY_CAPS.yellow
         local step = 1 / cap
         local p = (type(pityState) == "table" and type(pityState.pity) == "number") and pityState.pity or 0
+        local doubled = rand() < (CREATURE_DOUBLE_CHANCE[diff] or 0)
         local upgraded
-        if type(pityState) == "table" and (p + step + 1e-9) >= 1.0 then
+        if doubled or (type(pityState) == "table" and (p + step + 1e-9) >= 1.0) then
             upgraded = true
         else
             upgraded = rand() < chance
         end
         if upgraded then
             if type(pityState) == "table" then pityState.pity = 0 end
+            if doubled then
+                return CREATURE_LADDER[math.min(#CREATURE_LADDER, CREATURE_LADDER_INDEX[pair[1]] + 2)]
+            end
             return pair[2]
         end
         if type(pityState) == "table" then pityState.pity = p + step end
@@ -290,6 +308,15 @@ function Core.MatchEncounterBoss(encounterName, unitStatus, pendingCreatureId)
     return type(encounterName) == "string" and encounterName ~= "" and encounterName or nil
 end
 
+function Core.SoulLateBossMatch(channelStartAt, channelStopAt, encounterEndAt, shardAt)
+    if type(encounterEndAt) ~= "number" or type(shardAt) ~= "number" then return false end
+    if shardAt < encounterEndAt or shardAt - encounterEndAt > Core.SOUL_BOSS_LATE_SHARD then return false end
+    if type(channelStopAt) == "number" then
+        return math.abs(channelStopAt - encounterEndAt) <= Core.SOUL_BOSS_TIMING_STOP
+    end
+    return type(channelStartAt) == "number" and channelStartAt <= encounterEndAt + Core.SOUL_BOSS_TIMING_STOP
+end
+
 function Core.SoulTimingMatchesBoss(channelStartAt, channelStopAt, shardAt, killAt)
     if type(killAt) ~= "number" or type(shardAt) ~= "number" then return false end
     if math.abs(shardAt - killAt) > Core.SOUL_BOSS_TIMING_SHARD then return false end
@@ -300,6 +327,11 @@ function Core.SoulTimingMatchesBoss(channelStartAt, channelStopAt, shardAt, kill
 end
 
 local FALLBACK_UNKNOWN = { kind = "unknown", tier = "unknown", locked = false, time = 0 }
+
+function Core.SoulSpendWindow(kind)
+    if kind == "summon" then return Core.SOUL_SUMMON_SPEND_WINDOW end
+    return Core.SOUL_SPEND_WINDOW
+end
 
 function Core.SoulSpendCompare(a, b, guidA, guidB)
     a = a or FALLBACK_UNKNOWN

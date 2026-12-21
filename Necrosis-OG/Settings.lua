@@ -1531,7 +1531,7 @@ local function RemindersPage(tab)
     local keys = isRetailSac
         and { "healthstone", "demon", "soulstone", "unendingBreath", "food", "flask", "sacrifice" }
         or { "armour", "unendingBreath", "detectInvisibility", "demon", "healthstone", "soulstone", "weaponStone",
-            "shards", "flask", "food", "sacrifice", "soulLink" }
+            "shards", "flask", "elixir", "food", false, "sacrifice", "soulLink" }
     local rowsHeight = 36 + math.ceil(#keys / 2) * 26 + (isRetailSac and 0 or 56)
     local section = NewSection(tab, Text.SETTINGS_TAB_REMINDERS, function() return db().reminderBar.on ~= false end,
         "reminderBar.on", rowsHeight)
@@ -1586,6 +1586,7 @@ local function RemindersPage(tab)
             return demons({ { "off", Text.SET_DEMON_OFF }, { "", Text.SET_DEMON_AUTOMATIC } })
         end
         local presets = Section(reminders, function() return db().controlButtons.sacrifice.on ~= false end)
+        local dropdownY = -30 - math.ceil(#keys / 2) * 26
         local function Pact() return ns.Buttons.IsKnown(Core.SPELLS.demonicPact[1]) end
         local function ShownWith(dropdown, pact)
             local refresh = dropdown.Refresh
@@ -1598,13 +1599,13 @@ local function RemindersPage(tab)
         end
         for i, field in ipairs({ "preferred", "keep" }) do
             local label = field == "preferred" and Text.SET_SACRIFICE_PREFERRED or Text.SET_SACRIFICE_KEEP
-            local dropdown = GreyedBy(Dropdown(presets, (i - 1) * RIGHT_COLUMN, -186, label, choices,
+            local dropdown = GreyedBy(Dropdown(presets, (i - 1) * RIGHT_COLUMN, dropdownY, label, choices,
                 function() return db().controlButtons.sacrifice[field] end,
                 function(key) ns.SetSetting("controlButtons.sacrifice." .. field, key) end, 136),
                 function() return ns.Buttons.IsKnown(Core.SPELLS.demonicSacrifice[1]) end)
             ShownWith(dropdown, true)
         end
-        local remind = GreyedBy(Dropdown(presets, 0, -186, Text.SET_SACRIFICE_REMIND,
+        local remind = GreyedBy(Dropdown(presets, 0, dropdownY, Text.SET_SACRIFICE_REMIND,
             function() return demons({ { "", Text.SET_DEMON_AUTOMATIC } }) end,
             function()
                 local saved = db().controlButtons.sacrifice.remind
@@ -2382,6 +2383,11 @@ local DEBUG = {
         ns.Print(string.format(Text.READY_CHECK_PREVIEW, Core.READY_CHECK_WARN_SECONDS / 60,
             Core.READY_CHECK_PREVIEW_SECONDS))
     end },
+    versions = { run = function()
+        for _, line in ipairs(ns.UpdateNotice and ns.UpdateNotice.Report() or { "Version notice not loaded." }) do
+            ns.Print(line)
+        end
+    end },
     helper = { run = function()
         for _, line in ipairs(ns.BarHighlight and ns.BarHighlight.Report() or {}) do ns.Print(line) end
     end },
@@ -2392,7 +2398,7 @@ local DEBUG = {
     end },
     buffs = { run = function()
         local known = {}
-        for _, list in ipairs({ Core.WELL_FED_AURAS, Core.FLASK_AURAS }) do
+        for _, list in ipairs({ Core.WELL_FED_AURAS, Core.FLASK_AURAS, Core.ELIXIR_AURAS }) do
             for _, id in ipairs(list) do known[id] = true end
         end
         local count = 0
@@ -2402,7 +2408,7 @@ local DEBUG = {
             local id, name = Plain(function() return aura.spellId end), Plain(function() return aura.name end)
             if id then
                 count = count + 1
-                ns.Print(string.format("%s (%d)%s", tostring(name), id, known[id] and " - a food or flask buff" or ""))
+                ns.Print(string.format("%s (%d)%s", tostring(name), id, known[id] and " - a food, flask or elixir buff" or ""))
             end
         end
         if count == 0 then ns.Print("No readable buffs.") end

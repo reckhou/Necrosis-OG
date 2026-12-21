@@ -173,7 +173,7 @@ for _, proc in ipairs(PROCS) do
         AURA_SPECS[#AURA_SPECS + 1] = { key = proc.key, unit = "player", filter = "HELPFUL",
             ids = proc.buff, candidate = {}, stacks = proc.stacks }
     elseif proc.game == "target" and #(Core.SHADOW_VULNERABILITY.debuff or {}) > 0 then
-        AURA_SPECS[#AURA_SPECS + 1] = { key = proc.key, unit = "target", filter = "HARMFUL",
+        AURA_SPECS[#AURA_SPECS + 1] = { key = proc.key, unit = "target", filter = "HARMFUL|PLAYER",
             ids = Core.SHADOW_VULNERABILITY.debuff, candidate = { isFromPlayerOrPlayerPet = true }, stacks = proc.stacks }
     end
 end

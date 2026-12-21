@@ -31,7 +31,7 @@ local NAMES = { armour = "NecrosisOGArmourButton", healthstone = "NecrosisOGHeal
     sacrifice = "NecrosisOGSacrificeAlertButton", weaponStone = "NecrosisOGWeaponStoneAlertButton",
     soulstone = "NecrosisOGSoulstoneAlertButton", shards = "NecrosisOGShardsAlertButton",
     unendingBreath = "NecrosisOGBreathAlertButton",
-    food = "NecrosisOGFoodAlertButton", flask = "NecrosisOGFlaskAlertButton",
+    food = "NecrosisOGFoodAlertButton", flask = "NecrosisOGFlaskAlertButton", elixir = "NecrosisOGElixirAlertButton",
     detectInvisibility = "NecrosisOGDetectInvisibilityAlertButton" }
 
 local TITLES = { healthstone = "TIP_ALERT_HEALTHSTONE_TITLE", soulstone = "TIP_ALERT_SOULSTONE_TITLE",
@@ -39,7 +39,7 @@ local TITLES = { healthstone = "TIP_ALERT_HEALTHSTONE_TITLE", soulstone = "TIP_A
 local TIPS = { armour = "TIP_ALERT_NOT_ON", healthstone = "TIP_ALERT_HEALTHSTONE", soulLink = "TIP_ALERT_NOT_ON",
     demon = "TIP_ALERT_DEMON", sacrifice = "TIP_ALERT_NOT_ON", weaponStone = "TIP_ALERT_WEAPON_STONE",
     soulstone = "TIP_ALERT_SOULSTONE", shards = "TIP_ALERT_SHARDS", unendingBreath = "TIP_ALERT_BREATH",
-    food = "TIP_ALERT_NOT_ON", flask = "TIP_ALERT_NOT_ON", detectInvisibility = "TIP_ALERT_NOT_ON" }
+    food = "TIP_ALERT_NOT_ON", flask = "TIP_ALERT_NOT_ON", elixir = "TIP_ALERT_NOT_ON", detectInvisibility = "TIP_ALERT_NOT_ON" }
 local CLICKS = { armour = "ACT_CAST", healthstone = "ACT_CREATE", soulLink = "ACT_CAST",
     sacrifice = "ACT_CAST", soulstone = "ACT_USE_FRIEND", unendingBreath = "ACT_CAST_SELF",
     detectInvisibility = "ACT_CAST_SELF" }

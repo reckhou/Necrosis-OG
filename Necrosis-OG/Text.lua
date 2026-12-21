@@ -23,6 +23,8 @@ local _, ns = ...
 
 local English = {
     CHAT_PREFIX = "Necrosis OG:",
+    UPDATE_AVAILABLE = "Version %s is out (you have %s). Update from CurseForge.",
+    PROMOTE_SMART_ROTATION = "Try Smart Rotation: the most optimised Warlock rotation helper, based on WoWSims. Get it on CurseForge.",
 
     BIND_HEALTHSTONE = "Use / Trade / Create Healthstone",
     BIND_SOULSTONE = "Use / Create Soulstone",
@@ -114,6 +116,10 @@ local English = {
     NEWS_FIXES = "Fixes in %s",
     NEWS_HIGHLIGHTS = "Highlights from %s",
     NEWS_INTRO = "Hey guys, we have a new party trick: drain a victim's soul and your Soul Shard now remembers its name, as if it were a tiny spooky souvenir! Look for [gold]Soul Shard Origin[/gold] on the Sphere tab.\n\nAlso, [icon:smartRotation]Smart Rotation[/icon] is now released as a separate add-on! Be sure to give it a try, and check the [gold]Rotation[/gold] tab for the link.",
+    NEWS_360_SOULS = "Epic and Legendary Souls",
+    NEWS_360_SOULS_BODY = "You can now get [epic]Epic Soul Shard[/epic] from dungeon bosses and Rare and Elites. [legendary]Legendary Soul Shard[/legendary] drops from raid bosses.",
+    NEWS_360_ELIXIR = "Elixir Reminder",
+    NEWS_360_ELIXIR_BODY = "A new reminder for your caster elixirs. Off by default.",
     NEWS_350_SOULS = "Soul Shard Origin",
     NEWS_350_SOULS_BODY = "Tracks the victims each [icon:sphere]Soul Shard[/icon] came from, with quality tiers and tooltip notes. Adds the [grad]<soul>[/grad] speech tag.",
     NEWS_350_PERF = "Combat Performance",
@@ -388,6 +394,7 @@ local English = {
     SET_ALERT_SOULSTONE = "Soulstone Ready",
     SET_ALERT_FOOD = "Food",
     SET_ALERT_FLASK = "Flask",
+    SET_ALERT_ELIXIR = "Elixir",
     SET_ALERT_SHARDS = "Low Soul Shards",
     SET_SHARDS_BELOW = "Alert When Below",
     SET_SIZE = "Size",

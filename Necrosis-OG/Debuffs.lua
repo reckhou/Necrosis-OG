@@ -25,7 +25,9 @@ local Core, Text = ns.Core, ns.Text
 local Debuffs = {}
 ns.Debuffs = Debuffs
 
-local FILTER = "HARMFUL"
+local FILTER = "HARMFUL|PLAYER"
+
+local FOCUS_FILTER = "HARMFUL"
 local CLICK_WINDOW = 5
 
 local lists = {}
@@ -222,7 +224,7 @@ local function NewContainer(parent, unit, key, style, vertical, ids, family)
     local axis = type(AnchorUtil) == "table" and AnchorUtil.FlowLayoutAxis or nil
     Call(container, "SetFlowLayoutAxis", EnumValue(axis, vertical and "Vertical" or "Horizontal", vertical and 1 or 0))
     Call(container, "SetUnit", unit)
-    Call(container, "AddAuraGroup", key, FILTER, {
+    Call(container, "AddAuraGroup", key, key == "focus" and FOCUS_FILTER or FILTER, {
         initializeFrame = key == "multi" and EnemyIconFor(family) or INITIALIZE[key][style],
         candidateFilters = { isFromPlayerOrPlayerPet = true, includeSpellIDs = ids },
         sortMethod = EnumValue(AuraContainerSortMethod, "ExpirationOnly", EnumValue(AuraContainerSortMethod, "Expiration", nil)),
@@ -366,7 +368,7 @@ local function NewProbe(frame, ids)
     probe:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Right, AnchorUtil.FlowDirection.Down)
     probe:SetFlowLayoutPadding(0, 0, 0, 0)
     probe:SetFlowLayoutMaximumLineSize(width + 1)
-    probe:AddAuraGroup("gate", FILTER, {
+    probe:AddAuraGroup("gate", FOCUS_FILTER, {
         maxFrameCount = 1,
         candidateFilters = { isFromPlayerOrPlayerPet = true, includeSpellIDs = ids },
         layout = { elementWidth = width, elementHeight = 1, elementSpacing = 0, lineSpacing = 0 },

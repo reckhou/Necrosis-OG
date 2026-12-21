@@ -59,6 +59,8 @@ local scanQueued = false
 local prunedAtLogin = false
 local prunePending = false
 local encounterStartedAt
+local lastEncounterEnd
+local PromoteLateShard
 local demonSentPet
 local lastToggle
 local PruneIfBagsRead
@@ -549,6 +551,7 @@ local function HandleAddedShards(added, now)
             PushGainedTier(rec.tier)
             if (Core.SOUL_TIER_RANK[rec.tier or "unknown"] or 0) >= 2 then gainedQuality = true end
             Log("Captured shard " .. guid .. " tier=" .. tostring(rec.tier))
+            if PromoteLateShard then PromoteLateShard(activeCap, guid, rec, now) end
         else
             local rec = Core.UnknownSoulRecord(NowTime())
             db.shards[guid] = rec
@@ -599,7 +602,7 @@ local function HandleRemovedShards(removed, newShards, now)
         end
     end
 
-    if pendingSpend and (now - pendingSpend.at) <= Core.SOUL_SPEND_WINDOW and #removed == 1 and not bankOpen and CursorClear() then
+    if pendingSpend and (now - pendingSpend.at) <= Core.SoulSpendWindow(pendingSpend.kind) and #removed == 1 and not bankOpen and CursorClear() then
         local removedGuid = removed[1]
         local remaining = RemainingGuids(newShards)
         local spentRec, allLocked, swappedGuid = Core.SpendSoul(removedGuid, remaining, db.shards)
@@ -986,8 +989,19 @@ local function ActiveCapturePreviewRecord()
         if not capture.previewTier then
             capture.previewTier = Core.SoulRollTierWithPity(capture, db)
         end
+        local name = capture.name
+        local ended = lastEncounterEnd
+        if ended and Core.SoulLateBossMatch(capture.startedAt, capture.stoppedAt, ended.at, GetTime()) then
+            local boss = Core.MatchEncounterBoss(ended.name, ended.unitStatus, capture.creatureId)
+            if boss then
+                local raised = { tier = capture.previewTier }
+                Core.SoulRaiseTier(raised, ended.kind)
+                capture.previewTier = raised.tier
+                name = boss
+            end
+        end
         return {
-            name = capture.name,
+            name = name,
             kind = capture.kind,
             level = capture.level,
             delta = capture.delta,
@@ -1247,15 +1261,36 @@ local function ResetSessionState()
     pendingStone = nil
     pendingDemon = nil
     pendingRefund = nil
+    lastEncounterEnd = nil
+end
+
+PromoteLateShard = function(cap, guid, rec, now)
+    local ended = lastEncounterEnd
+    if not ended or not Core.SoulLateBossMatch(cap.startedAt, cap.stoppedAt, ended.at, now) then return end
+    local bossName = Core.MatchEncounterBoss(ended.name, ended.unitStatus, cap.creatureId)
+    if not bossName then return end
+    local db = Db()
+    rec.name = bossName
+    Core.SoulRaiseTier(rec, ended.kind)
+    if not cap.boss then rec.evidence = "timing" end
+    hiddenNames[guid] = nil
+    if db then Core.RecordSoulCollection(db.collection, rec, cap.creatureId) end
+    for i, pending in ipairs(cap.pendingGuids) do
+        if pending == guid then table.remove(cap.pendingGuids, i); break end
+    end
+    Log("Encounter promoted late shard -> " .. bossName)
 end
 
 local function PromoteEncounterSouls(encounterName, success, unitStatus)
+    local _, _, instType = CurrentPlace()
+    local bossKind = (instType == "raid") and "raid" or (instType == "pvp" and "general" or "dungeon")
+    Log("Encounter end: " .. tostring(encounterName) .. " success=" .. tostring(success) .. " place=" .. tostring(instType)
+        .. " pending=" .. tostring(capture and #capture.pendingGuids or 0))
     if success ~= 1 then return end
+    lastEncounterEnd = { at = GetTime(), name = encounterName, unitStatus = unitStatus, kind = bossKind }
     local db = Db()
     if not db then return end
     local now = GetTime()
-    local _, _, instType = CurrentPlace()
-    local bossKind = (instType == "raid") and "raid" or (instType == "pvp" and "general" or "dungeon")
 
     if capture and #capture.pendingGuids > 0 then
         local byTiming = not capture.boss

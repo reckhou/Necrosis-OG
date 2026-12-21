@@ -528,6 +528,7 @@ local function OnCast(spellID, castGUID)
             guarded = d and families[place] and Core.OwnSpellInFlight(families[place].key, d.school, d.at, Now()) or false }
         local other = BarHighlight.lastOther
         lastDot.immuneGuarded = other ~= nil and Core.ImmuneGuarded(other.at, other.window, Now())
+        BarHighlight.CheckStray()
         local pending = BarHighlight.pendingImmune
         BarHighlight.pendingImmune = nil
         local texted = pending and pending.serial == targetSerial and Now() - pending.at <= Core.TIMER_IMMUNE_WINDOW
@@ -564,7 +565,8 @@ function BarHighlight.ImmuneKey()
 end
 
 function BarHighlight.CacheTargetName()
-    local name = Plain(UnitName, "target")
+    local name
+    if ns.ImmuneList then name = ns.ImmuneList.TargetName() else name = Plain(UnitName, "target") end
     BarHighlight.targetName = type(name) == "string" and name ~= "" and name or nil
 end
 
@@ -581,6 +583,7 @@ function BarHighlight.NoteOther(spellID)
     local now = Now()
     local item = type(spellID) == "number" and not IsSecret(spellID) and Plain(IsPlayerSpell, spellID) == false
     BarHighlight.lastOther = { at = now, window = Core.OtherSpellWindow(spellID), item = item }
+    BarHighlight.CheckStray()
     local pending, mark = BarHighlight.pendingImmune, BarHighlight.lastMark
     BarHighlight.pendingImmune = nil
     if not item then return end
@@ -599,6 +602,33 @@ end
 function BarHighlight.HoldImmune()
     BarHighlight.immuneHold = { serial = targetSerial, till = Now() + Core.ITEM_IMMUNE_HOLD }
     if trace then EmitTrace("ROT_IMMUNE", "", "hold") end
+end
+
+function BarHighlight.StrayImmune()
+    if trace then EmitTrace("ROT_IMMUNE", "", "stray") end
+    BarHighlight.HoldImmune()
+    local key = BarHighlight.ImmuneKey()
+    local fresh = BarHighlight.freshMarks and BarHighlight.freshMarks[key]
+    if not fresh then return false end
+    BarHighlight.freshMarks[key] = nil
+    local keys = BarHighlight.TargetImmuneKeys()
+    for familyKey, mark in pairs(fresh) do
+        mark.undone = true
+        if immuneGuids[key] then immuneGuids[key][familyKey] = nil end
+        if type(config.immuneForget) == "function" then
+            config.immuneForget(mark.keys, familyKey)
+            config.immuneForget(keys, familyKey)
+        end
+    end
+    BarHighlight.lastMark = nil
+    return BarHighlight.TakeBackMark()
+end
+
+function BarHighlight.CheckStray()
+    local pending = BarHighlight.pendingImmune
+    if not pending or Now() - pending.at <= Core.TIMER_IMMUNE_WINDOW then return false end
+    BarHighlight.pendingImmune = nil
+    return pending.serial == targetSerial and BarHighlight.StrayImmune()
 end
 
 function BarHighlight.ImmuneHeld()
@@ -652,7 +682,7 @@ local function DropResisted(action, school)
     return true
 end
 
-function BarHighlight.MarkImmune(place)
+function BarHighlight.MarkImmune(place, mark)
     local family = families[place]
     if not family then return false end
     local key = BarHighlight.ImmuneKey()
@@ -664,6 +694,7 @@ function BarHighlight.MarkImmune(place)
     elseif ns.ImmuneList and type(config.immuneSave) == "function" then
         local serial = targetSerial
         ns.ImmuneList.Request(function(name)
+            if mark and mark.undone then return end
             config.immuneSave(Core.ImmuneKeys(nil, name), family.key)
             if serial == targetSerial then
                 BarHighlight.targetName = BarHighlight.targetName or name
@@ -683,8 +714,14 @@ function BarHighlight.ConfirmImmune(place)
     local key, keys = BarHighlight.ImmuneKey(), BarHighlight.TargetImmuneKeys()
     local known = type(config.immuneKnown) == "function" and config.immuneKnown(keys)
     local had = (immuneGuids[key] and immuneGuids[key][family.key]) or (known and known[family.key]) or false
-    local changed = BarHighlight.MarkImmune(place)
-    BarHighlight.lastMark = not had and { at = Now(), serial = targetSerial, key = key, keys = keys, family = family.key } or nil
+    local mark = not had and { at = Now(), serial = targetSerial, key = key, keys = keys, family = family.key } or nil
+    local changed = BarHighlight.MarkImmune(place, mark)
+    BarHighlight.lastMark = mark
+    if mark then
+        BarHighlight.freshMarks = BarHighlight.freshMarks or {}
+        BarHighlight.freshMarks[key] = BarHighlight.freshMarks[key] or {}
+        BarHighlight.freshMarks[key][family.key] = mark
+    end
     if on == false and not had and C_Timer and C_Timer.After then
         local serial = targetSerial
         C_Timer.After(Core.IMMUNE_CONFIRM_DELAY, function()
@@ -701,7 +738,12 @@ end
 function BarHighlight.TakeBackMark() return ReadTargetImmunity() end
 
 function BarHighlight.ForgetImmune(key)
-    if key == nil then immuneGuids = {} else immuneGuids[key] = nil end
+    if key == nil then
+        immuneGuids, BarHighlight.freshMarks = {}, nil
+    else
+        immuneGuids[key] = nil
+        if BarHighlight.freshMarks then BarHighlight.freshMarks[key] = nil end
+    end
 end
 
 function BarHighlight.WatchRecast(place)
@@ -729,6 +771,7 @@ local function OnTargetCombat(action, school)
     local dot = lastDot
     local dropped = DropResisted(action, school)
     if not Core.IsImmuneText(action) then return dropped end
+    if BarHighlight.CheckStray() then dropped = true end
     if dot and dot.serial == targetSerial and Now() - dot.at <= Core.TIMER_IMMUNE_WINDOW then
         BarHighlight.recast = nil
         local since = BarHighlight.lastOther
@@ -745,6 +788,11 @@ local function OnTargetCombat(action, school)
         return dropped
     end
     BarHighlight.pendingImmune = { at = Now(), serial = targetSerial }
+    if C_Timer and C_Timer.After then
+        C_Timer.After(Core.TIMER_IMMUNE_WINDOW + 0.05, function()
+            if BarHighlight.CheckStray() then BarHighlight.RefreshSoon() end
+        end)
+    end
     return dropped
 end
 
@@ -1588,7 +1636,17 @@ function BarHighlight.Init(adapter)
     BarHighlight.Configure(adapter)
     if not initialized then
         initialized = true
-        if ns.ImmuneList then ns.ImmuneList.Init() end
+        if ns.ImmuneList then
+            ns.ImmuneList.Init()
+            ns.ImmuneList.SetWanted(function()
+                return type(config.immuneNamed) == "function" and config.immuneNamed() == true
+            end)
+            ns.ImmuneList.OnName(function(name)
+                BarHighlight.targetName = name
+                if trace then EmitTrace("ROT_TARGET", "whisper", "late") end
+                if ReadTargetImmunity() then BarHighlight.RefreshSoon() end
+            end)
+        end
         if C_AddOns and C_AddOns.LoadAddOn then pcall(C_AddOns.LoadAddOn, "Blizzard_AuraContainer") end
         eventsFrame = CreateFrame("Frame")
         for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "ADDON_RESTRICTION_STATE_CHANGED",
@@ -1665,7 +1723,12 @@ function BarHighlight.Init(adapter)
                 local key = BarHighlight.TargetKey()
                 targetSerial = targetSerial + 1
                 BarHighlight.ForgetImmune("target")
+                if ns.ImmuneList then ns.ImmuneList.TargetChanged() end
                 BarHighlight.CacheTargetName()
+                if trace then
+                    EmitTrace("ROT_TARGET", ns.ImmuneList and ns.ImmuneList.NameSource() or "", TargetGuid() and "id" or "noid",
+                        BarHighlight.TargetPlate() or "", #BarHighlight.TargetImmuneKeys(), Game.InCombat() and 1 or 0)
+                end
                 estimates.target = key and estimates[key] and Core.Copy(estimates[key]) or nil
                 wrackEnds = {}
                 alive = Plain(UnitIsDeadOrGhost, "target") == false

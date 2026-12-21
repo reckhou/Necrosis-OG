@@ -131,7 +131,8 @@ end
 
 local function ReadSavedImmunity(rename)
     if rename then
-        local name = Plain(UnitName, "target")
+        local name
+        if ns.ImmuneList then name = ns.ImmuneList.TargetName() else name = Plain(UnitName, "target") end
         targetName = type(name) == "string" and name ~= "" and name or nil
     end
     local new = Core.ImmuneKnown(ns.Shared(), TargetImmuneKeys())
@@ -157,6 +158,8 @@ local function IsImmuneNow(familyKey)
     local mem = immuneGuids[ImmuneKey()]
     return mem ~= nil and mem[familyKey] == true
 end
+
+function TargetDebuffs.IsImmune(familyKey) return IsImmuneNow(familyKey) end
 
 local function HasLivingHostileTarget()
     if Plain(UnitExists, "target") ~= true then return false end
@@ -653,6 +656,7 @@ local function ApplyAllStates()
         ApplySlotState(slot)
         ApplyDue(slot)
     end
+    if ns.MissingDebuffs and ns.MissingDebuffs.TargetImmuneChanged then ns.MissingDebuffs.TargetImmuneChanged() end
 end
 
 local function BuildSpellState()
@@ -1257,7 +1261,7 @@ function TargetDebuffs.Sample(parent, size)
 end
 
 local function OnPlayerCast(spellID)
-    if not IsEnabled() or ns.demo or previewOn then return end
+    if ns.demo or previewOn then return end
     local familyKey = Core.EnemySlotOfSpell(spellID)
     local spellKey = familyKey and Core.EnemySlotSpellKey(familyKey, spellID) or nil
     if not familyKey and Core.DEMONIC_BRAND_TALENT and KnowsFamily(Core.DEMONIC_BRAND_TALENT) then
@@ -1269,6 +1273,7 @@ local function OnPlayerCast(spellID)
     end
     if not familyKey then
         local now = Now()
+        TargetDebuffs.CheckStray()
         local item = Plain(IsPlayerSpell, spellID) == false
         TargetDebuffs.lastOther = { at = now, window = Core.OtherSpellWindow(spellID), item = item }
         if item and pendingImmuneAt and now - pendingImmuneAt <= Core.TIMER_IMMUNE_WINDOW then HoldImmune() end
@@ -1285,6 +1290,7 @@ local function OnPlayerCast(spellID)
     end
     lastDotFamily, lastDotAt = familyKey, Now()
     lastDotName = familyKey ~= "demonicBrand" and SpellName(spellID) or nil
+    TargetDebuffs.CheckStray()
     local other = TargetDebuffs.lastOther
     TargetDebuffs.dotGuarded = other ~= nil and Core.ImmuneGuarded(other.at, other.window, lastDotAt)
     local texted = pendingImmuneAt and lastDotAt - pendingImmuneAt <= Core.TIMER_IMMUNE_WINDOW
@@ -1296,6 +1302,7 @@ local function OnPlayerCast(spellID)
     else
         TargetDebuffs.WatchRecast(familyKey)
     end
+    if not IsEnabled() then return end
     local slot = slotsByFamily[familyKey]
     if not slot then return end
 
@@ -1339,7 +1346,7 @@ function TargetDebuffs.SetWrackChannel(active)
     ApplyAllStates()
 end
 
-function TargetDebuffs.MarkImmune(familyKey)
+function TargetDebuffs.MarkImmune(familyKey, mark)
     local key = ImmuneKey()
     immuneGuids[key] = immuneGuids[key] or {}
     immuneGuids[key][familyKey] = true
@@ -1350,6 +1357,7 @@ function TargetDebuffs.MarkImmune(familyKey)
     elseif ns.ImmuneList then
         local serial = targetSerial
         ns.ImmuneList.Request(function(name)
+            if mark and mark.undone then return end
             Core.ImmuneSave(ns.Shared(), Core.ImmuneKeys(nil, name), familyKey)
             if serial == targetSerial then
                 targetName = targetName or name
@@ -1376,8 +1384,13 @@ function TargetDebuffs.ConfirmImmune(familyKey)
     end
     local key, keys = ImmuneKey(), TargetImmuneKeys()
     local had = savedFamilies[familyKey] or (immuneGuids[key] and immuneGuids[key][familyKey]) or false
-    TargetDebuffs.MarkImmune(familyKey)
     lastMark = not had and { at = Now(), serial = targetSerial, key = key, keys = keys, family = familyKey } or nil
+    TargetDebuffs.MarkImmune(familyKey, lastMark)
+    if lastMark then
+        TargetDebuffs.freshMarks = TargetDebuffs.freshMarks or {}
+        TargetDebuffs.freshMarks[key] = TargetDebuffs.freshMarks[key] or {}
+        TargetDebuffs.freshMarks[key][familyKey] = lastMark
+    end
     if on ~= false or had or not (C_Timer and C_Timer.After) then return end
     local serial, name = targetSerial, lastDotName
     C_Timer.After(Core.IMMUNE_CONFIRM_DELAY, function()
@@ -1387,6 +1400,30 @@ function TargetDebuffs.ConfirmImmune(familyKey)
         ReadSavedImmunity(false)
         ApplyAllStates()
     end)
+end
+
+function TargetDebuffs.StrayImmune()
+    HoldImmune()
+    local key = ImmuneKey()
+    local fresh = TargetDebuffs.freshMarks and TargetDebuffs.freshMarks[key]
+    if not fresh then return end
+    TargetDebuffs.freshMarks[key] = nil
+    local keys = TargetImmuneKeys()
+    for familyKey, mark in pairs(fresh) do
+        mark.undone = true
+        if immuneGuids[key] then immuneGuids[key][familyKey] = nil end
+        Core.ImmuneForget(ns.Shared(), mark.keys, familyKey)
+        Core.ImmuneForget(ns.Shared(), keys, familyKey)
+    end
+    lastMark = nil
+    ReadSavedImmunity(false)
+    ApplyAllStates()
+end
+
+function TargetDebuffs.CheckStray()
+    if not pendingImmuneAt or Now() - pendingImmuneAt <= Core.TIMER_IMMUNE_WINDOW then return end
+    pendingImmuneAt = nil
+    TargetDebuffs.StrayImmune()
 end
 
 function TargetDebuffs.RefreshImmunity()
@@ -1554,6 +1591,14 @@ table.insert(ns.onSphere, function()
     events:RegisterEvent("NAME_PLATE_UNIT_ADDED")
     events:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
     events:RegisterUnitEvent("UNIT_COMBAT", "target")
+    if ns.ImmuneList then
+        ns.ImmuneList.Init()
+        ns.ImmuneList.SetWanted(function() return Core.ImmuneHasNames(ns.Shared()) end)
+        ns.ImmuneList.OnName(function(name)
+            targetName = name
+            if ReadSavedImmunity(false) then ApplyAllStates() end
+        end)
+    end
     events:RegisterUnitEvent("UNIT_HEALTH", "target")
     events:RegisterUnitEvent("UNIT_FLAGS", "target")
     events:RegisterUnitEvent("UNIT_FACTION", "target")
@@ -1567,11 +1612,17 @@ table.insert(ns.onSphere, function()
         if event == "PLAYER_ENTERING_WORLD" then
             Rebuild()
         elseif event == "NAME_PLATE_UNIT_ADDED" or event == "NAME_PLATE_UNIT_REMOVED" then
-            if type(arg1) == "string" then immuneGuids[arg1] = nil end
+            if type(arg1) == "string" then
+                immuneGuids[arg1] = nil
+                if TargetDebuffs.freshMarks then TargetDebuffs.freshMarks[arg1] = nil end
+            end
         elseif event == "PLAYER_TARGET_CHANGED" then
             immuneGuids.target = nil
+            if TargetDebuffs.freshMarks then TargetDebuffs.freshMarks.target = nil end
+            pendingImmuneAt = nil
             targetSerial = targetSerial + 1
             recastWatch = nil
+            if ns.ImmuneList then ns.ImmuneList.TargetChanged() end
             ReadSavedImmunity(true)
             targetAlive = HasLivingHostileTarget()
             ApplyAllStates()
@@ -1589,7 +1640,7 @@ table.insert(ns.onSphere, function()
             lastCombatEnd = Now()
             EnsureKeyFrame()
             castHistory = {}
-            immuneGuids = {}
+            immuneGuids, TargetDebuffs.freshMarks = {}, nil
             pendingCombatUpdate = false
             if graceTimer and graceTimer.Cancel then graceTimer:Cancel() end
             if C_Timer and C_Timer.NewTimer then
@@ -1639,6 +1690,7 @@ table.insert(ns.onSphere, function()
             end
         elseif event == "UNIT_COMBAT" then
             if arg1 == "target" and Core.IsImmuneText(arg2) then
+                TargetDebuffs.CheckStray()
                 local other = TargetDebuffs.lastOther
                 local others = other and Core.ImmuneGuarded(other.at, other.window, Now())
                 if lastDotFamily and (Now() - lastDotAt) <= Core.TIMER_IMMUNE_WINDOW then
@@ -1654,6 +1706,9 @@ table.insert(ns.onSphere, function()
                     if other.item then HoldImmune() end
                 else
                     pendingImmuneAt = Now()
+                    if C_Timer and C_Timer.After then
+                        C_Timer.After(Core.TIMER_IMMUNE_WINDOW + 0.05, TargetDebuffs.CheckStray)
+                    end
                 end
             end
         end

@@ -153,7 +153,7 @@ Core.DEFAULTS = {
         soulLink = { on = true }, demon = { on = true },
         sacrifice = { on = true, preferred = "", keep = "", remind = "" }, weaponStone = { on = true },
         soulstone = { on = true }, shards = { on = true }, unendingBreath = { on = true },
-        food = { on = true }, flask = { on = true }, detectInvisibility = { on = true },
+        food = { on = true }, flask = { on = true }, elixir = { on = false }, detectInvisibility = { on = true },
     },
     reminderBar = { on = true, hideInCities = true, point = "CENTER", relativePoint = "BOTTOMLEFT", x = 838, y = 532.5, scale = 100, spacing = 0, opacity = 100 },
     procBar = { on = true, point = "CENTER", relativePoint = "BOTTOMLEFT", x = 841, y = 681.5, scale = 100, spacing = 0, opacity = 100 },

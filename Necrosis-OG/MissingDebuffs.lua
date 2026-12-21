@@ -218,6 +218,27 @@ local function RefreshDemo(strip)
     end
 end
 
+-- immune debuff family of unit, nil when none
+local function ImmuneFamilies(unit)
+    if unit == "target" or Game.Plain(UnitIsUnit, unit, "target") == true then
+        local isImmune = ns.TargetDebuffs and ns.TargetDebuffs.IsImmune
+        if not isImmune then return nil end
+        local set
+        for _, family in ipairs(known) do
+            if isImmune(family.key) then
+                set = set or {}
+                set[family.key] = true
+            end
+        end
+        return set
+    end
+    if not (Core.ImmuneKeys and Core.ImmuneKnown and ns.Shared) then return nil end
+    local keys = Core.ImmuneKeys(Game.Plain(UnitGUID, unit), Game.Plain(UnitName, unit))
+    if #keys == 0 then return nil end
+    local set = Core.ImmuneKnown(ns.Shared(), keys)
+    return next(set) ~= nil and set or nil
+end
+
 -- show missing debuff icon for one unit
 local function Refresh(unit, resync)
     local strip = byUnit[unit]
@@ -236,10 +257,11 @@ local function Refresh(unit, resync)
     end
     local skipSiphon = wrackChannel or Core.SIPHON_IMMUNE_TYPES[strip.creatureType] == true
         or (targetSiphonImmune and (unit == "target" or Game.Plain(UnitIsUnit, unit, "target") == true))
+    local immune = enemy and ImmuneFamilies(unit) or nil
     local chain, textures, keys = {}, {}, {}
     for _, family in ipairs(known) do
         local cell = strip.cells[family.key]
-        local show = enemy and (family.key ~= "siphonLife" or not skipSiphon)
+        local show = enemy and (family.key ~= "siphonLife" or not skipSiphon) and not (immune and immune[family.key])
         if cell == nil and (enemy or not combat) then
             local ok, frame = pcall(CreateNativeCell, strip, family)
             cell = ok and frame or false
@@ -294,6 +316,21 @@ function MissingDebuffs.SetWrackChannel(active)
     if active == wrackChannel then return end
     wrackChannel = active
     for unit in pairs(byUnit) do Refresh(unit) end
+end
+
+local lastImmune = ""
+
+function MissingDebuffs.TargetImmuneChanged()
+    local set, list = ImmuneFamilies("target"), {}
+    for _, family in ipairs(known) do
+        if set and set[family.key] then list[#list + 1] = family.key end
+    end
+    local now = table.concat(list, ",")
+    if now == lastImmune then return end
+    lastImmune = now
+    for unit in pairs(byUnit) do
+        if unit == "target" or Game.Plain(UnitIsUnit, unit, "target") == true then Refresh(unit) end
+    end
 end
 
 function MissingDebuffs.SetTargetSiphonImmune(immune)

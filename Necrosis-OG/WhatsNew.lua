@@ -120,6 +120,8 @@ end
 
 local function Format(words, rest)
     words = words:gsub("%[gold%](.-)%[/gold%]", function(inner) return "|cffffd100" .. inner .. "|r" .. rest end)
+    words = words:gsub("%[epic%](.-)%[/epic%]", function(inner) return (Core.SOUL_TIER_HEX.epic or "|cffa335ee") .. inner .. "|r" .. rest end)
+    words = words:gsub("%[legendary%](.-)%[/legendary%]", function(inner) return (Core.SOUL_TIER_HEX.legendary or "|cffff8000") .. inner .. "|r" .. rest end)
     words = words:gsub("%[grad%](.-)%[/grad%]", function(inner)
         return Core.Gradient(inner, Core.GRADIENT_HEADING) .. rest
     end)

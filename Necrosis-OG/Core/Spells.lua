@@ -328,10 +328,13 @@ Core.SOULSTONE_AURAS = { 20707, 20762, 20763, 20764, 20765 }
 
 -- flask and food buff spell id
 Core.FLASK_AURAS = { 17626, 17627, 17628, 17629 }
+
+-- elixir buff spell id
+Core.ELIXIR_AURAS = { 17539, 11390, 11474, 7844, 11396, 17535, 24363, 1250948 }
 Core.WELL_FED_AURAS = { 19705, 19706, 19708, 19709, 19710, 19711, 24799, 24870, 18191, 18192, 18193, 18194, 18222,
     22730, 25661, 18125 }
 Core.CONTROL_BUTTON_KEYS = { "armour", "healthstone", "soulLink", "demon", "sacrifice", "weaponStone", "soulstone",
-    "shards", "food", "flask", "detectInvisibility", "unendingBreath" }
+    "shards", "food", "flask", "elixir", "detectInvisibility", "unendingBreath" }
 Core.SOULLINK_AURAS = { 25228, 19028 }
 
 Core.SACRIFICE_BUFFS = {
@@ -402,6 +405,8 @@ Core.CONTROL_BUTTONS = {
         missing = "buff", label = "SET_ALERT_FOOD", raidOnly = true, noClick = true, warn = true },
     flask = { spells = {}, auras = Core.FLASK_AURAS, icon = Core.FLASK_AURAS[3], ring = "flask", art = "Ring", gameIcon = true,
         missing = "buff", label = "SET_ALERT_FLASK", raidOnly = true, noClick = true, warn = true },
+    elixir = { spells = {}, auras = Core.ELIXIR_AURAS, icon = Core.ELIXIR_AURAS[1], ring = "elixir", art = "Ring",
+        gameIcon = true, missing = "buff", label = "SET_ALERT_ELIXIR", raidOnly = true, noClick = true, warn = true },
     detectInvisibility = { spells = { "detectInvisibility" }, art = "Ring", gameIcon = true, missing = "buff",
         seenOnly = true, self = true, warn = true },
     unendingBreath = { spells = { "unendingBreath" }, art = "Ring", gameIcon = true, missing = "breath", alwaysShow = true },

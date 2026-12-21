@@ -174,6 +174,22 @@ function Core.ImmuneKeys(guid, name)
     return keys
 end
 
+function Core.ImmuneHasNames(db)
+    for key in pairs(type(db) == "table" and type(db.immune) == "table" and db.immune or {}) do
+        if type(key) == "string" and key:sub(1, 5) == "name:" then return true end
+    end
+    return false
+end
+
+Core.SHARED_VERSION = 2
+
+function Core.MigrateShared(db)
+    if db.version ~= Core.SHARED_VERSION then db.immune = nil end
+    db.version = Core.SHARED_VERSION
+    if type(db.immune) ~= "table" then db.immune = {} end
+    return db
+end
+
 local function ImmuneTable(db)
     if type(db) ~= "table" then return nil end
     if type(db.immune) ~= "table" then db.immune = {} end

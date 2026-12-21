@@ -23,15 +23,19 @@ local _, ns = ...
 local Core = ns.Core
 
 ns.ReleaseNotes = {
-    version = "3.5.1",
-    featureVersion = "3.5.0",
+    version = "3.6.0",
+    featureVersion = "3.6.0",
     intro = "NEWS_INTRO",
     fixes = {},
     highlights = {
-        { "NEWS_350_SOULS", "NEWS_350_SOULS_BODY" },
-        { "NEWS_350_PERF", "NEWS_350_PERF_BODY" },
+        { "NEWS_360_SOULS", "NEWS_360_SOULS_BODY" },
+        { "NEWS_360_ELIXIR", "NEWS_360_ELIXIR_BODY" },
     },
     releases = {
+        { version = "3.6.0", items = {
+            { "NEWS_360_SOULS", "NEWS_360_SOULS_BODY" },
+            { "NEWS_360_ELIXIR", "NEWS_360_ELIXIR_BODY" },
+        } },
         { version = "3.5.0", items = {
             { "NEWS_350_SOULS", "NEWS_350_SOULS_BODY" },
             { "NEWS_350_PERF", "NEWS_350_PERF_BODY" },

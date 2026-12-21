@@ -240,6 +240,65 @@ local function DropOwnMadeByLine(tooltip)
     return num
 end
 
+local sealed = {}
+
+local function AnchoredTo(region, marked)
+    if not region.GetNumPoints or not region.GetPoint then return false end
+    for i = 1, region:GetNumPoints() do
+        local _, relativeTo = region:GetPoint(i)
+        if type(relativeTo) == "table" and (marked[relativeTo]
+            or (relativeTo.GetObjectType and relativeTo:GetObjectType() == "FontString")) then
+            return true
+        end
+    end
+    return false
+end
+
+-- hide texture from other addon on soul tooltip
+local function HideForeignTextures(tooltip)
+    if not tooltip.nogSeal or not tooltip.GetRegions then return end
+    local textures = {}
+    for _, region in ipairs({ tooltip:GetRegions() }) do
+        if region.GetObjectType and region:GetObjectType() == "Texture" then textures[#textures + 1] = region end
+    end
+    local marked, changed = {}, true
+    while changed do
+        changed = false
+        for _, region in ipairs(textures) do
+            if not marked[region] and AnchoredTo(region, marked) then marked[region] = true; changed = true end
+        end
+    end
+    for region in pairs(marked) do
+        if region.IsShown and region:IsShown() then region:Hide() end
+    end
+end
+
+local function BlankLate(tooltip)
+    local last = tooltip.nogSeal
+    local total = tooltip.NumLines and tooltip:NumLines() or 0
+    if not last or total <= last then return end
+    for i = last + 1, total do
+        local left = TooltipLine(tooltip, "Left", i)
+        local right = TooltipLine(tooltip, "Right", i)
+        if left and (left:GetText() or "") ~= "" then left:SetText(""); left:Hide() end
+        if right and (right:GetText() or "") ~= "" then right:SetText(""); right:Hide() end
+    end
+    if tooltip.Show then tooltip:Show() end
+end
+
+-- tooltip keep only line up to last, other addon line blank
+function Tips.SealTooltip(tooltip, last)
+    tooltip.nogSeal = last
+    if sealed[tooltip] or type(hooksecurefunc) ~= "function" then return end
+    sealed[tooltip] = true
+    hooksecurefunc(tooltip, "AddLine", BlankLate)
+    hooksecurefunc(tooltip, "AddDoubleLine", BlankLate)
+    hooksecurefunc(tooltip, "Show", HideForeignTextures)
+    if tooltip.HookScript and (not tooltip.HasScript or tooltip:HasScript("OnTooltipCleared")) then
+        tooltip:HookScript("OnTooltipCleared", function(t) t.nogSeal = nil end)
+    end
+end
+
 local function OnItemTooltip(tooltip, data)
     if not ns.Souls or not tooltip or not data then return end
     local itemId = data.id
@@ -251,6 +310,7 @@ local function OnItemTooltip(tooltip, data)
 
     local Core = ns.Core
     if itemId == Core.SOUL_SHARD_ITEM then
+        tooltip.nogSeal = nil
         if ns.Souls.DisplayOn and not ns.Souls.DisplayOn() then return end
         local guid = ResolveItemGuid(tooltip, data)
         local rec, hidden
@@ -280,10 +340,20 @@ local function OnItemTooltip(tooltip, data)
         local shardLabel = Core.Gradient(Text.SOUL_SHARD_NAME, Core.GRADIENT_HEADING)
         local kept = {}
         local num = tooltip.NumLines and tooltip:NumLines() or 0
+        local gameLines
+        if type(data.lines) == "table" then
+            gameLines = {}
+            for _, line in ipairs(data.lines) do
+                if type(line) == "table" and type(line.leftText) == "string" and not ns.Game.IsSecret(line.leftText) then
+                    gameLines[line.leftText] = true
+                end
+            end
+        end
         for i = 2, num do
             local left = TooltipLine(tooltip, "Left", i)
             local txt = left and left.GetText and left:GetText()
             if type(txt) == "string" and txt ~= "" and not ns.Game.IsSecret(txt)
+                and (not gameLines or gameLines[txt])
                 and not IsCreatedByLine(txt) and txt ~= shardLabel then
                 local lr, lg, lb = 1, 1, 1
                 if left.GetTextColor then lr, lg, lb = left:GetTextColor() end
@@ -350,6 +420,7 @@ local function OnItemTooltip(tooltip, data)
             if right then right:SetText(""); right:Hide() end
         end
         if tooltip.Show then tooltip:Show() end
+        if gameLines then Tips.SealTooltip(tooltip, nextIdx - 1) end
         return
     end
 

@@ -32,6 +32,12 @@ local lines = {}
 local seq = 0
 local queued = false
 local targetSerial = 0
+local changedAt
+local plateNames = {}
+local known
+local listeners = {}
+local wanted
+local lastAsk = 0
 
 local function Now() return type(GetTime) == "function" and GetTime() or 0 end
 
@@ -43,6 +49,49 @@ local function PlayerName()
     local name = Plain(UnitName, "player")
     if type(name) == "string" and name ~= "" and name ~= UNKNOWN and name ~= UNKNOWNOBJECT then return name end
     return nil
+end
+
+local function GoodName(name)
+    return type(name) == "string" and name ~= "" and name ~= UNKNOWN and name ~= UNKNOWNOBJECT
+end
+
+local function TargetPlate()
+    for i = 1, 40 do
+        local token = "nameplate" .. i
+        if Plain(UnitExists, token) == true and Plain(UnitIsUnit, token, "target") == true then return token end
+    end
+    return nil
+end
+
+function ImmuneList.TargetName()
+    local name, plate = Plain(UnitName, "target"), TargetPlate()
+    if GoodName(name) then
+        if plate then plateNames[plate] = name end
+        return name
+    end
+    if plate and plateNames[plate] then return plateNames[plate] end
+    if known and known.serial == targetSerial then return known.name end
+    return nil
+end
+
+function ImmuneList.NameSource()
+    if GoodName(Plain(UnitName, "target")) then return "game" end
+    local plate = TargetPlate()
+    if plate and plateNames[plate] then return "plate" end
+    if known and known.serial == targetSerial then return "whisper" end
+    return "none"
+end
+
+function ImmuneList.OnName(fn) listeners[#listeners + 1] = fn end
+
+function ImmuneList.SetWanted(fn) wanted = fn end
+
+function ImmuneList.TargetChanged()
+    local now = Now()
+    if changedAt == now then return end
+    changedAt = now
+    targetSerial = targetSerial + 1
+    known = nil
 end
 
 function ImmuneList.Request(onName)
@@ -69,9 +118,26 @@ local function Apply(token, name, senderGuid)
     if not req or senderGuid ~= req.playerGuid then return end
     requests[token] = nil
     if name == UNKNOWN or name == UNKNOWNOBJECT then return end
+    if req.serial == targetSerial then
+        known = { serial = targetSerial, name = name }
+        local plate = TargetPlate()
+        if plate then plateNames[plate] = name end
+    end
     for _, callback in ipairs(req.callbacks) do
         if type(callback) == "function" then callback(name) end
     end
+end
+
+local function Learn()
+    if Plain(UnitExists, "target") ~= true or Plain(UnitCanAttack, "player", "target") ~= true then return end
+    if ImmuneList.TargetName() or type(wanted) ~= "function" or not wanted() then return end
+    if Now() - lastAsk < 1 then return end
+    lastAsk = Now()
+    local serial = targetSerial
+    ImmuneList.Request(function(name)
+        if serial ~= targetSerial then return end
+        for _, fn in ipairs(listeners) do fn(name) end
+    end)
 end
 
 function ImmuneList.Resolve()
@@ -120,12 +186,20 @@ function ImmuneList.Init()
     if frame then return end
     frame = CreateFrame("Frame")
     for _, event in ipairs({ "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM", "ADDON_RESTRICTION_STATE_CHANGED",
-        "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED" }) do
+        "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED" }) do
         pcall(frame.RegisterEvent, frame, event)
     end
     frame:SetScript("OnEvent", function(_, event, ...)
         if event == "PLAYER_TARGET_CHANGED" then
-            targetSerial = targetSerial + 1
+            ImmuneList.TargetChanged()
+            if C_Timer and C_Timer.After then C_Timer.After(0, Learn) else Learn() end
+            return
+        elseif event == "NAME_PLATE_UNIT_ADDED" or event == "NAME_PLATE_UNIT_REMOVED" then
+            local unit = ...
+            if type(unit) == "string" and not IsSecret(unit) then
+                local name = event == "NAME_PLATE_UNIT_ADDED" and Plain(UnitName, unit) or nil
+                plateNames[unit] = GoodName(name) and name or nil
+            end
             return
         end
         if event == "ADDON_RESTRICTION_STATE_CHANGED" or event == "PLAYER_REGEN_ENABLED" then

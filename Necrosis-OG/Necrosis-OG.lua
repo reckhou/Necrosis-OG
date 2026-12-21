@@ -29,8 +29,7 @@ end
 
 function ns.Shared()
     if type(NecrosisOGSharedDB) ~= "table" then NecrosisOGSharedDB = {} end
-    NecrosisOGSharedDB.version = 1
-    if type(NecrosisOGSharedDB.immune) ~= "table" then NecrosisOGSharedDB.immune = {} end
+    ns.Core.MigrateShared(NecrosisOGSharedDB)
     return NecrosisOGSharedDB
 end
 
