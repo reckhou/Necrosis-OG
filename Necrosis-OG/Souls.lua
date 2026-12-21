@@ -354,11 +354,8 @@ function Souls.FilterWhisperMessage(_, _, text, sender, ...)
     if not Core.IsSoulWhisperText(text) then return false end
     local guid = select(10, ...)
     local playerGuid = Plain(UnitGUID, "player")
-    if type(guid) == "string" and not IsSecret(guid) and playerGuid and guid == playerGuid then
-        return true
-    end
-    local selfName = PlayerWhisperName()
-    return type(sender) == "string" and not IsSecret(sender) and selfName ~= nil and sender == selfName
+    if type(guid) == "string" and not IsSecret(guid) and playerGuid and guid ~= playerGuid then return false end
+    return true
 end
 
 local function OnAbilityPressed(spellId, skipDrain)
