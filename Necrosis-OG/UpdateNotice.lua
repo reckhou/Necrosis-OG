@@ -27,6 +27,7 @@ local TAG = "NOG"
 local OTHER = "SmartRotation"
 local PROMOTE_TEXT = "PROMOTE_SMART_ROTATION"
 local PROMOTE_DAYS = 3
+local NOTICE_DAYS = 1
 local CHANNEL_NAME = "NOGSRVersion"
 local CHANNEL_SEND_DELAY = 2
 local WITNESSES = 2
@@ -130,7 +131,11 @@ end
 
 local function Tell(version)
     if told and not Core.NewerRelease(version, told) then return end
+    local account, now = Account(), Plain(GetServerTime)
+    if type(now) == "number" and type(account.toldAt) == "number" and now >= account.toldAt
+        and now - account.toldAt < NOTICE_DAYS * 86400 then return end
     told = version
+    if type(now) == "number" then account.toldAt = now end
     Show(Text.UPDATE_AVAILABLE:format(version, ns.Version()))
 end
 
@@ -312,10 +317,11 @@ local testHook = {
         if not major then return false end
         version = version or ((tonumber(major) + 1) .. ".99.99")
         local account = Account()
-        local saved, claims = account.newest, account.claims
+        local saved, claims, savedAt = account.newest, account.claims, account.toldAt
+        account.toldAt = nil
         told, heardFrom = nil, {}
         for _, sender in ipairs(senders) do Heard(raw and version or (TAG .. ":" .. version), channel, sender) end
-        account.newest, account.claims = saved, claims
+        account.newest, account.claims, account.toldAt = saved, claims, savedAt
         local shown = told ~= nil
         told, heardFrom = nil, {}
         return shown

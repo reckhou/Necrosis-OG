@@ -243,26 +243,29 @@ function Core.ImmuneLines(db)
     return lines
 end
 
-Core.IMMUNE_WHISPER_PREFIX = "NOG-IMMUNE"
+Core.IMMUNE_WHISPER_PREFIX = "[Necrosis OG] Immunity recorded:"
 Core.IMMUNE_WHISPER_TTL = 600
 
-local function PrefixPattern()
-    return (Core.IMMUNE_WHISPER_PREFIX:gsub("%p", "%%%0"))
+local function Pattern()
+    return "^" .. (Core.IMMUNE_WHISPER_PREFIX:gsub("%p", "%%%0")) .. " (.+) %(automatic, please ignore #(%d+)%)$"
+end
+
+local function PlainImmuneText(text)
+    return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:|]*:", ""):gsub("|r", ""))
 end
 
 function Core.FormatImmuneWhisper(token)
-    return Core.IMMUNE_WHISPER_PREFIX .. ":" .. tostring(token) .. ":%t"
+    return Core.IMMUNE_WHISPER_PREFIX .. " %t (automatic, please ignore #" .. tostring(token) .. ")"
 end
 
 function Core.IsImmuneWhisperText(text)
-    return type(text) == "string" and text:match("^" .. PrefixPattern() .. ":[^:]+:%d+:") ~= nil
+    return type(text) == "string" and PlainImmuneText(text):find(Core.IMMUNE_WHISPER_PREFIX, 1, true) == 1
 end
 
 function Core.ParseImmuneWhisper(text)
     if type(text) ~= "string" then return nil, nil end
-    local stamp, seq, name = text:match("^" .. PrefixPattern() .. ":([^:]+):(%d+):(.+)$")
-    if not stamp then return nil, nil end
-    local token = stamp .. ":" .. seq
+    local name, token = PlainImmuneText(text):match(Pattern())
+    if not name then return nil, nil end
     while true do
         local rest = name:match("^%s*{[rR][tT][1-8]}%s*(.*)$")
         if not rest then break end

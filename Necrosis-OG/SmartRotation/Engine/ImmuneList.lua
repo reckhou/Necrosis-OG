@@ -105,7 +105,7 @@ function ImmuneList.Request(onName)
     if not recipient or type(playerGuid) ~= "string" or playerGuid == "" then return false end
     if not (C_ChatInfo and type(C_ChatInfo.SendChatMessage) == "function") then return false end
     seq = seq + 1
-    local token = tostring(Now()) .. ":" .. seq
+    local token = tostring(seq)
     requests[token] = { playerGuid = playerGuid, expiresAt = Now() + Core.IMMUNE_WHISPER_TTL, callbacks = { onName },
         serial = targetSerial, at = Now() }
     local ok = pcall(C_ChatInfo.SendChatMessage, Core.FormatImmuneWhisper(token), "WHISPER", nil, recipient)

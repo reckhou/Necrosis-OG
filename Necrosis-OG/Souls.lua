@@ -260,7 +260,7 @@ local function RequestSoulWhisper(meta)
         return
     end
     whisperSeq = whisperSeq + 1
-    local token = tostring(GetTime()) .. ":" .. whisperSeq
+    local token = tostring(whisperSeq)
     whisperRequests[token] = {
         meta = meta,
         playerGuid = playerGuid,
@@ -1043,6 +1043,52 @@ function Souls.GetByTitle(title)
     return nil, nil, nil
 end
 
+local heldLoot, heldCount = {}, 0
+local HELD_LOOT_MAX = 4
+
+local function EncounterRunning()
+    return type(IsEncounterInProgress) == "function" and Plain(IsEncounterInProgress) == true
+end
+
+local function BuildLootText(rec, guid, hidden, linkData)
+    local title = Core.SoulTooltipTitle(rec, Text)
+    lootedByTitle[title] = { guid = guid, record = rec, hidden = hidden }
+    local token = NewToken({ record = rec, hidden = hidden, guid = guid })
+    local link = Core.SoulTierHex(rec.tier) .. "|H" .. Core.SoulLinkWithToken(linkData, token) .. "|h[" .. title .. "]|h|r"
+    local modified = Core.Gradient(Text.SOUL_LOOT_YOU_GET, Core.GRADIENT_HEADING) .. "|r " .. link
+    if hidden ~= nil and not rec.name then
+        local ok, named = pcall(function()
+            local nameTitle = string.format(Text.SOUL_TITLE, hidden)
+            return Core.Gradient(Text.SOUL_LOOT_YOU_GET, Core.GRADIENT_HEADING) .. "|r " .. Core.SoulTierHex(rec.tier)
+                .. "|H" .. Core.SoulLinkWithToken(linkData, NewToken({ record = rec, hidden = hidden, guid = guid }))
+                .. "|h[" .. nameTitle .. "]|h|r"
+        end)
+        if ok and named ~= nil then modified = named end
+    end
+    return modified
+end
+
+function Souls.FlushHeldLoot()
+    if heldCount == 0 then return end
+    local db = Db()
+    local info = ChatTypeInfo and ChatTypeInfo.LOOT or { r = 1, g = 1, b = 1 }
+    local lines = {}
+    for lineId, h in pairs(heldLoot) do
+        heldLoot[lineId] = nil
+        local rec = (db and db.shards[h.guid]) or h.rec
+        lines[#lines + 1] = BuildLootText(rec, h.guid, h.hidden, h.linkData)
+    end
+    heldCount = 0
+    for _, text in ipairs(lines) do
+        for i = 1, NUM_CHAT_WINDOWS or 10 do
+            local frame = _G["ChatFrame" .. i]
+            if frame and frame.AddMessage and frame:IsEventRegistered("CHAT_MSG_LOOT") then
+                frame:AddMessage(text, info.r, info.g, info.b)
+            end
+        end
+    end
+end
+
 function Souls.FilterLootMessage(_, _, msg, author, ...)
     if not Souls.DisplayOn() then return false end
     if type(msg) ~= "string" or IsSecret(msg) then return false end
@@ -1058,7 +1104,6 @@ function Souls.FilterLootMessage(_, _, msg, author, ...)
     rec = rec or ActiveCapturePreviewRecord()
     local linkData = msg:match("|H(item:" .. Core.SOUL_SHARD_ITEM .. ":[^|]+)|h")
     if rec and linkData then
-        local title = Core.SoulTooltipTitle(rec, Text)
         local guid = capture and capture.pendingGuids[#capture.pendingGuids]
         local hidden
         if guid then
@@ -1066,20 +1111,18 @@ function Souls.FilterLootMessage(_, _, msg, author, ...)
         elseif capture and CaptureActive(GetTime()) then
             hidden = capture.hiddenName
         end
-        lootedByTitle[title] = { guid = guid, record = rec, hidden = hidden }
-        local token = NewToken({ record = rec, hidden = hidden, guid = guid })
-        local link = Core.SoulTierHex(rec.tier) .. "|H" .. Core.SoulLinkWithToken(linkData, token) .. "|h[" .. title .. "]|h|r"
-        local modified = Core.Gradient(Text.SOUL_LOOT_YOU_GET, Core.GRADIENT_HEADING) .. "|r " .. link
-        if hidden ~= nil and not rec.name then
-            local ok, named = pcall(function()
-                local nameTitle = string.format(Text.SOUL_TITLE, hidden)
-                return Core.Gradient(Text.SOUL_LOOT_YOU_GET, Core.GRADIENT_HEADING) .. "|r " .. Core.SoulTierHex(rec.tier)
-                    .. "|H" .. Core.SoulLinkWithToken(linkData, NewToken({ record = rec, hidden = hidden, guid = guid }))
-                    .. "|h[" .. nameTitle .. "]|h|r"
-            end)
-            if ok and named ~= nil then modified = named end
+        local lineId = select(9, ...)
+        if guid and type(lineId) == "number" then
+            local held = heldLoot[lineId]
+            if held then return true end
+            if EncounterRunning() then
+                heldLoot[lineId] = { msg = msg, linkData = linkData, guid = guid, rec = rec, hidden = hidden }
+                heldCount = heldCount + 1
+                if C_Timer and C_Timer.After then C_Timer.After(HELD_LOOT_MAX, Souls.FlushHeldLoot) end
+                return true
+            end
         end
-        return false, modified, author, ...
+        return false, BuildLootText(rec, guid, hidden, linkData), author, ...
     end
     local function PaintLink(_, data, inner)
         return "|cffffffff|H" .. data .. "|h[" .. Core.Gradient(inner, Core.GRADIENT_HEADING) .. "|cffffffff]|h|r"
@@ -1312,6 +1355,7 @@ local function PromoteEncounterSouls(encounterName, success, unitStatus)
                 end
                 Log("Encounter promoted " .. tostring(#capture.pendingGuids) .. " shard(s) -> " .. bossName)
                 capture.pendingGuids = {}
+                Souls.FlushHeldLoot()
                 if ns.SoulBags and ns.SoulBags.Refresh then ns.SoulBags.Refresh() end
                 if ns.SoulBags and ns.SoulBags.RefreshBetterBags then ns.SoulBags.RefreshBetterBags() end
                 if ns.Shards and ns.Shards.Button and ns.Tips then
