@@ -127,7 +127,9 @@ local function Format(words, rest)
     end)
     words = words:gsub("%[icon:(%w+)%](.-)%[/icon%]", function(key, inner)
         local picture = IconOf(key)
-        local mark = picture and ("|T" .. picture .. ":14:14:0:-1:64:64:5:59:5:59|t ") or ""
+        local own = type(picture) == "string" and picture:find("AddOns", 1, true)
+        local trim = own and "" or ":64:64:5:59:5:59"
+        local mark = picture and ("|T" .. picture .. ":14:14:0:-1" .. trim .. "|t ") or ""
         return mark .. "|cffffd100" .. inner .. "|r" .. rest
     end)
     return words

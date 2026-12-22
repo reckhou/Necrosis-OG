@@ -23,15 +23,17 @@ local _, ns = ...
 local Core = ns.Core
 
 ns.ReleaseNotes = {
-    version = "3.6.2",
-    featureVersion = "3.6.0",
+    version = "3.7.0",
+    featureVersion = "3.7.0",
     intro = "NEWS_INTRO",
     fixes = {},
     highlights = {
-        { "NEWS_360_SOULS", "NEWS_360_SOULS_BODY" },
-        { "NEWS_360_ELIXIR", "NEWS_360_ELIXIR_BODY" },
+        { "NEWS_370_SMART", "NEWS_370_SMART_BODY" },
     },
     releases = {
+        { version = "3.7.0", items = {
+            { "NEWS_370_SMART", "NEWS_370_SMART_BODY" },
+        } },
         { version = "3.6.0", items = {
             { "NEWS_360_SOULS", "NEWS_360_SOULS_BODY" },
             { "NEWS_360_ELIXIR", "NEWS_360_ELIXIR_BODY" },
@@ -50,9 +52,6 @@ ns.ReleaseNotes = {
         { version = "3.2.0", items = {
             { "NEWS_320_DEBUFFS", "NEWS_320_DEBUFFS_LIST_BODY" },
             { "NEWS_320_LANGUAGE", "NEWS_320_LANGUAGE_LIST_BODY" },
-        } },
-        { version = "3.1.0", items = {
-            { "NEWS_310_DEBUFFS", "NEWS_310_DEBUFFS_LIST_BODY" },
         } },
     },
     discord = "https://discord.gg/5rdUVj5c7A",

@@ -33,6 +33,77 @@ function ns.Shared()
     return NecrosisOGSharedDB
 end
 
+-- smart rotation switch, keep same as tick in addons list
+if Core.FEATURES.smartRotation then
+    local SMART = "SmartRotation"
+
+    local function Warlock() return select(2, UnitClass("player")) == "WARLOCK" end
+
+    function ns.SmartRotationInstalled()
+        return ns.Game.Plain(C_AddOns and C_AddOns.DoesAddOnExist, SMART) == true
+    end
+
+    local function Listed()
+        local state = ns.Game.Plain(C_AddOns and C_AddOns.GetAddOnEnableState, SMART, UnitGUID and UnitGUID("player"))
+        if type(state) ~= "number" then return nil end
+        return state > 0
+    end
+
+    local function SetListed(on)
+        local set = C_AddOns and (on and C_AddOns.EnableAddOn or C_AddOns.DisableAddOn)
+        if not set or not pcall(set, SMART, UnitGUID and UnitGUID("player")) then return end
+        pcall(C_AddOns.SaveAddOns)
+        ns.db.smartListed = on
+    end
+
+    local function ReadList()
+        if not ns.SmartRotationInstalled() then return end
+        local listed = Listed()
+        if listed == nil then return end
+        if Core.ReadSmartList(ns.db, listed) then ns.SetSetting("alerts.glows.on", true) end
+    end
+
+    function ns.WriteSmartList()
+        if not ns.db or ns.db.smartListed == nil or not ns.SmartRotationInstalled() or not Warlock() then return end
+        local want = Core.SmartRotationRuns(ns.db)
+        if want == Listed() then
+            ns.db.smartListed = want
+        else
+            SetListed(want)
+        end
+    end
+
+    function ns.ResetSmartList()
+        if ns.SmartRotationInstalled() and Warlock() then SetListed(true) end
+    end
+
+    -- smart rotation ask if it should run
+    function NecrosisOG_UseSmartRotation(hadSettings)
+        if not ns.db then return nil end
+        local warlock = Warlock()
+        if warlock then ReadList() end
+        local use, switchedOff = Core.UseSmartRotation(ns.db, ns.Shared(), hadSettings)
+        if not warlock then return use end
+        if switchedOff then ns.Print(Text.SMART_ROTATION_OFF) end
+        ns.smartRotationAnswer = Core.SmartRotationRuns(ns.db)
+        ns.WriteSmartList()
+        return ns.smartRotationAnswer
+    end
+
+    function ns.SmartRotationLogin()
+        if not ns.db or not ns.SmartRotationInstalled() or not Warlock() then return end
+        local loaded = ns.Game.Plain(C_AddOns.IsAddOnLoaded, SMART) == true
+        if loaded and rawget(_G, "SmartRotation_AsksNecrosis") == true then return end
+        ReadList()
+        if loaded then
+            ns.smartRotationAnswer = true
+        elseif Listed() == false then
+            ns.smartRotationAnswer = false
+        end
+        ns.WriteSmartList()
+    end
+end
+
 function ns.Prefixed(message)
     return Core.Gradient(Text.CHAT_PREFIX, Core.GRADIENT_TITLE) .. " " .. message
 end
@@ -83,8 +154,11 @@ end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function(self, event, name)
-    if event == "ADDON_LOADED" and name == addonName then
+    if event == "PLAYER_LOGIN" and ns.SmartRotationLogin then
+        ns.SmartRotationLogin()
+    elseif event == "ADDON_LOADED" and name == addonName then
         self:UnregisterEvent("ADDON_LOADED")
         ns.newCharacter = Core.IsNewSettings(NecrosisOGDB)
         if ns.newCharacter then
@@ -243,6 +317,10 @@ function ns.OnSetting(prefix, fn)
     end
     settingListeners[#settingListeners + 1] = { prefix = prefix, fn = fn }
 end
+
+ns.OnSetting({ "useSmartRotation", "alerts.glows.on" }, function()
+    if ns.WriteSmartList then ns.WriteSmartList() end
+end)
 
 ns.OnSetting("sounds", function()
     if ns.Sounds and ns.Sounds.ApplyMutes then ns.Sounds.ApplyMutes() end

@@ -416,11 +416,34 @@ function Core.NewSettings()
     db.timers.trackOrder = copy(Core.FIRST_RUN.trackOrder)
     db.timers.wrackRan = false
     db.welcomed = false
+    if Core.FEATURES.smartRotation then db.useSmartRotation = true end
     return db
 end
 
 function Core.IsNewSettings(saved)
     return type(saved) ~= "table" or next(saved) == nil
+end
+
+function Core.UseSmartRotation(db, shared, hadSettings)
+    if shared.hadSmartRotation == nil then shared.hadSmartRotation = hadSettings == true end
+    if type(db.useSmartRotation) == "boolean" then return db.useSmartRotation, false end
+    db.useSmartRotation = shared.hadSmartRotation == true
+    return db.useSmartRotation, not db.useSmartRotation
+end
+
+function Core.ReadSmartList(db, listed)
+    local changed = db.smartListed ~= nil and db.smartListed ~= listed
+    if changed then
+        db.useSmartRotation = listed
+    elseif db.smartListed == nil and not listed then
+        db.useSmartRotation = false
+    end
+    db.smartListed = listed
+    return changed and listed and db.alerts.glows.on == false
+end
+
+function Core.SmartRotationRuns(db)
+    return db.useSmartRotation ~= false and db.alerts.glows.on ~= false
 end
 
 Core.MEDIA_PATH = "Interface\\AddOns\\Necrosis-OG\\Media\\"

@@ -142,6 +142,7 @@ local function Closed()
         returnToSettings = false
         ns.SettingsWindow.Open()
     end
+    ns.SettingsWindow.PromptSmartRotation()
 end
 
 local function LockOrUnlock()

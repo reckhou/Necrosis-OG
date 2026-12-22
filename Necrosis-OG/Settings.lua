@@ -663,9 +663,10 @@ local function GreyLabel(label, on)
 end
 
 local CONFIRM_TITLES = { positions = "SET_RESET_POSITIONS", settings = "SET_RESET_ALL", speech = "SET_SPEECH_RESTORE",
-    deleteSpeech = "SET_SPEECH_DELETE", language = "SET_LANGUAGE" }
+    deleteSpeech = "SET_SPEECH_DELETE", language = "SET_LANGUAGE", smartRotation = "SET_USE_SMART",
+    smartGlows = "SET_ACTION_BAR_GLOWS" }
 
-local CONFIRM_RELOADS = { settings = true, language = true }
+local CONFIRM_RELOADS = { settings = true, language = true, smartRotation = true, smartGlows = true }
 
 local confirmed, confirmBoxes = {}, {}
 
@@ -712,13 +713,56 @@ function Window.ConfirmBox(which) return confirmBoxes[which] end
 -- reset all setting after yes
 function Window.ConfirmReset()
     if InCombat() then return ns.Print(Text.RESET_IN_COMBAT) end
-    Confirm("settings", Text.SET_RESET_CONFIRM, Text.SET_RESET_YES, function() ns.Sphere.ResetAll() end)
+    Confirm("settings", Text.SET_RESET_CONFIRM, Text.SET_RESET_YES, function()
+        ns.Sphere.ResetAll()
+        if ns.ResetSmartList then ns.ResetSmartList() end
+    end)
 end
 
 function Window.ConfirmLanguage()
     if InCombat() then return ns.Print(Text.LANGUAGE_IN_COMBAT) end
     Confirm("language", Text.SET_LANGUAGE_RELOAD_CONFIRM, Text.SET_LANGUAGE_RELOAD_YES)
 end
+
+-- switch need reload, ask first
+function Window.ConfirmSmartRotation(on)
+    if InCombat() then return ns.Print(Text.SMART_ROTATION_IN_COMBAT) end
+    local glowsToo = on and ns.db.alerts.glows.on == false
+    local text = glowsToo and Text.SET_USE_SMART_GLOWS_CONFIRM
+        or on and Text.SET_USE_SMART_ON_CONFIRM or Text.SET_USE_SMART_OFF_CONFIRM
+    Confirm("smartRotation", text, Text.SET_LANGUAGE_RELOAD_YES, function()
+        ns.SetSetting("useSmartRotation", on)
+        if glowsToo then ns.SetSetting("alerts.glows.on", true) end
+    end)
+end
+
+local promptedFor
+
+-- ask reload once when glows change the answer
+local function PromptNow()
+    local answer = ns.smartRotationAnswer
+    if answer == nil then return end
+    local runs = Core.SmartRotationRuns(ns.db)
+    if runs == answer then
+        promptedFor = nil
+        return
+    end
+    if runs == promptedFor or ns.placing or (ns.Welcome and ns.Welcome.IsActive()) then return end
+    if UIParent and UIParent.IsShown and not UIParent:IsShown() then return end
+    promptedFor = runs
+    if InCombat() then return ns.Print(Text.SET_USE_SMART_PENDING) end
+    Confirm("smartGlows", runs and Text.SMART_GLOWS_ON_CONFIRM or Text.SMART_GLOWS_OFF_CONFIRM,
+        Text.SET_LANGUAGE_RELOAD_YES)
+    confirmBoxes.smartGlows.no:SetText(Text.SET_SMART_LATER)
+end
+
+function Window.PromptSmartRotation()
+    if C_Timer and C_Timer.After then C_Timer.After(0, PromptNow) else PromptNow() end
+end
+
+table.insert(ns.onPlacing, function(on)
+    if not on then Window.PromptSmartRotation() end
+end)
 
 function Window.ConfirmPositions()
     Confirm("positions", Text.SET_RESET_POSITIONS_CONFIRM, Text.SET_RESET_YES, function() ns.Sphere.ResetPositions() end)
@@ -1386,12 +1430,28 @@ local function ShowSmartLink()
     smartLink.box:HighlightText()
 end
 
+local function SmartRotationInstalled() return ns.SmartRotationInstalled ~= nil and ns.SmartRotationInstalled() end
+
+local function SmartRotationLoaded()
+    local isLoaded = C_AddOns and C_AddOns.IsAddOnLoaded
+    return type(isLoaded) == "function" and isLoaded("SmartRotation") == true
+end
+
+local function UsesSmartRotation() return SmartRotationInstalled() and Core.SmartRotationRuns(db()) end
+
+local function SmartRotationRunning() return SmartRotationLoaded() and ns.smartRotationAnswer ~= false end
+
 local DEBUFFS_PAGE_INDEX = 7
+local SWITCH_ROWS = 52
 
 local function RotationPage(page)
     local timers = function() return db().timers end
-    local helper = NewSection(page, Text.SET_BAR_HIGHLIGHT, RotationShown, SetRotation, 120)
-    InfoIcon(helper, helper.heading, Text.SET_BAR_HIGHLIGHT, function(tooltip)
+    local useBox = GreyedBy(Check(page, 0, -2, Text.SET_USE_SMART, UsesSmartRotation,
+        function(on) Window.ConfirmSmartRotation(on) end), SmartRotationInstalled)
+    local useNote = Label(page, "", 4, -30, "GameFontDisableSmall", false)
+    useNote:SetWidth(PAGE_WIDTH - 8)
+    local helper = NewSection(page, Text.SET_OWN_ROTATION, RotationShown, SetRotation, 120)
+    InfoIcon(helper, helper.heading, Text.SET_OWN_ROTATION, function(tooltip)
         ns.Tips.Line(tooltip, string.format(Text.TIP_ROTATION_ORDER,
             Core.TipHeading(Text.SET_TRACK) .. "|cffffffff",
             "|cffffff00" .. Text.SETTINGS_TAB_DEBUFFS .. "|r|cffffffff"))
@@ -1423,11 +1483,7 @@ local function RotationPage(page)
     promo:SetWidth(PAGE_WIDTH - 8)
     promo:SetJustifyH("LEFT")
     promo:SetTextColor(0x87 / 255, 0xff / 255, 0xb5 / 255)
-    -- is smart rotation addon loaded
-    local function SmartRotationInstalled()
-        local isLoaded = C_AddOns and C_AddOns.IsAddOnLoaded
-        return type(isLoaded) == "function" and isLoaded("SmartRotation") == true
-    end
+    promo:SetText(Text.SET_SMART_RECOMMEND)
     local function OpenSmartRotation()
         Window.Close()
         local open = rawget(_G, "SmartRotation_OpenSettings")
@@ -1443,7 +1499,7 @@ local function RotationPage(page)
     linkButton:SetText(Text.SET_SMART_LINK)
     if Window.FitButton then Window.FitButton(linkButton) end
     linkButton:SetScript("OnClick", function()
-        if SmartRotationInstalled() then
+        if SmartRotationRunning() then
             OpenSmartRotation()
         else
             ShowSmartLink()
@@ -1451,7 +1507,7 @@ local function RotationPage(page)
     end)
     ns.Sounds.Button(linkButton)
     local takeover = CreateFrame("Frame", nil, page)
-    takeover:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
+    takeover:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -SWITCH_ROWS)
     takeover:SetSize(PAGE_WIDTH, 60)
     Label(takeover, Text.SET_ROTATION_TAKEOVER_TITLE, 4, -8, "GameFontNormal")
     local takeoverBody = takeover:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -1463,15 +1519,25 @@ local function RotationPage(page)
         local inCharge = ns.SmartRotationInCharge ~= nil and ns.SmartRotationInCharge() == true
         takeover:SetShown(inCharge)
         helper:SetShown(not inCharge)
-        promo:SetText(inCharge and Text.SET_SMART_THANKS or Text.SET_SMART_PROMO)
-        linkButton:SetText(SmartRotationInstalled() and Text.SET_SMART_OPEN or Text.SET_SMART_LINK)
+        if ns.smartRotationAnswer ~= nil and ns.smartRotationAnswer ~= Core.SmartRotationRuns(db()) then
+            useNote:SetText(Text.SET_USE_SMART_PENDING)
+        elseif SmartRotationInstalled() and db().useSmartRotation ~= false and db().alerts.glows.on == false then
+            useNote:SetText(Text.SET_USE_SMART_GLOWS)
+        elseif SmartRotationLoaded() and UsesSmartRotation() and not inCharge then
+            useNote:SetText(Text.SET_USE_SMART_DISABLED)
+        else
+            useNote:SetText("")
+        end
+        promo:SetShown(not inCharge)
+        linkButton:SetText(SmartRotationRunning() and Text.SET_SMART_OPEN
+            or SmartRotationInstalled() and Text.SET_SMART_PAGE or Text.SET_SMART_LINK)
         if Window.FitButton then Window.FitButton(linkButton) end
     end }
     table.insert(ns.onSpellsChanged, function()
         wrackBox:Refresh()
         ns.Tips.Redraw(wrackInfo)
     end)
-    Collapsing(page, 0, { helper })
+    Collapsing(page, SWITCH_ROWS, { helper })
 end
 
 local ALERT_ROW = 26
@@ -2270,6 +2336,7 @@ local function Create()
         Window.MoveAside()
     end)
     frame:SetScript("OnHide", function()
+        Window.PromptSmartRotation()
         SyncPreview()
         if movedAside then
             movedAside = false
@@ -2474,6 +2541,10 @@ function Window.Command(message)
     end
     ns.Print(Text.UNKNOWN_COMMAND)
     PrintHelp()
+end
+
+if Core.FEATURES.smartRotation then
+    function NecrosisOG_OpenRotationSettings() Window.OpenTab("rotation") end
 end
 
 if type(SlashCmdList) == "table" then
