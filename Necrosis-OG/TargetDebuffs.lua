@@ -1766,3 +1766,30 @@ table.insert(ns.onSphere, function()
         C_Timer.After(4, function() Rebuild(); QueueKeybindRefresh() end)
     end
 end)
+
+local immuneTest = {
+    Lookup = function()
+        ns.ImmuneList.Init()
+        ns.ImmuneList.TargetChanged()
+        return ns.ImmuneList.Ask() == true
+    end,
+    Immune = function(report)
+        ns.ImmuneList.Init()
+        return ns.ImmuneList.Request(function(name)
+            local keys, family = Core.ImmuneKeys(nil, name), "probeTest"
+            Core.ImmuneSave(ns.Shared(), keys, family)
+            local known = Core.ImmuneKnown(ns.Shared(), keys)[family] == true
+            Core.ImmuneForget(ns.Shared(), keys, family)
+            report(name, known)
+        end) == true
+    end,
+}
+
+local immuneProbe = CreateFrame("Frame")
+immuneProbe:RegisterEvent("PLAYER_LOGIN")
+immuneProbe:SetScript("OnEvent", function(self)
+    self:UnregisterAllEvents()
+    if ns.ImmuneList and ns.Game.Plain(C_AddOns and C_AddOns.IsAddOnLoaded, "NOGProbe") then
+        _G.NecrosisOG_ImmuneTest = immuneTest
+    end
+end)

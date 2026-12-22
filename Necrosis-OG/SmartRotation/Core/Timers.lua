@@ -244,10 +244,12 @@ function Core.ImmuneLines(db)
 end
 
 Core.IMMUNE_WHISPER_PREFIX = "[Necrosis OG] Immunity recorded:"
+Core.IMMUNE_WHISPER_MARK = "Immunity recorded"
+Core.IMMUNE_WHISPER_TAG = "NOG"
 Core.IMMUNE_WHISPER_TTL = 600
 
 local function Pattern()
-    return "^" .. (Core.IMMUNE_WHISPER_PREFIX:gsub("%p", "%%%0")) .. " (.+) %(automatic, please ignore #(%d+)%)$"
+    return "^" .. (Core.IMMUNE_WHISPER_PREFIX:gsub("%p", "%%%0")) .. " (.+) %(automatic, please ignore " .. Core.IMMUNE_WHISPER_TAG .. "#(%d+)%)$"
 end
 
 local function PlainImmuneText(text)
@@ -255,11 +257,14 @@ local function PlainImmuneText(text)
 end
 
 function Core.FormatImmuneWhisper(token)
-    return Core.IMMUNE_WHISPER_PREFIX .. " %t (automatic, please ignore #" .. tostring(token) .. ")"
+    return Core.IMMUNE_WHISPER_PREFIX .. " %t (automatic, please ignore " .. Core.IMMUNE_WHISPER_TAG .. "#" .. tostring(token) .. ")"
 end
 
 function Core.IsImmuneWhisperText(text)
-    return type(text) == "string" and PlainImmuneText(text):find(Core.IMMUNE_WHISPER_PREFIX, 1, true) == 1
+    if type(text) ~= "string" then return false end
+    text = PlainImmuneText(text)
+    return text:find(Core.IMMUNE_WHISPER_MARK, 1, true) ~= nil
+        or text:find("%f[%w]" .. Core.IMMUNE_WHISPER_TAG .. "%s*#%s*%d") ~= nil
 end
 
 function Core.ParseImmuneWhisper(text)

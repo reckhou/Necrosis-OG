@@ -128,16 +128,25 @@ local function Apply(token, name, senderGuid)
     end
 end
 
-local function Learn()
-    if Plain(UnitExists, "target") ~= true or Plain(UnitCanAttack, "player", "target") ~= true then return end
-    if ImmuneList.TargetName() or type(wanted) ~= "function" or not wanted() then return end
-    if Now() - lastAsk < 1 then return end
+function ImmuneList.ChatHidden()
+    return C_ChatInfo ~= nil and type(C_ChatInfo.InChatMessagingLockdown) == "function"
+        and Plain(C_ChatInfo.InChatMessagingLockdown) == true
+end
+
+function ImmuneList.Ask()
+    if ImmuneList.ChatHidden() or Now() - lastAsk < 1 then return false end
     lastAsk = Now()
     local serial = targetSerial
-    ImmuneList.Request(function(name)
+    return ImmuneList.Request(function(name)
         if serial ~= targetSerial then return end
         for _, fn in ipairs(listeners) do fn(name) end
     end)
+end
+
+local function Learn()
+    if Plain(UnitExists, "target") ~= true or Plain(UnitCanAttack, "player", "target") ~= true then return end
+    if ImmuneList.TargetName() or type(wanted) ~= "function" or not wanted() then return end
+    ImmuneList.Ask()
 end
 
 function ImmuneList.Resolve()
@@ -172,7 +181,11 @@ local function QueueResolve()
 end
 
 function ImmuneList.Filter(_, _, text, sender, ...)
-    if type(text) ~= "string" or IsSecret(text) or not Core.IsImmuneWhisperText(text) then return false end
+    if not (type(text) == "string" and not IsSecret(text) and Core.IsImmuneWhisperText(text)) then
+        local lineId = select(9, ...)
+        if type(lineId) ~= "number" or IsSecret(lineId) then return false end
+        if not Core.IsImmuneWhisperText(Plain(C_ChatInfo and C_ChatInfo.GetChatLineText, lineId)) then return false end
+    end
     local guid = select(10, ...)
     local playerGuid = Plain(UnitGUID, "player")
     if type(guid) == "string" and not IsSecret(guid) and playerGuid and guid ~= playerGuid then return false end

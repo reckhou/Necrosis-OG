@@ -23,7 +23,7 @@ local _, ns = ...
 local Core = ns.Core
 
 ns.ReleaseNotes = {
-    version = "3.7.0",
+    version = "3.7.1",
     featureVersion = "3.7.0",
     intro = "NEWS_INTRO",
     fixes = {},

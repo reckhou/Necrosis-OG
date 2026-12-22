@@ -350,8 +350,11 @@ local function QueueWhisperResolve()
 end
 
 function Souls.FilterWhisperMessage(_, _, text, sender, ...)
-    if type(text) ~= "string" or IsSecret(text) then return false end
-    if not Core.IsSoulWhisperText(text) then return false end
+    if not (type(text) == "string" and not IsSecret(text) and Core.IsSoulWhisperText(text)) then
+        local lineId = select(9, ...)
+        if type(lineId) ~= "number" or IsSecret(lineId) then return false end
+        if not Core.IsSoulWhisperText(Plain(C_ChatInfo and C_ChatInfo.GetChatLineText, lineId)) then return false end
+    end
     local guid = select(10, ...)
     local playerGuid = Plain(UnitGUID, "player")
     if type(guid) == "string" and not IsSecret(guid) and playerGuid and guid ~= playerGuid then return false end

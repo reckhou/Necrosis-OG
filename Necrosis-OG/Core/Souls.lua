@@ -31,6 +31,8 @@ Core.SOUL_BOSS_TIMING_SHARD = 8
 Core.SOUL_BOSS_LATE_SHARD = 10
 Core.SOUL_BAG_DEBOUNCE = 0.1
 Core.SOUL_WHISPER_PREFIX = "[Necrosis OG] Soul recorded:"
+Core.SOUL_WHISPER_MARK = "Soul recorded"
+Core.SOUL_WHISPER_TAG = "NOG"
 Core.SOUL_WHISPER_TTL = 600
 Core.SOUL_PITY_CAPS = { green = 11, yellow = 11, orange = 6, red = 3, skull = 3 }
 Core.SOUL_PVP_PITY_CAPS = { yellow = 13, orange = 4, red = 3, skull = 2 }
@@ -797,19 +799,21 @@ function Core.StripRaidMarkers(value)
     end
 end
 
-local SOUL_PATTERN = "^" .. (Core.SOUL_WHISPER_PREFIX:gsub("%p", "%%%0")) .. " (.+) %(automatic, please ignore #(%d+)%)$"
+local SOUL_PATTERN = "^" .. (Core.SOUL_WHISPER_PREFIX:gsub("%p", "%%%0")) .. " (.+) %(automatic, please ignore " .. Core.SOUL_WHISPER_TAG .. "#(%d+)%)$"
 
 local function PlainSoulText(text)
     return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:|]*:", ""):gsub("|r", ""))
 end
 
 function Core.FormatSoulWhisper(token)
-    return Core.SOUL_WHISPER_PREFIX .. " %t (automatic, please ignore #" .. tostring(token) .. ")"
+    return Core.SOUL_WHISPER_PREFIX .. " %t (automatic, please ignore " .. Core.SOUL_WHISPER_TAG .. "#" .. tostring(token) .. ")"
 end
 
 function Core.IsSoulWhisperText(text)
     if type(text) ~= "string" then return false end
-    return PlainSoulText(text):find(Core.SOUL_WHISPER_PREFIX, 1, true) == 1
+    text = PlainSoulText(text)
+    return text:find(Core.SOUL_WHISPER_MARK, 1, true) ~= nil
+        or text:find("%f[%w]" .. Core.SOUL_WHISPER_TAG .. "%s*#%s*%d") ~= nil
 end
 
 function Core.ParseSoulWhisper(text)
