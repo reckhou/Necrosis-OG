@@ -105,7 +105,8 @@ end
 
 local hasMainHand = false
 
-local otherEnchant = false
+local oilOn = false
+local oilEnding = nil
 local applied = nil
 local APPLIED_SECONDS = 20
 
@@ -123,7 +124,7 @@ end
 local function ReadEquipped()
     local found = {}
     enchantSpan = {}
-    otherEnchant = false
+    oilOn, oilEnding = false, nil
     hasMainHand = type(Plain(GetInventoryItemID, "player", Core.MAIN_HAND_SLOT)) == "number"
     local imbue, temp = ReadEnchant("MainHand", 0)
     if applied then
@@ -131,19 +132,16 @@ local function ReadEquipped()
         elseif temp then LearnEnchant(temp.id)
         elseif GetTime() - applied.at > APPLIED_SECONDS then applied = nil end
     end
-    local stone, left = imbue, imbue and imbue.left
-    if imbue then
-        otherEnchant = temp ~= nil
-    elseif temp then
-        local owner = Core.EnchantOwner(temp.id, ns.db.buttons.stoneEnchants)
-        otherEnchant = owner == "other"
-        stone, left = not otherEnchant and temp or nil, temp.left
+    local stone, oil = Core.StoneAndOil(imbue, temp, ns.db.buttons.stoneEnchants)
+    if oil then
+        oilOn = true
+        if oil.left then oilEnding = GetTime() + oil.left end
     end
     if stone then
         local kind = AttributedKind()
         found[kind] = true
-        if left then
-            local start, length, ending = Core.EnchantSpan(left, GetTime())
+        if stone.left then
+            local start, length, ending = Core.EnchantSpan(stone.left, GetTime())
             enchantSpan[kind] = { start = start, length = length, ending = ending }
         end
     end
@@ -175,7 +173,18 @@ end
 function Stones.State() return held, equipped end
 
 function Stones.HasMainHandWeapon() return hasMainHand end
-function Stones.MainHandEnchanted() return equipped.firestone == true or equipped.spellstone == true or otherEnchant end
+
+function Stones.StoneOnWeapon() return equipped.firestone == true or equipped.spellstone == true end
+function Stones.OilOnWeapon() return oilOn end
+function Stones.OilEnding() return oilEnding end
+function Stones.MainHandEnchanted() return Stones.StoneOnWeapon() or oilOn end
+
+function Stones.BestOil()
+    return Core.BestOil(Plain(UnitLevel, "player"), function(item)
+        local count = Plain(C_Item and C_Item.GetItemCount, item)
+        return type(count) == "number" and count > 0
+    end)
+end
 
 function Stones.WeaponKind(isKnown)
     local function Learned(kind) return Core.HighestKnown(Core.SPELLS[STONES[kind].create], isKnown) ~= nil end
@@ -189,9 +198,11 @@ end
 function Stones.NoteApplied(kind)
     if STONES[kind] and STONES[kind].onWeapon then
         ns.db.buttons.weaponStone = kind
-        local imbue, temp = ReadEnchant("MainHand", 0)
-        local before = temp and temp.id
-        applied = { kind = kind, before = before or 0, at = GetTime() }
+        applied = nil
+        if kind == "firestone" then
+            local _, temp = ReadEnchant("MainHand", 0)
+            applied = { kind = kind, before = temp and temp.id or 0, at = GetTime() }
+        end
     end
 end
 

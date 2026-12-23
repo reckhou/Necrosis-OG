@@ -57,7 +57,8 @@ local function Breakpoint(rule)
     return copy
 end
 
-local RULES = { timer = Core.TIMER_TEXT_RULES, cooldown = Core.COOLDOWN_TEXT_RULES, aura = Core.AURA_TEXT_RULES }
+local RULES = { timer = Core.TIMER_TEXT_RULES, cooldown = Core.COOLDOWN_TEXT_RULES, aura = Core.AURA_TEXT_RULES,
+    warn = Core.WARN_TEXT_RULES }
 
 local BAR_RULES = { timerBar = Core.TIMER_BAR_TEXT_RULES, auraBar = Core.AURA_BAR_TEXT_RULES }
 RULES.timerBar, RULES.auraBar = RULES.timer, RULES.aura

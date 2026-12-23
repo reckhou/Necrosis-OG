@@ -29,6 +29,7 @@ ns.Controls = Controls
 local NAMES = { armour = "NecrosisOGArmourButton", healthstone = "NecrosisOGHealthstoneAlertButton",
     soulLink = "NecrosisOGSoulLinkAlertButton", demon = "NecrosisOGDemonAlertButton",
     sacrifice = "NecrosisOGSacrificeAlertButton", weaponStone = "NecrosisOGWeaponStoneAlertButton",
+    weaponOil = "NecrosisOGWizardOilAlertButton",
     soulstone = "NecrosisOGSoulstoneAlertButton", shards = "NecrosisOGShardsAlertButton",
     unendingBreath = "NecrosisOGBreathAlertButton",
     food = "NecrosisOGFoodAlertButton", flask = "NecrosisOGFlaskAlertButton", elixir = "NecrosisOGElixirAlertButton",
@@ -38,7 +39,7 @@ local TITLES = { healthstone = "TIP_ALERT_HEALTHSTONE_TITLE", soulstone = "TIP_A
     demon = "TIP_DEMONS_TITLE" }
 local TIPS = { armour = "TIP_ALERT_NOT_ON", healthstone = "TIP_ALERT_HEALTHSTONE", soulLink = "TIP_ALERT_NOT_ON",
     demon = "TIP_ALERT_DEMON", sacrifice = "TIP_ALERT_NOT_ON", weaponStone = "TIP_ALERT_WEAPON_STONE",
-    soulstone = "TIP_ALERT_SOULSTONE", shards = "TIP_ALERT_SHARDS", unendingBreath = "TIP_ALERT_BREATH",
+    weaponOil = "TIP_ALERT_OIL", soulstone = "TIP_ALERT_SOULSTONE", shards = "TIP_ALERT_SHARDS", unendingBreath = "TIP_ALERT_BREATH",
     food = "TIP_ALERT_NOT_ON", flask = "TIP_ALERT_NOT_ON", elixir = "TIP_ALERT_NOT_ON", detectInvisibility = "TIP_ALERT_NOT_ON" }
 local CLICKS = { armour = "ACT_CAST", healthstone = "ACT_CREATE", soulLink = "ACT_CAST",
     sacrifice = "ACT_CAST", soulstone = "ACT_USE_FRIEND", unendingBreath = "ACT_CAST_SELF",
@@ -84,7 +85,54 @@ local function ReminderTitle(key, button)
         or SpellName(Core.SPELLS[def.spells[#def.spells]][1]) or ""
 end
 
-local UpdateShown
+local UpdateShown, ArmUse, ReadTracked
+
+local nameAwaited = {}
+
+local function ItemName(item, button)
+    if not (item and C_Item) then return nil end
+    local name = Plain(C_Item.GetItemNameByID, item)
+    if not name then
+        nameAwaited[item] = button
+        C_Item.RequestLoadItemDataByID(item)
+    end
+    return name
+end
+
+local test
+local TEST_SECONDS = 3600
+
+local function ItemBuff(item)
+    for kind, groups in pairs(Core.TRACKED) do
+        for _, group in ipairs(groups) do
+            for _, entry in ipairs(group.items) do
+                if entry.item == item then return entry.buff, kind end
+            end
+        end
+    end
+    return Core.WELL_FED_AURAS[1], "food"
+end
+
+local function FakeBuff(buff, seconds)
+    test.buffs[buff] = seconds and GetTime() + seconds or nil
+    for i = #test.given, 1, -1 do
+        if test.given[i] == buff then table.remove(test.given, i) end
+    end
+    if seconds then
+        table.insert(test.given, buff)
+        C_Timer.After(seconds + 0.1, function() UpdateShown() end)
+    end
+end
+
+local function TestDrink(item)
+    local buff, kind = ItemBuff(item)
+    if kind == "flask" then
+        for _, id in ipairs(Core.FLASK_AURAS) do FakeBuff(id, nil) end
+    end
+    FakeBuff(buff, TEST_SECONDS)
+    UpdateShown()
+end
+
 local dismissedUntil = {}
 
 local function DismissClick(mouse)
@@ -111,7 +159,16 @@ local function Tooltip(tooltip, key, button)
     elseif button.warning then
         Tips.Line(tooltip, string.format(Text.TIP_ALERT_EXPIRING, Core.UsualWarnWindow(key)))
     else
-        Tips.Line(tooltip, key == "demon" and button.guiding and Text.TIP_GUIDED_DEMON or Text[TIPS[key]])
+        local use = Core.CONTROL_BUTTONS[key].use
+        local missing = { food = Text.TIP_ALERT_FOOD, flask = Text.TIP_ALERT_FLASK, elixir = Text.TIP_ALERT_ELIXIR }
+        local line = key == "demon" and button.guiding and Text.TIP_GUIDED_DEMON or missing[use] or Text[TIPS[key]]
+        if use == "food" then line = string.format(line, Core.CONTROL_BUTTONS[key].minPoints) end
+        if use == "elixir" then
+            local names = {}
+            for _, wanted in ipairs(ReadTracked(Core.CONTROL_BUTTONS[key]).missing) do names[#names + 1] = Text[wanted.label] end
+            if #names > 0 then line = string.format(Text.TIP_ALERT_MISSING, table.concat(names, ", ")) end
+        end
+        Tips.Line(tooltip, line)
     end
     if Core.CONTROL_BUTTONS[key].noClick then
         Tips.Click(tooltip, "ctrlRight", string.format(Text.ACT_REMINDER_DISMISS, Core.REMINDER_DISMISS_SECONDS / 60))
@@ -133,12 +190,22 @@ local function Tooltip(tooltip, key, button)
     elseif key == "weaponStone" then
         Tips.Click(tooltip, "any", StoneActionText(button.stoneKind, button.useKind))
         Tips.Click(tooltip, "shift", StoneActionText(button.shiftKind, button.shiftUse))
+    elseif key == "weaponOil" then
+        if button.oilItem then
+            local name = ItemName(button.oilItem, button) or Text.SET_ALERT_OIL
+            Tips.Click(tooltip, "any", string.format(Text.ACT_APPLY_STONE, name))
+        end
     elseif key == "soulstone" and ns.SoulstoneShortcut
         and ns.SoulstoneShortcut.Listing(button:GetAttribute("ssShortcut")) then
         Tips.Click(tooltip, "left", Text.ACT_SOULSTONE_TARGET)
         if not Core.FEATURES.soulstoneDirectCast then Tips.Click(tooltip, "right", Text.ACT_CREATE) end
     elseif key == "soulstone" then
         Tips.Click(tooltip, "any", (button.useKind or Core.FEATURES.soulstoneDirectCast) and Text.ACT_USE_FRIEND or Text.ACT_CREATE)
+    elseif Core.CONTROL_BUTTONS[key].use then
+        if button.useItem then
+            local name = ItemName(button.useItem, button) or ReminderTitle(key, button)
+            Tips.Click(tooltip, "shift", string.format(Text.ACT_USE_ITEM, name))
+        end
     elseif key == "shards" then
         local name = SpellName(button.spellID) or SpellName(Core.SPELLS.drainSoul[1]) or "?"
         Tips.Click(tooltip, "any", string.format(Text.ACT_CAST_RANK1, name))
@@ -147,6 +214,20 @@ local function Tooltip(tooltip, key, button)
     end
     if key ~= "demon" and not Core.CONTROL_BUTTONS[key].alwaysShow then
         Tips.Click(tooltip, "ctrlRight", string.format(Text.ACT_REMINDER_DISMISS, Core.REMINDER_DISMISS_SECONDS / 60))
+    end
+    if key == "weaponOil" then
+        if not button.oilItem then Tips.Note(tooltip, Text.NO_WIZARD_OIL) end
+        Tips.Note(tooltip, Text.REMINDER_RAID_ONLY_NOTE)
+    end
+    local use = Core.CONTROL_BUTTONS[key].use
+    if use then
+        if not button.useItem then
+            local wanted = ItemName(button.wantedItem, button)
+            local food = use == "food" and string.format(Text.NO_FOOD, Core.CONTROL_BUTTONS[key].minPoints) or nil
+            local general = { food = food, flask = Text.NO_FLASK, elixir = Text.NO_ELIXIR }
+            Tips.Note(tooltip, wanted and string.format(Text.NO_ITEM, wanted) or general[use])
+        end
+        Tips.Note(tooltip, Text.REMINDER_RAID_ONLY_NOTE)
     end
 end
 
@@ -188,6 +269,7 @@ local function Create(key, header)
         if DismissClick(mouse) then
             if not def.alwaysShow then Dismiss(key, self) end
         else
+            if test and def.use and self.useItem and IsShiftKeyDown() then TestDrink(self.useItem) end
             Buttons.PostClick(self, mouse)
         end
     end)
@@ -202,12 +284,13 @@ local function Create(key, header)
     end
     Bars.SetRing(item, def.ring or (def.gameIcon and def.spells[1]) or def.art)
     button.tooltip = function(tooltip) Tooltip(tooltip, key, button) end
+    local over = item.face.ringFx.frame
     if def.warn then
-        local text = ns.Durations.NewTimeText(item.face, nil, ns.Durations.TimeFont(Core.ALERT_TIME_SIZE))
-        button.warnTime = { text = text, span = ns.Durations.New(), binding = ns.Durations.Text(text, "aura", "") }
+        local text = ns.Durations.NewTimeText(item.face, over, ns.Durations.TimeFont(Core.ALERT_TIME_SIZE))
+        button.warnTime = { text = text, span = ns.Durations.New(), binding = ns.Durations.Text(text, "warn", "") }
         ns.Durations.ColourText(button.warnTime.binding, Core.TimeFlashPoints(Core.UsualWarnWindow(key)))
     elseif def.missing == "shards" then
-        button.countText = ns.Durations.NewTimeText(item.face, nil, ns.Durations.TimeFont(Core.ALERT_TIME_SIZE))
+        button.countText = ns.Durations.NewTimeText(item.face, over, ns.Durations.TimeFont(Core.ALERT_TIME_SIZE))
         button.countText:SetTextColor(Core.TitleColourAt(0))
     end
     if def.missing == "soulstoneReady" then
@@ -314,20 +397,54 @@ local function FindFoodAura()
     return nil
 end
 
-local function BuffOn(def)
-    if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then return nil end
-    local restricted = false
-    for _, id in ipairs(AuraIds(def)) do
-        if AuraRestricted(id) then
-            restricted = true
-        else
-            local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
-            if not ok or IsSecret(aura) then return nil end
-            if type(aura) == "table" then return true, id end
-        end
+local function PlayerAura(id, fake)
+    if fake then
+        local ending = fake[id]
+        if ending and ending > GetTime() then return { expirationTime = ending } end
+        return false
     end
-    if restricted then return nil end
-    if def == Core.CONTROL_BUTTONS.food then
+    if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) or AuraRestricted(id) then return nil end
+    local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
+    if not ok or IsSecret(aura) then return nil end
+    return type(aura) == "table" and aura or false
+end
+
+local function CountedAura(def, id, fake)
+    local aura = PlayerAura(id, fake)
+    if not (aura and def.minPoints and not fake) then return aura end
+    local ok, points = pcall(function()
+        local list = {}
+        for _, value in ipairs(aura.points or {}) do list[#list + 1] = Plain(function() return value end) end
+        list[#list + 1] = Plain(function() return aura.applications end)
+        return list
+    end)
+    if ok and not Core.StrongEnough(points, def.minPoints) then return false end
+    return aura
+end
+
+local function FakeFor(def) return def.use and test and test.buffs or nil end
+
+function ReadTracked(def)
+    local fake = FakeFor(def)
+    return Core.ReadTracked(Core.TRACKED[def.use], Saved(def.use).track, function(id)
+        local aura = PlayerAura(id, fake)
+        if not aura then return aura end
+        local ending = Plain(function() return aura.expirationTime end)
+        return type(ending) == "number" and ending or 0
+    end)
+end
+
+local function BuffOn(def)
+    local fake = FakeFor(def)
+    if not fake and not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then return nil end
+    local hidden = false
+    for _, id in ipairs(AuraIds(def)) do
+        local aura = CountedAura(def, id, fake)
+        if aura then return true, id end
+        if aura == nil then hidden = true end
+    end
+    if hidden then return nil end
+    if def == Core.CONTROL_BUTTONS.food and not fake then
         local found, secret = FindFoodAura()
         if secret then return nil end
         if found then return true, Plain(function() return found.spellId end) or AuraIds(def)[1] end
@@ -626,23 +743,29 @@ local warnSources = {}
 local seen = {}
 
 local function AuraEnd(def)
-    if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then return nil end
-    local restricted = false
+    if Core.TRACKED[def.use] then
+        local state = ReadTracked(def)
+        if state.hidden then return nil end
+        if state.ending then return true, state.ending, "aura" end
+        return false
+    end
+    local fake = FakeFor(def)
+    if not fake and not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then return nil end
+    local hidden = false
+    local earliest
     for _, id in ipairs(AuraIds(def)) do
-        if AuraRestricted(id) then
-            restricted = true
-        else
-            local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
-            if not ok or IsSecret(aura) then return nil end
-            if type(aura) == "table" then
-                local ending = Plain(function() return aura.expirationTime end)
-                if type(ending) == "number" and ending > 0 then return true, ending, "aura" end
-                return false
-            end
+        local aura = CountedAura(def, id, fake)
+        if aura == nil then
+            hidden = true
+        elseif aura then
+            local ending = Plain(function() return aura.expirationTime end)
+            if type(ending) ~= "number" or ending <= 0 then return false end
+            if not earliest or ending < earliest then earliest = ending end
         end
     end
-    if restricted then return nil end
-    if def == Core.CONTROL_BUTTONS.food then
+    if hidden then return nil end
+    if earliest then return true, earliest, "aura" end
+    if def == Core.CONTROL_BUTTONS.food and not fake then
         local found, secret = FindFoodAura()
         if secret then return nil end
         if found then
@@ -661,6 +784,9 @@ local function ReadEnd(key, def)
             local start, length = ns.Stones.EnchantSpan(kind)
             if start and length then ending = start + length end
         end
+        return ending ~= nil, ending, "enchant"
+    elseif def.missing == "oil" then
+        local ending = ns.Stones.OilEnding()
         return ending ~= nil, ending, "enchant"
     end
     local on, ending, source = AuraEnd(def)
@@ -693,6 +819,7 @@ function SeenMissing(key, on)
 end
 
 local function InstanceType()
+    if test then return "raid" end
     if ns.debugGroup then return ns.debugGroup.raid and "raid" or "party" end
     local ok, _, kind = pcall(IsInInstance)
     if not ok or IsSecret(kind) then return nil end
@@ -767,7 +894,10 @@ local function Missing(key, soulstoneReady)
         return held[def.stone] == nil
     elseif def.missing == "enchant" then
         if not ns.Stones.HasMainHandWeapon() then return false end
-        return not ns.Stones.MainHandEnchanted()
+        return not ns.Stones.StoneOnWeapon()
+    elseif def.missing == "oil" then
+        if not ns.Stones.HasMainHandWeapon() then return false end
+        return not ns.Stones.OilOnWeapon()
     elseif def.missing == "demon" then
         return DemonMissing()
     end
@@ -790,6 +920,12 @@ local function Missing(key, soulstoneReady)
         elseif not PactLearned() then
             return false
         end
+    end
+    if Core.TRACKED[def.use] then
+        local state = ReadTracked(def)
+        if #state.missing > 0 then return true end
+        if state.hidden then return nil end
+        return false
     end
     local on = BuffOn(def)
     if on == nil then return nil end
@@ -1000,6 +1136,7 @@ function UpdateShown()
             button.item.wanted = want
             button.item.checkOnly = button.checkOnly
         end
+        if def.use and want and not combat then ArmUse(button, def) end
         button.faded = not want
         button:SetAlpha(want and 1 or 0)
     end
@@ -1031,7 +1168,43 @@ function UpdateShown()
     end
 end
 
+local function CanUse(item)
+    if test then return test.bags end
+    local count = Plain(C_Item and C_Item.GetItemCount, item)
+    if type(count) ~= "number" or count <= 0 then return false end
+    local ok, _, _, _, _, needed = pcall(C_Item.GetItemInfo, item)
+    local level = Plain(UnitLevel, "player")
+    if not ok or IsSecret(needed) or type(needed) ~= "number" or type(level) ~= "number" then return true end
+    return level >= needed
+end
+
+function ArmUse(button, def)
+    local item, wanted
+    if Core.TRACKED[def.use] then
+        item, wanted = Core.PickTracked(ReadTracked(def), CanUse)
+    else
+        item = Core.PickConsumable(Core.CONSUMABLES[def.use], CanUse)
+    end
+    button.useItem, button.wantedItem = item, wanted
+    local shown = item or wanted
+    local icon = shown and C_Item and Plain(C_Item.GetItemIconByID, shown) or Plain(C_Spell.GetSpellTexture, def.icon)
+    button.item.face.icon:SetTexture(icon)
+    button.item.face.icon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
+    button.item.face.icon:SetDesaturated(not item and not ns.demo)
+    local armed = not test and item or false
+    if button.armedItem ~= armed then
+        button.armedItem = armed
+        local macro = armed and Core.UseMacro({ armed }) or false
+        local kind = armed and "macro" or false
+        Buttons.SetActions(button, { ["shift-type1"] = kind, ["shift-macrotext1"] = macro, ["shift-type2"] = kind,
+            ["shift-macrotext2"] = macro })
+    end
+    ItemName(shown, button)
+    Tips.Redraw(button)
+end
+
 local armedHeld = {}
+local armedOil
 
 local function ChooseSpell(def)
     if def.missing == "enchant" then
@@ -1064,6 +1237,13 @@ end
 
 local function ActionsFor(button, def, id)
     button.useKind = nil
+    if def.missing == "oil" then
+        local oil = ns.Stones.BestOil()
+        armedOil, button.oilItem = oil, oil
+        local macro = oil and (Core.UseMacro({ oil }) .. "\n/use " .. Core.MAIN_HAND_SLOT) or false
+        return { type1 = oil and "macro" or false, macrotext1 = macro, spell1 = false, type2 = false,
+            macrotext2 = false }
+    end
     if def.missing == "soulstoneReady" then
         armedHeld.soulstone = ns.Stones.HasSoulstone()
         if id then
@@ -1087,7 +1267,7 @@ local function ActionsFor(button, def, id)
         return Buttons.SummonActions(button, { type1 = false, spell1 = false, macrotext1 = false },
             Core.DemonAgainMacro(dominationName, demonName), Core.DemonAgainMacro(dominationName, demonName, true))
     end
-    if def.noClick then
+    if def.noClick or def.use then
         return { type1 = false, spell1 = false, macrotext1 = false, type2 = false, macrotext2 = false }
     end
     local actions = Buttons.CastActions(id)
@@ -1208,6 +1388,11 @@ local function Refresh()
         elseif def.missing == "enchant" then
             WeaponStonePicture(button)
             Tips.Redraw(button)
+        elseif def.missing == "oil" then
+            item.face.icon:SetTexture(C_Item and Plain(C_Item.GetItemIconByID, button.oilItem or def.iconItem))
+            item.face.icon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
+        elseif def.use then
+            ArmUse(button, def)
         elseif def.missing == "shards" then
             item.face.icon:SetTexture(Core.SOUL_SHARD_ICON)
             item.face.icon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
@@ -1216,11 +1401,14 @@ local function Refresh()
             item.face.icon:SetTexture(Plain(C_Spell.GetSpellTexture, def.icon or id or fallbackId))
             item.face.icon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
         end
-        item.face.icon:SetDesaturated(id == nil and not def.noClick and not ns.demo)
+        if not def.use then
+            local usable = id ~= nil or def.noClick == true or button.oilItem ~= nil
+            item.face.icon:SetDesaturated(not usable and not ns.demo)
+        end
         if def.missing == "demon" then ShadeDemonReminder() end
         local required = not def.requires or Core.HighestKnown(Core.SPELLS[def.requires], Buttons.IsKnown) ~= nil
         if key == "sacrifice" and (not IS_RETAIL_SACRIFICE or Preferred("preferred")) then required = true end
-        local available = id ~= nil or def.noClick == true
+        local available = id ~= nil or def.noClick == true or def.use ~= nil or def.missing == "oil"
             or (key == "demon" and Core.PickSpell(def.spells, Buttons.IsKnown) ~= nil)
         button.ready = saved.on ~= false and ns.db.reminderBar.on ~= false
             and (ns.placing == true or (dismissedUntil[key] or 0) <= now)
@@ -1258,6 +1446,7 @@ Buttons.OnCreate(function(_, header)
     events:RegisterEvent("PLAYER_REGEN_DISABLED")
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
     events:RegisterEvent("MODIFIER_STATE_CHANGED")
+    events:RegisterEvent("ITEM_DATA_LOAD_RESULT")
     events:RegisterEvent("READY_CHECK")
     events:RegisterEvent("READY_CHECK_FINISHED")
     events:RegisterEvent("GROUP_LEFT")
@@ -1272,7 +1461,15 @@ Buttons.OnCreate(function(_, header)
         "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD" }) do
         events:RegisterEvent(event)
     end
-    events:SetScript("OnEvent", function(_, event, _, secondsLeft, spellID)
+    events:SetScript("OnEvent", function(_, event, first, secondsLeft, spellID)
+        if event == "ITEM_DATA_LOAD_RESULT" then
+            local button = nameAwaited[first]
+            if button then
+                nameAwaited[first] = nil
+                if secondsLeft == true then Tips.Redraw(button) end
+            end
+            return
+        end
         if event == "SPELL_UPDATE_USABLE" then
             ShadeDemonReminder()
             return
@@ -1289,6 +1486,7 @@ Buttons.OnCreate(function(_, header)
             readyCheckUntil = nil
         elseif event == "PLAYER_REGEN_DISABLED" then
             inCombat = true
+            test = nil
             readyCheckUntil = nil
             bar.laidOutFor = nil
         elseif event == "PLAYER_REGEN_ENABLED" then
@@ -1329,6 +1527,7 @@ Buttons.OnCreate(function(_, header)
                 if armedHeld[kind] ~= present then Buttons.Refresh() break end
             end
         end
+        if armedOil ~= ns.Stones.BestOil() then Buttons.Refresh() end
         UpdateShown()
     end)
     table.insert(ns.onPlacing, function() Buttons.Refresh() end)
@@ -1368,3 +1567,58 @@ Controls.Refresh = function() Refresh() end
 Controls.Button = function(key) return buttons[key] end
 Controls.Bar = function() return bar end
 Controls.Breath = function() return breath end
+
+local testHook = {
+    Start = function()
+        if InCombat() then return false end
+        test = test or { buffs = {}, given = {}, bags = true }
+        UpdateShown()
+        return true
+    end,
+    Stop = function()
+        test = nil
+        UpdateShown()
+    end,
+    GiveAll = function()
+        if not test then return 0 end
+        for _, kind in ipairs({ "elixir", "flask" }) do
+            local state = Core.ReadTracked(Core.TRACKED[kind], Saved(kind).track, function() return false end)
+            for _, wanted in ipairs(state.missing) do FakeBuff(wanted[1].buff, TEST_SECONDS) end
+        end
+        FakeBuff(Core.WELL_FED_AURAS[1], TEST_SECONDS)
+        UpdateShown()
+        return #test.given
+    end,
+    RunOut = function(seconds)
+        local buff = test and test.given[1]
+        if not buff then return nil end
+        FakeBuff(buff, seconds)
+        UpdateShown()
+        return buff
+    end,
+    Take = function()
+        local buff = test and test.given[1]
+        if not buff then return nil end
+        FakeBuff(buff, nil)
+        UpdateShown()
+        return buff
+    end,
+    TakeAll = function()
+        if not test then return end
+        test.buffs, test.given = {}, {}
+        UpdateShown()
+    end,
+    Bags = function()
+        if not test then return nil end
+        test.bags = not test.bags
+        UpdateShown()
+        return test.bags
+    end,
+}
+
+local probe = CreateFrame("Frame")
+probe:RegisterEvent("PLAYER_LOGIN")
+probe:SetScript("OnEvent", function(self)
+    self:UnregisterAllEvents()
+    if Plain(C_AddOns and C_AddOns.IsAddOnLoaded, "NOGProbe") then _G.NecrosisOG_ReminderTest = testHook end
+end)

@@ -608,7 +608,7 @@ local function SetStoneActions(kind)
     elseif STONES[kind].onWeapon then
         actions["shift-type1"], actions["shift-macrotext1"] = actions.type1, actions.macrotext1
         actions["shift-type2"], actions["shift-spell2"] = actions.type2, actions.spell2
-        actions.askReplace = (not ns.db.buttons.skipReplaceEnchant and held[kind] ~= nil and Stones.MainHandEnchanted()) or false
+        actions.askReplace = (not ns.db.buttons.skipReplaceEnchant and held[kind] ~= nil and Stones.StoneOnWeapon()) or false
         Buttons.SetActions(Buttons.replaceButtons[kind], { type1 = actions.type1, macrotext1 = actions.macrotext1 })
     elseif kind == "soulstone" then
         local ritual = Core.HighestKnown(Core.SPELLS.ritualOfSummoning, Buttons.IsKnown)
@@ -751,6 +751,7 @@ local function CreateStoneButton(kind)
     end
     button.cooldown = Durations.NewSwipe(button, { level = 4 })
     button.timeText, button.timeOverlay = Durations.NewTimeText(button, button.cooldown)
+    button.timeOverlay:SetFrameLevel(button:GetFrameLevel() + 7)
     button.span = Durations.New()
     button.binding = Durations.Text(button.timeText, "cooldown", "")
     if kind == "soulstone" and ns.SummonQueue then

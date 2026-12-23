@@ -94,12 +94,8 @@ end
 
 Core.MENU_DIRECTIONS = { "up", "down", "left", "right" }
 Core.MENU_DEFAULT_DIRECTION = { demons = "up", utility = "up", curses = "up" }
-
-local UPSTREAM_DIRECTION = { demons = "up", utility = "left", curses = "right" }
 local DIRECTION_STEPS = { up = { 0, 1 }, down = { 0, -1 }, left = { -1, 0 }, right = { 1, 0 } }
 Core.MENU_FIRST_DISTANCE = 36
-
-Core.DEMONS_CALIBRATION = { x = -53, y = -5 }
 
 function Core.MenuDirection(menu, direction)
     if DIRECTION_STEPS[direction] then return direction end
@@ -109,11 +105,6 @@ end
 function Core.MenuOffset(menu, i, direction)
     direction = Core.MenuDirection(menu, direction)
     local step = (i - 1) * Core.MENU_ITEM_STEP
-    if direction == UPSTREAM_DIRECTION[menu] then
-        if menu == "demons" then return 55 + Core.DEMONS_CALIBRATION.x, 43 + Core.DEMONS_CALIBRATION.y + step end
-        if menu == "curses" then return 33 + step, 32 end
-        return -24 - step, 30
-    end
     local d = DIRECTION_STEPS[direction]
     local distance = Core.MENU_FIRST_DISTANCE + step
     return d[1] * distance, d[2] * distance
@@ -334,10 +325,11 @@ function Core.WeaponEnchants(enchants)
     return imbue, temp
 end
 
-function Core.EnchantOwner(id, learned)
-    if type(id) ~= "number" or type(learned) ~= "table" or next(learned) == nil then return nil end
-    if learned[id] then return learned[id] end
-    return "other"
+function Core.StoneAndOil(imbue, temp, learned)
+    if temp and temp.id and type(learned) == "table" and learned[temp.id] == "firestone" then
+        return imbue or temp, nil
+    end
+    return imbue, temp
 end
 
 Core.ENCHANT_LENGTH = 7200
@@ -396,6 +388,11 @@ end
 
 Core.AURA_BAR_TEXT_RULES = Core.WithTenths(Core.AURA_TEXT_RULES)
 
+Core.WARN_TEXT_RULES = {
+    { threshold = 0, step = 1, rounding = "Down", format = "%d" },
+    { threshold = 60, format = "%dm", components = { { div = 60, step = 1, rounding = "Down" } } },
+}
+
 Core.COOLDOWN_TEXT_RULES = {
     { threshold = 0, step = 1, rounding = "Up", format = "%d" },
     { threshold = 60, format = "%dm", components = { { div = 60, step = 1, rounding = "Down" } } },
@@ -404,7 +401,7 @@ Core.COOLDOWN_TEXT_RULES = {
 
 local UNIT_RULES = {
     { Core.AURA_TEXT_RULES[2], "min" }, { Core.AURA_TEXT_RULES[3], "hour" }, { Core.AURA_TEXT_RULES[4], "day" },
-    { Core.COOLDOWN_TEXT_RULES[2], "min" }, { Core.COOLDOWN_TEXT_RULES[3], "hour" },
+    { Core.COOLDOWN_TEXT_RULES[2], "min" }, { Core.COOLDOWN_TEXT_RULES[3], "hour" }, { Core.WARN_TEXT_RULES[2], "min" },
 }
 local ENGLISH_UNITS = { min = "m", hour = "h", day = "d" }
 

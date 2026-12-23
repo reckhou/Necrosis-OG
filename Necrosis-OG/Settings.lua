@@ -1592,12 +1592,44 @@ local function AlertsPage(tab)
     Collapsing(tab, 0, { alertBar, glows })
 end
 
+local function FoodInfo(page, after, title)
+    local function Name(item)
+        local name = Plain(C_Item and C_Item.GetItemNameByID, item)
+        if not name and C_Item then C_Item.RequestLoadItemDataByID(item) end
+        return name
+    end
+    local icon = InfoIcon(page, after, title, function(tooltip)
+        ns.Tips.Line(tooltip, Text.TIP_FOOD_LIST)
+        for _, food in ipairs(Core.CONSUMABLES.food) do
+            ns.Tips.Pair(tooltip, Name(food.item) or "...", string.format(Text.EFFECT_SPELL_DAMAGE, food.damage))
+        end
+        ns.Tips.Note(tooltip, Text.REMINDER_RAID_ONLY_NOTE)
+    end)
+    for _, food in ipairs(Core.CONSUMABLES.food) do Name(food.item) end
+    icon:RegisterEvent("ITEM_DATA_LOAD_RESULT")
+    icon:SetScript("OnEvent", function(self, _, _, loaded)
+        if loaded == true then ns.Tips.Redraw(self) end
+    end)
+    return icon
+end
+
+local function PickerArrow(page, onClick)
+    local arrow = CreateFrame("Button", nil, page)
+    arrow:SetSize(22, 22)
+    arrow:SetNormalTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up")
+    arrow:SetPushedTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Down")
+    arrow:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    arrow:SetScript("OnClick", onClick)
+    ns.Sounds.Button(arrow)
+    return arrow
+end
+
 local function RemindersPage(tab)
     local isRetailSac = #(Core.SPELLS.grimoireOfSacrifice or {}) > 0
     local keys = isRetailSac
         and { "healthstone", "demon", "soulstone", "unendingBreath", "food", "flask", "sacrifice" }
-        or { "armour", "unendingBreath", "detectInvisibility", "demon", "healthstone", "soulstone", "weaponStone",
-            "shards", "flask", "elixir", "food", false, "sacrifice", "soulLink" }
+        or { "armour", "shards", "unendingBreath", "detectInvisibility", "healthstone", "soulstone", "weaponStone",
+            "weaponOil", "flask", "elixir", "food", "demon", "sacrifice", "soulLink" }
     local rowsHeight = 36 + math.ceil(#keys / 2) * 26 + (isRetailSac and 0 or 56)
     local section = NewSection(tab, Text.SETTINGS_TAB_REMINDERS, function() return db().reminderBar.on ~= false end,
         "reminderBar.on", rowsHeight)
@@ -1606,12 +1638,13 @@ local function RemindersPage(tab)
         SlotNote(tooltip)
     end)
     local reminders = section.body
+    reminders:HookScript("OnHide", function() if ns.ConsumableWindow then ns.ConsumableWindow.Hide() end end)
     Check(reminders, 0, 0, Text.SET_SAFE_NARROW, function() return db().reminderBar.hideInCities end,
         function(on) ns.SetSetting("reminderBar.hideInCities", on) end)
     for i, key in ipairs(keys) do
         if key then
             local def = Core.CONTROL_BUTTONS[key]
-            local id = def.icon or Core.SPELLS[def.spells[#def.spells]][1]
+            local id = def.icon or (def.spells[1] and Core.SPELLS[def.spells[#def.spells]][1])
             local name = def.label and Text[def.label] or SpellName(id) or key
             local x, y = ((i - 1) % 2) * RIGHT_COLUMN, -26 - math.floor((i - 1) / 2) * 26
             local box = Check(reminders, x, y, name, function() return db().controlButtons[key].on ~= false end,
@@ -1621,6 +1654,8 @@ local function RemindersPage(tab)
             icon:SetPoint("LEFT", box, "RIGHT", 2, 0)
             if key == "shards" then
                 icon:SetTexture(Core.SOUL_SHARD_ICON)
+            elseif def.iconItem then
+                icon:SetTexture(C_Item and Plain(C_Item.GetItemIconByID, def.iconItem))
             else
                 local demonIconId = key == "demon" and (Core.SPELLS.senseDemons[1] or Core.SPELLS.imp[1]) or id
                 icon:SetTexture(Plain(C_Spell.GetSpellTexture, demonIconId))
@@ -1630,12 +1665,19 @@ local function RemindersPage(tab)
             if key == "sacrifice" or key == "soulLink" then
                 GreyedBy(box, function() return ns.Buttons.IsKnown(id) end)
             end
-            if def.raidOnly then
-                local info = InfoIcon(reminders, box.label, name, function(tooltip)
+            local after
+            if Core.TRACKED and Core.TRACKED[def.use] and ns.ConsumableWindow then
+                after = PickerArrow(reminders, function() ns.ConsumableWindow.Toggle(def.use, tab:GetParent()) end)
+            elseif def.use == "food" and Core.CONSUMABLES then
+                after = FoodInfo(reminders, box.label, name)
+            elseif def.raidOnly then
+                after = InfoIcon(reminders, box.label, name, function(tooltip)
                     ns.Tips.Line(tooltip, Text.REMINDER_RAID_ONLY_NOTE)
                 end)
-                info:ClearAllPoints()
-                info:SetPoint("LEFT", box.label, "LEFT", (box.label.GetStringWidth and box.label:GetStringWidth() or 0) + 4, 0)
+            end
+            if after then
+                after:ClearAllPoints()
+                after:SetPoint("LEFT", box.label, "LEFT", (box.label.GetStringWidth and box.label:GetStringWidth() or 0) + 4, 0)
             end
         end
     end

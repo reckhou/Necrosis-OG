@@ -41,12 +41,10 @@ function Core.PlacingReminders(keys, ready, needed, least)
 end
 
 -- warn before buff run out
-Core.WARN_SECONDS = 60
+Core.WARN_SECONDS = 120
 
-Core.WARN_KEYS = { soulstone = 60 }
-
-function Core.UsualWarnWindow(key)
-    return Core.WARN_KEYS[key] or Core.WARN_SECONDS
+function Core.UsualWarnWindow()
+    return Core.WARN_SECONDS
 end
 
 function Core.ExpiryWarnOn(now, ending, window)

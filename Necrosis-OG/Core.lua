@@ -44,7 +44,7 @@ Core.FEATURES = {
 function Core.IsRetail() return Core.EDITION == "retail" end
 
 Core.DEFAULTS = {
-    version = 41,
+    version = 43,
     locked = false,
     soundsOn = true,
     sounds = { impSpeech = true },
@@ -152,8 +152,9 @@ Core.DEFAULTS = {
         armour = { on = true }, healthstone = { on = true },
         soulLink = { on = true }, demon = { on = true },
         sacrifice = { on = true, preferred = "", keep = "", remind = "" }, weaponStone = { on = true },
+        weaponOil = { on = true },
         soulstone = { on = true }, shards = { on = true }, unendingBreath = { on = true },
-        food = { on = true }, flask = { on = true }, elixir = { on = false }, detectInvisibility = { on = true },
+        food = { on = true }, flask = { on = true }, elixir = { on = true }, detectInvisibility = { on = true },
     },
     reminderBar = { on = true, hideInCities = true, point = "CENTER", relativePoint = "BOTTOMLEFT", x = 838, y = 532.5, scale = 100, spacing = 0, opacity = 100 },
     procBar = { on = true, point = "CENTER", relativePoint = "BOTTOMLEFT", x = 841, y = 681.5, scale = 100, spacing = 0, opacity = 100 },
@@ -361,6 +362,25 @@ Core.MIGRATIONS = {
     [40] = function(saved)
         if type(saved.sphere) ~= "table" then saved.sphere = {} end
         saved.sphere.showSoulOrigin = false
+    end,
+    [41] = function(saved)
+        local reminders = type(saved.controlButtons) == "table" and saved.controlButtons or {}
+        for _, key in ipairs({ "elixir", "weaponOil" }) do
+            if type(reminders[key]) == "table" then reminders[key].on = true end
+        end
+    end,
+    [42] = function(saved)
+        local buttons = type(saved.buttons) == "table" and saved.buttons or {}
+        local offsets = type(buttons.menuOffset) == "table" and buttons.menuOffset or {}
+        local directions = type(buttons.menuDirection) == "table" and buttons.menuDirection or {}
+        local was = { demons = { "up", 2, 2 }, utility = { "left", 12, 30 }, curses = { "right", -3, 32 } }
+        for menu, place in pairs(was) do
+            local offset = offsets[menu]
+            if (directions[menu] or "up") == place[1] and type(offset) == "table" then
+                local x, y = Core.IsNumber(offset.x) and offset.x or 0, Core.IsNumber(offset.y) and offset.y or 0
+                if x ~= 0 or y ~= 0 then offset.x, offset.y = x + place[2], y + place[3] end
+            end
+        end
     end,
 }
 
