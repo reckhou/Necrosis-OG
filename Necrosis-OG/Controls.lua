@@ -1209,9 +1209,8 @@ local function Refresh()
             WeaponStonePicture(button)
             Tips.Redraw(button)
         elseif def.missing == "shards" then
-            local icon = Plain(C_Item and C_Item.GetItemIconByID, Core.SOUL_SHARD_ITEM)
-            item.face.icon:SetTexture(icon or Core.UiTexture("ShardDestroy-01"))
-            if icon then item.face.icon:SetTexCoord(0.06, 0.94, 0.06, 0.94) else item.face.icon:SetTexCoord(0, 1, 0, 1) end
+            item.face.icon:SetTexture(Core.SOUL_SHARD_ICON)
+            item.face.icon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
         elseif def.gameIcon then
             local fallbackId = def.spells[1] and Core.SPELLS[def.spells[1]][1]
             item.face.icon:SetTexture(Plain(C_Spell.GetSpellTexture, def.icon or id or fallbackId))

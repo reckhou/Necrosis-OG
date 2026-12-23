@@ -460,7 +460,7 @@ local function SafeState()
         local ok, inInst = pcall(IsInInstance)
         if ok and not IsSecret(inInst) then instance = inInst == true end
     end
-    local zoneType = type(GetZonePVPInfo) == "function" and Plain(GetZonePVPInfo) or nil
+    local zoneType = (C_PvP and C_PvP.GetZonePVPInfo) and Plain(C_PvP.GetZonePVPInfo) or nil
     return {
         inCombat = InCombat(),
         instance = instance,
@@ -1346,25 +1346,13 @@ function TargetDebuffs.SetWrackChannel(active)
     ApplyAllStates()
 end
 
-function TargetDebuffs.MarkImmune(familyKey, mark)
+function TargetDebuffs.MarkImmune(familyKey)
     local key = ImmuneKey()
     immuneGuids[key] = immuneGuids[key] or {}
     immuneGuids[key][familyKey] = true
     recastWatch = nil
     local keys = TargetImmuneKeys()
-    if #keys > 0 then
-        Core.ImmuneSave(ns.Shared(), keys, familyKey)
-    elseif ns.ImmuneList then
-        local serial = targetSerial
-        ns.ImmuneList.Request(function(name)
-            if mark and mark.undone then return end
-            Core.ImmuneSave(ns.Shared(), Core.ImmuneKeys(nil, name), familyKey)
-            if serial == targetSerial then
-                targetName = targetName or name
-                if ReadSavedImmunity(false) then ApplyAllStates() end
-            end
-        end)
-    end
+    if #keys > 0 then Core.ImmuneSave(ns.Shared(), keys, familyKey) end
     ReadSavedImmunity(false)
     ApplyAllStates()
 end
@@ -1385,7 +1373,7 @@ function TargetDebuffs.ConfirmImmune(familyKey)
     local key, keys = ImmuneKey(), TargetImmuneKeys()
     local had = savedFamilies[familyKey] or (immuneGuids[key] and immuneGuids[key][familyKey]) or false
     lastMark = not had and { at = Now(), serial = targetSerial, key = key, keys = keys, family = familyKey } or nil
-    TargetDebuffs.MarkImmune(familyKey, lastMark)
+    TargetDebuffs.MarkImmune(familyKey)
     if lastMark then
         TargetDebuffs.freshMarks = TargetDebuffs.freshMarks or {}
         TargetDebuffs.freshMarks[key] = TargetDebuffs.freshMarks[key] or {}
@@ -1410,7 +1398,6 @@ function TargetDebuffs.StrayImmune()
     TargetDebuffs.freshMarks[key] = nil
     local keys = TargetImmuneKeys()
     for familyKey, mark in pairs(fresh) do
-        mark.undone = true
         if immuneGuids[key] then immuneGuids[key][familyKey] = nil end
         Core.ImmuneForget(ns.Shared(), mark.keys, familyKey)
         Core.ImmuneForget(ns.Shared(), keys, familyKey)
@@ -1591,14 +1578,7 @@ table.insert(ns.onSphere, function()
     events:RegisterEvent("NAME_PLATE_UNIT_ADDED")
     events:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
     events:RegisterUnitEvent("UNIT_COMBAT", "target")
-    if ns.ImmuneList then
-        ns.ImmuneList.Init()
-        ns.ImmuneList.SetWanted(function() return Core.ImmuneHasNames(ns.Shared()) end)
-        ns.ImmuneList.OnName(function(name)
-            targetName = name
-            if ReadSavedImmunity(false) then ApplyAllStates() end
-        end)
-    end
+    if ns.ImmuneList then ns.ImmuneList.Init() end
     events:RegisterUnitEvent("UNIT_HEALTH", "target")
     events:RegisterUnitEvent("UNIT_FLAGS", "target")
     events:RegisterUnitEvent("UNIT_FACTION", "target")
@@ -1622,7 +1602,6 @@ table.insert(ns.onSphere, function()
             pendingImmuneAt = nil
             targetSerial = targetSerial + 1
             recastWatch = nil
-            if ns.ImmuneList then ns.ImmuneList.TargetChanged() end
             ReadSavedImmunity(true)
             targetAlive = HasLivingHostileTarget()
             ApplyAllStates()
@@ -1764,32 +1743,5 @@ table.insert(ns.onSphere, function()
     if C_Timer and C_Timer.After then
         C_Timer.After(1, function() Rebuild(); QueueKeybindRefresh() end)
         C_Timer.After(4, function() Rebuild(); QueueKeybindRefresh() end)
-    end
-end)
-
-local immuneTest = {
-    Lookup = function()
-        ns.ImmuneList.Init()
-        ns.ImmuneList.TargetChanged()
-        return ns.ImmuneList.Ask() == true
-    end,
-    Immune = function(report)
-        ns.ImmuneList.Init()
-        return ns.ImmuneList.Request(function(name)
-            local keys, family = Core.ImmuneKeys(nil, name), "probeTest"
-            Core.ImmuneSave(ns.Shared(), keys, family)
-            local known = Core.ImmuneKnown(ns.Shared(), keys)[family] == true
-            Core.ImmuneForget(ns.Shared(), keys, family)
-            report(name, known)
-        end) == true
-    end,
-}
-
-local immuneProbe = CreateFrame("Frame")
-immuneProbe:RegisterEvent("PLAYER_LOGIN")
-immuneProbe:SetScript("OnEvent", function(self)
-    self:UnregisterAllEvents()
-    if ns.ImmuneList and ns.Game.Plain(C_AddOns and C_AddOns.IsAddOnLoaded, "NOGProbe") then
-        _G.NecrosisOG_ImmuneTest = immuneTest
     end
 end)

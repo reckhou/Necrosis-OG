@@ -59,7 +59,7 @@ Core.DEMO = {
     shardStep = 0.5,
     lowShards = 2,
     nextSoul = { name = "Defias Pillager", kind = "creature", level = 16, rank = "normal", place = "Westfall", tier = "uncommon" },
-    threatStep = 2, threatLevels = { 0, 40, 20, 80, 60, 100 },
+    threatStep = 2, threatLevels = { 0, 40, 20, 80, 60, 100, 100 },
 }
 
 function Core.DemoSummon(now, zone, group)

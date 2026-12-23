@@ -433,7 +433,6 @@ end
 local function BankBagIds()
     local ids = {}
     if Enum and Enum.BagIndex then
-        if type(Enum.BagIndex.Bank) == "number" then ids[#ids + 1] = Enum.BagIndex.Bank end
         if type(Enum.BagIndex.CharacterBankTab_1) == "number" then
             for i = 1, 6 do
                 local id = Enum.BagIndex["CharacterBankTab_" .. i]
@@ -1596,9 +1595,6 @@ local function InstallHooks()
         end
         if type(CastSpellByID) == "function" then
             hooksecurefunc("CastSpellByID", function(spellId) OnAbilityPressed(spellId, false) end)
-        end
-        if C_Spell and type(C_Spell.CastSpell) == "function" then
-            hooksecurefunc(C_Spell, "CastSpell", function(spellId) OnAbilityPressed(spellId, false) end)
         end
     end
     local addFilter = (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter) or ChatFrame_AddMessageEventFilter

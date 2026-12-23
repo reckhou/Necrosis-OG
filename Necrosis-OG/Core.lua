@@ -662,6 +662,7 @@ function Core.ShardTexture(skin, count)
 end
 
 Core.SOUL_SHARD_ITEM = 6265
+Core.SOUL_SHARD_ICON = "Interface\\Icons\\INV_Misc_Gem_Amethyst_02"
 Core.HEARTHSTONE_ITEM = 6948
 Core.SPHERE_SIZE = 58
 Core.SPHERE_FACTOR = 1.5

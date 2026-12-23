@@ -613,7 +613,6 @@ function BarHighlight.StrayImmune()
     BarHighlight.freshMarks[key] = nil
     local keys = BarHighlight.TargetImmuneKeys()
     for familyKey, mark in pairs(fresh) do
-        mark.undone = true
         if immuneGuids[key] then immuneGuids[key][familyKey] = nil end
         if type(config.immuneForget) == "function" then
             config.immuneForget(mark.keys, familyKey)
@@ -682,26 +681,14 @@ local function DropResisted(action, school)
     return true
 end
 
-function BarHighlight.MarkImmune(place, mark)
+function BarHighlight.MarkImmune(place)
     local family = families[place]
     if not family then return false end
     local key = BarHighlight.ImmuneKey()
     immuneGuids[key] = immuneGuids[key] or {}
     immuneGuids[key][family.key] = true
     local keys = BarHighlight.TargetImmuneKeys()
-    if #keys > 0 then
-        if type(config.immuneSave) == "function" then config.immuneSave(keys, family.key) end
-    elseif ns.ImmuneList and type(config.immuneSave) == "function" then
-        local serial = targetSerial
-        ns.ImmuneList.Request(function(name)
-            if mark and mark.undone then return end
-            config.immuneSave(Core.ImmuneKeys(nil, name), family.key)
-            if serial == targetSerial then
-                BarHighlight.targetName = BarHighlight.targetName or name
-                if ReadTargetImmunity() then BarHighlight.RefreshSoon() end
-            end
-        end)
-    end
+    if #keys > 0 and type(config.immuneSave) == "function" then config.immuneSave(keys, family.key) end
     return ReadTargetImmunity()
 end
 
@@ -715,7 +702,7 @@ function BarHighlight.ConfirmImmune(place)
     local known = type(config.immuneKnown) == "function" and config.immuneKnown(keys)
     local had = (immuneGuids[key] and immuneGuids[key][family.key]) or (known and known[family.key]) or false
     local mark = not had and { at = Now(), serial = targetSerial, key = key, keys = keys, family = family.key } or nil
-    local changed = BarHighlight.MarkImmune(place, mark)
+    local changed = BarHighlight.MarkImmune(place)
     BarHighlight.lastMark = mark
     if mark then
         BarHighlight.freshMarks = BarHighlight.freshMarks or {}
@@ -1636,17 +1623,7 @@ function BarHighlight.Init(adapter)
     BarHighlight.Configure(adapter)
     if not initialized then
         initialized = true
-        if ns.ImmuneList then
-            ns.ImmuneList.Init()
-            ns.ImmuneList.SetWanted(function()
-                return type(config.immuneNamed) == "function" and config.immuneNamed() == true
-            end)
-            ns.ImmuneList.OnName(function(name)
-                BarHighlight.targetName = name
-                if trace then EmitTrace("ROT_TARGET", "whisper", "late") end
-                if ReadTargetImmunity() then BarHighlight.RefreshSoon() end
-            end)
-        end
+        if ns.ImmuneList then ns.ImmuneList.Init() end
         if C_AddOns and C_AddOns.LoadAddOn then pcall(C_AddOns.LoadAddOn, "Blizzard_AuraContainer") end
         eventsFrame = CreateFrame("Frame")
         for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "ADDON_RESTRICTION_STATE_CHANGED",
@@ -1723,7 +1700,6 @@ function BarHighlight.Init(adapter)
                 local key = BarHighlight.TargetKey()
                 targetSerial = targetSerial + 1
                 BarHighlight.ForgetImmune("target")
-                if ns.ImmuneList then ns.ImmuneList.TargetChanged() end
                 BarHighlight.CacheTargetName()
                 if trace then
                     EmitTrace("ROT_TARGET", ns.ImmuneList and ns.ImmuneList.NameSource() or "", TargetGuid() and "id" or "noid",

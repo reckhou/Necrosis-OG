@@ -148,7 +148,6 @@ local function BuildAdapter()
             return glows ~= nil and glows.on ~= false and glows[key] ~= false and not SmartRotationInCharge()
         end,
         immuneKnown = function(keys) return Core.ImmuneKnown(ns.Shared(), keys) end,
-        immuneNamed = function() return Core.ImmuneHasNames(ns.Shared()) end,
         immuneSave = function(keys, familyKey) return Core.ImmuneSave(ns.Shared(), keys, familyKey) end,
         immuneForget = function(keys, familyKey) return Core.ImmuneForget(ns.Shared(), keys, familyKey) end,
         onSiphonImmune = function(skipped)

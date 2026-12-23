@@ -274,22 +274,7 @@ end
 function Shards.Update()
     if not button then return end
     local over = Count() > Limit()
-    local icon = Plain(C_Item.GetItemIconByID, Core.SOUL_SHARD_ITEM)
-    local key = "ShardDestroy"
-    if icon then
-        button.icon:SetTexture(icon)
-        if not button.dressed then
-            button.dressed = true
-            Buttons.DressRing(button, Core.MENU_ICON_INSET * Core.BUTTON_SIZE / Core.MENU_ITEM_SIZE, "Ring")
-        end
-        key = "soulShard"
-    else
-        button.icon:SetTexture(Core.UiTexture(over and "ShardDestroy-02" or "ShardDestroy-01"))
-    end
-    ns.Rings.SetKey(button, key)
-    ns.Rings.SetGlowKey(button.lit, key)
-    ns.Rings.SetGlowKey(button.pulse, key)
-    button.lit:SetShown(over and button.dressed == true)
+    button.lit:SetShown(over)
     local on = AutoOn()
     button.pulse:SetShown(on)
     if on then
@@ -348,10 +333,11 @@ local function Create(sphere)
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     button:EnableMouseWheel(true)
     button.icon = button:CreateTexture(nil, "ARTWORK")
-    button.icon:SetAllPoints()
-    button.lit = ns.Rings.NewGlow(button, "ShardDestroy")
+    button.icon:SetTexture(Core.SOUL_SHARD_ICON)
+    Buttons.DressRing(button, Core.MENU_ICON_INSET * Core.BUTTON_SIZE / Core.MENU_ITEM_SIZE, "Ring")
+    button.lit = ns.Rings.NewGlow(button, "soulShard")
     button.lit:Hide()
-    button.pulse = ns.Rings.NewGlow(button, "ShardDestroy", true)
+    button.pulse = ns.Rings.NewGlow(button, "soulShard", true)
     button.pulse:SetFrameLevel(button:GetFrameLevel() + 4)
     button.pulse:Hide()
     button.pulse.beat = button.pulse:CreateAnimationGroup()
@@ -394,7 +380,7 @@ local function Create(sphere)
     button:SetScript("OnMouseWheel", function(_, delta)
         Shards.SetLimit(Limit() + (delta > 0 and 1 or -1))
     end)
-    ns.Rings.Attach(button, button, "ShardDestroy")
+    ns.Rings.Attach(button, button, "soulShard")
     button.wanted = true
     Buttons.AddSlot("shards", button)
     Shards.Update()

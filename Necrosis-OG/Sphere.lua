@@ -219,27 +219,28 @@ local shownPercent
 local goalPercent
 local hasAggro = false
 local flashElapsed = 0
+local twitch
 
-local drawnR, drawnG, drawnB, drawnA
-
-local function DrawSegments(percent, tint, flashAlpha)
+local function DrawBand(percent, tint, flashAlpha)
     local r, g, b = Core.ThreatColor(percent)
-    if tint and tint > 0 then r, g, b = Core.ThreatFlashColor(r, g, b, Core.ThreatTintStep(tint)) end
-    local alpha = Core.ThreatAlpha(percent)
-    if r ~= drawnR or g ~= drawnG or b ~= drawnB or alpha ~= drawnA then
-        drawnR, drawnG, drawnB, drawnA = r, g, b, alpha
-        for _, segment in ipairs(ring.segments) do segment:SetVertexColor(r, g, b, alpha) end
-    end
-    ring.segmentFrame:SetAlpha(flashAlpha or 1)
+    if tint and tint > 0 then r, g, b = Core.ThreatFlashColor(r, g, b, tint) end
+    ring.band:SetVertexColor(r, g, b, Core.ThreatAlpha(percent) * (flashAlpha or 1))
 end
 
 local function DrawThreat(percent, tint, flashAlpha)
     shownPercent = percent
-    DrawSegments(percent, tint, flashAlpha)
-    local x, y, angle = Core.NeedleOffset(Core.SPHERE_SIZE, percent)
-    needle:ClearAllPoints()
-    needle:SetPoint("CENTER", ring, "CENTER", x, y)
-    needle:SetRotation(angle)
+    DrawBand(percent, tint, flashAlpha)
+    needle:SetRotation(Core.ThreatNeedleTurn(percent))
+end
+
+local function TwitchNeedle(delta)
+    if shownPercent == 100 and ns.AnimationsOn() then
+        twitch = twitch or {}
+        needle:SetRotation(Core.ThreatNeedleTurn(100) + Core.ThreatTwitch(twitch, delta * ns.AnimationSpeed()))
+    elseif twitch then
+        twitch = nil
+        if shownPercent then needle:SetRotation(Core.ThreatNeedleTurn(shownPercent)) end
+    end
 end
 
 -- read threat again, needle glide to new value
@@ -248,7 +249,7 @@ function Sphere.UpdateThreat(snap)
     local combat = InCombat()
     if not ns.db.sphere.showThreat or (not combat and demoThreat == nil) then
         ring:Hide()
-        shownPercent, goalPercent, hasAggro, flashElapsed = nil, nil, false, 0
+        shownPercent, goalPercent, hasAggro, flashElapsed, twitch = nil, nil, false, 0, nil
         return
     end
     local aggro
@@ -260,7 +261,7 @@ function Sphere.UpdateThreat(snap)
     if aggro ~= hasAggro then
         hasAggro = aggro
         flashElapsed = 0
-        if not aggro and shownPercent ~= nil then DrawSegments(shownPercent, 0, 1) end
+        if not aggro and shownPercent ~= nil then DrawBand(shownPercent, 0, 1) end
     end
     local tint = hasAggro and Core.ThreatFlashTint(flashElapsed) or 0
     local flashAlpha = hasAggro and Core.ThreatFlashAlpha(flashElapsed) or 1
@@ -272,25 +273,16 @@ end
 
 local function CreateRing()
     ring = CreateFrame("Frame", nil, body)
-    local size = Core.SPHERE_SIZE + Core.RING_THICKNESS * 2 + 20
-    ring:SetSize(size, size)
+    ring:SetSize(Core.THREAT_FRAME, Core.THREAT_FRAME)
     ring:SetPoint("CENTER", body, "CENTER", 0, 0)
-    ring:SetFrameLevel(frame:GetFrameLevel() + 2)
-    ring.segments = {}
-    ring.segmentFrame = CreateFrame("Frame", nil, ring)
-    ring.segmentFrame:SetAllPoints(ring)
-    for i, place in ipairs(Core.RingSegments(Core.SPHERE_SIZE)) do
-        local segment = ring.segmentFrame:CreateTexture(nil, "OVERLAY", nil, 0)
-        segment:SetTexture("Interface\\Buttons\\WHITE8X8")
-        segment:SetSize(Core.RING_SEGMENT_WIDTH, Core.RING_SEGMENT_HEIGHT)
-        segment:SetPoint("CENTER", ring.segmentFrame, "CENTER", place.x, place.y)
-        segment:SetRotation(place.rotation)
-        ring.segments[i] = segment
-    end
+    ring:SetFrameLevel(frame:GetFrameLevel() + 15) -- ring stay on top of all button
+    ring.band = ring:CreateTexture(nil, "OVERLAY", nil, 0)
+    ring.band:SetTexture(Core.UiTexture("ThreatRing"))
+    ring.band:SetAllPoints(ring)
     needle = ring:CreateTexture(nil, "OVERLAY", nil, 7)
-    needle:SetTexture("Interface\\Buttons\\WHITE8X8")
-    needle:SetSize(10, Core.RING_SEGMENT_HEIGHT)
-    needle:SetVertexColor(1, 1, 1, 1)
+    needle:SetTexture(Core.UiTexture("ThreatNeedle"))
+    needle:SetPoint("CENTER", ring, "CENTER", 0, 0)
+    needle:SetSize(Core.THREAT_FRAME, Core.THREAT_FRAME)
     local elapsed = 0
     ring:SetScript("OnUpdate", function(_, delta)
         elapsed = elapsed + delta
@@ -304,8 +296,9 @@ local function CreateRing()
         if goalPercent ~= nil and shownPercent ~= goalPercent then
             DrawThreat(Core.ThreatEase(shownPercent, goalPercent, delta, ns.AnimationSpeed()), tint, flashAlpha)
         elseif hasAggro and shownPercent ~= nil then
-            DrawSegments(shownPercent, tint, flashAlpha)
+            DrawBand(shownPercent, tint, flashAlpha)
         end
+        TwitchNeedle(delta)
     end)
     ring:Hide()
 end

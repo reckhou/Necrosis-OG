@@ -23,9 +23,9 @@ local _, ns = ...
 local Core = ns.Core
 local isNumber = Core.IsNumber
 
-Core.RING_SEGMENTS = 120
-Core.RING_SEGMENT_WIDTH, Core.RING_SEGMENT_HEIGHT = 12, 4
-Core.RING_THICKNESS = 8
+Core.THREAT_FRAME = 80
+Core.THREAT_SWEEP = 350
+Core.THREAT_ALPHA_MIN = 0.8
 
 function Core.ThreatPercent(scaledPercentage)
     if not isNumber(scaledPercentage) then return 0 end
@@ -47,12 +47,44 @@ function Core.ThreatStateColour(state)
 end
 
 function Core.ThreatAlpha(percent)
-    return math.min(1, 0.2 + Core.ThreatPercent(percent) / 100 * 0.8)
+    local left = 1 - Core.ThreatPercent(percent) / 100
+    return 1 - (1 - Core.THREAT_ALPHA_MIN) * left ^ 4
 end
 
--- needle angle in radian, 0% at top and go clockwise
-function Core.ThreatNeedleAngle(percent)
-    return math.rad(90 - Core.ThreatPercent(percent) / 100 * 359)
+-- needle turn in radian, 0% point up and go clockwise
+function Core.ThreatNeedleTurn(percent)
+    return -math.rad(Core.THREAT_SWEEP * Core.ThreatPercent(percent) / 100)
+end
+
+Core.THREAT_TWITCH = {
+    sway = 1.2,
+    gap = { 0.35, 1.3 },
+    small = { 2, 3.2 },
+    big = { 4, 5.5 },
+    bigChance = 0.3,
+    shakes = { 7, 10 },
+    fade = 0.13,
+}
+
+local function Between(range)
+    return range[1] + (range[2] - range[1]) * math.random()
+end
+
+-- small shake of needle at full threat
+function Core.ThreatTwitch(state, dt)
+    local t = Core.THREAT_TWITCH
+    state.time = (state.time or 0) + dt
+    if state.time >= (state.nextAt or 0) then
+        local size = Between(math.random() < t.bigChance and t.big or t.small)
+        state.size = math.random() < 0.5 and -size or size
+        state.shakes = Between(t.shakes)
+        state.startAt = state.time
+        state.nextAt = state.time + Between(t.gap)
+    end
+    local since = state.time - state.startAt
+    local twitch = state.size * math.exp(-since / t.fade) * math.sin(2 * math.pi * state.shakes * since)
+    local sway = t.sway * (0.6 * math.sin(state.time * 7.3) + 0.4 * math.sin(state.time * 12.9))
+    return math.rad(twitch + sway)
 end
 
 Core.THREAT_EASE = 6
@@ -70,7 +102,7 @@ function Core.ThreatEase(current, goal, dt, speed)
 end
 
 Core.THREAT_FLASH_SECONDS = 0.8
-Core.THREAT_FLASH_LOW = 0.25
+Core.THREAT_FLASH_LOW = 0.85
 Core.THREAT_FLASH_TINT = 0.35
 
 local function FlashWave(elapsed)
@@ -86,33 +118,7 @@ function Core.ThreatFlashTint(elapsed)
     return Core.THREAT_FLASH_TINT * (1 - FlashWave(elapsed))
 end
 
-Core.THREAT_TINT_STEPS = 7
-
--- one step of threat colour fade
-function Core.ThreatTintStep(tint)
-    local top = Core.THREAT_FLASH_TINT
-    if not isNumber(tint) or tint <= 0 then return 0 end
-    return math.floor(math.min(tint, top) / top * Core.THREAT_TINT_STEPS + 0.5) * top / Core.THREAT_TINT_STEPS
-end
-
 function Core.ThreatFlashColor(r, g, b, tint)
     local t = isNumber(tint) and math.max(0, math.min(1, tint)) or 0
     return r + (1 - r) * t, g + (1 - g) * t, b + (1 - b) * t
-end
-
--- ring segment offset and rotation for sphere size
-function Core.RingSegments(sphereSize)
-    local radius = sphereSize / 2 + 2
-    local segments = {}
-    for i = 1, Core.RING_SEGMENTS do
-        local angle = math.rad(i / Core.RING_SEGMENTS * 360)
-        segments[i] = { x = radius * math.cos(angle), y = radius * math.sin(angle), rotation = angle + math.pi / 2 }
-    end
-    return segments
-end
-
-function Core.NeedleOffset(sphereSize, percent)
-    local radius = sphereSize / 2 + Core.RING_THICKNESS / 4
-    local angle = Core.ThreatNeedleAngle(percent)
-    return radius * math.cos(angle), radius * math.sin(angle), angle
 end

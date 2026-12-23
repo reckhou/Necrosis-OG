@@ -55,11 +55,11 @@ If you miss that timeless look and want a modern refresh — or you are tired of
 - Click **Start Demo** to preview every bar, timer, orb, and glow out of combat.
 - Set keys under **Options > Key Bindings > AddOns > Necrosis OG**, or type `/nog summon` for the Summon Queue.
 
-
 ## Credits
 
 - Remade from **Necrosis LdC**. Original idea by Infernal, maintained by Lomig and Nyx, with sphere skins by Eliah. Thanks to Sadyre. The 1.5.2a update was by Liadora.
 - The high-resolution artwork for seven sphere skins is from [Necrosis Classic](https://www.curseforge.com/wow/addons/necrosis-classic/files/3157067). Thanks to kricklen, and to urnati for the artwork update in 7.2.
+- The `Violet2` sphere skin is redrawn from the one in [Necrosis by CKNOEP](https://github.com/CKNOEP/Necrosis) (GPL v2), where it is marked as Eliah's work.
 - The action-bar rotation engine (`SmartRotation/Core/`, `SmartRotation/Engine/`, and `SmartRotation/Assets/PrepSquare.tga`) is shared from **Smart Rotation** under a GPLv2+ grant.
 - Spell and item icons are Blizzard Entertainment's.
 

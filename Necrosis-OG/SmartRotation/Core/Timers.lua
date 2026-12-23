@@ -174,13 +174,6 @@ function Core.ImmuneKeys(guid, name)
     return keys
 end
 
-function Core.ImmuneHasNames(db)
-    for key in pairs(type(db) == "table" and type(db.immune) == "table" and db.immune or {}) do
-        if type(key) == "string" and key:sub(1, 5) == "name:" then return true end
-    end
-    return false
-end
-
 Core.SHARED_VERSION = 2
 
 function Core.MigrateShared(db)
@@ -241,43 +234,6 @@ function Core.ImmuneLines(db)
     end
     table.sort(lines)
     return lines
-end
-
-Core.IMMUNE_WHISPER_PREFIX = "[Necrosis OG] Immunity recorded:"
-Core.IMMUNE_WHISPER_MARK = "Immunity recorded"
-Core.IMMUNE_WHISPER_TAG = "NOG"
-Core.IMMUNE_WHISPER_TTL = 600
-
-local function Pattern()
-    return "^" .. (Core.IMMUNE_WHISPER_PREFIX:gsub("%p", "%%%0")) .. " (.+) %(automatic, please ignore " .. Core.IMMUNE_WHISPER_TAG .. "#(%d+)%)$"
-end
-
-local function PlainImmuneText(text)
-    return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:|]*:", ""):gsub("|r", ""))
-end
-
-function Core.FormatImmuneWhisper(token)
-    return Core.IMMUNE_WHISPER_PREFIX .. " %t (automatic, please ignore " .. Core.IMMUNE_WHISPER_TAG .. "#" .. tostring(token) .. ")"
-end
-
-function Core.IsImmuneWhisperText(text)
-    if type(text) ~= "string" then return false end
-    text = PlainImmuneText(text)
-    return text:find(Core.IMMUNE_WHISPER_MARK, 1, true) ~= nil
-        or text:find("%f[%w]" .. Core.IMMUNE_WHISPER_TAG .. "%s*#%s*%d") ~= nil
-end
-
-function Core.ParseImmuneWhisper(text)
-    if type(text) ~= "string" then return nil, nil end
-    local name, token = PlainImmuneText(text):match(Pattern())
-    if not name then return nil, nil end
-    while true do
-        local rest = name:match("^%s*{[rR][tT][1-8]}%s*(.*)$")
-        if not rest then break end
-        name = rest
-    end
-    if name == "" or name:find("%%t") or name:find("[|\r\n]") then return nil, nil end
-    return token, name
 end
 
 Core.DURATION_WORDS = Core.DURATION_WORDS or {

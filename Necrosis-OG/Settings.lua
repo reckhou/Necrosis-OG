@@ -487,7 +487,7 @@ local SLOTS = {
     mount = { "SET_BUTTON_MOUNT", "MountButton-01" },
     demons = { "SET_BUTTON_DEMONS", "PetMenuButton-01" },
     curses = { "SET_BUTTON_CURSES", "CurseMenuButton-01" },
-    shards = { "SET_BUTTON_SHARDS", "ShardDestroy-01" },
+    shards = { "SET_BUTTON_SHARDS" },
 }
 
 local function RingSource()
@@ -500,7 +500,7 @@ local function RingSource()
                 local off = ns.db.buttons.show[slot] == false
                 local usable = ns.Buttons.SlotUsable(slot)
                 local on = usable and not off
-                local icon, atlas = Core.UiTexture(SLOTS[slot][2]), nil
+                local icon, atlas = SLOTS[slot][2] and Core.UiTexture(SLOTS[slot][2]) or Core.SOUL_SHARD_ICON, nil
                 if SLOTS[slot][3] then
                     if on then icon = Core.UiTexture(SLOTS[slot][3]) end
                 else
@@ -1620,8 +1620,7 @@ local function RemindersPage(tab)
             icon:SetSize(16, 16)
             icon:SetPoint("LEFT", box, "RIGHT", 2, 0)
             if key == "shards" then
-                icon:SetTexture(Plain(C_Item and C_Item.GetItemIconByID, Core.SOUL_SHARD_ITEM)
-                    or Core.UiTexture("ShardDestroy-01"))
+                icon:SetTexture(Core.SOUL_SHARD_ICON)
             else
                 local demonIconId = key == "demon" and (Core.SPELLS.senseDemons[1] or Core.SPELLS.imp[1]) or id
                 icon:SetTexture(Plain(C_Spell.GetSpellTexture, demonIconId))
