@@ -55,9 +55,6 @@ If you miss that timeless look and want a modern refresh — or you are tired of
 - Click **Start Demo** to preview every bar, timer, orb, and glow out of combat.
 - Set keys under **Options > Key Bindings > AddOns > Necrosis OG**, or type `/nog summon` for the Summon Queue.
 
-## Community
-
-Questions or feedback? [Join the Discord server](https://discord.gg/5rdUVj5c7A).
 
 ## Credits
 
