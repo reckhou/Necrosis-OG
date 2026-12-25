@@ -35,6 +35,7 @@ local INNER_WIDTH = 220
 local ROW_HEIGHT, ROW_GAP, HEAD_HEIGHT = 20, 2, 18
 local DISMISS_WIDTH = 18
 local HEADER_HEIGHT, NEXT_HEIGHT = 16, 20
+local MARK_SIZE, MARK_GAP = 20, 4
 local LIST_TOP = HEADER_HEIGHT + NEXT_HEIGHT + 8
 local MAX_LIST_HEIGHT = 220
 local SCROLLBAR_WIDTH = 22
@@ -55,6 +56,8 @@ local POPOUT_BACKDROP = {
 
 local queue = Core.NewSummonQueue()
 local frame, queueBody, optionsBody, scroll, content, header, nextButton, awayHead, emptyNote, toggleButton
+local markBox, markPicker
+local selfMark
 local sections = {}
 local wanted = false
 local manual = false
@@ -244,10 +247,12 @@ local function Prepare(button, mouse)
     local ritual = RitualId()
     local member = target and not demo and Find(Members(), target)
     local cast = member and ritual and not Core.SummonBlocked(Me(), member)
-    local macro = cast and not ns.debugGroup and Core.SummonMacro(member.unit, SpellName(ritual)) or nil
+    local macro = cast and not ns.debugGroup
+        and Core.SummonMacro(member.unit, SpellName(ritual), Buttons.SummonMarks()) or nil
     Buttons.SetActions(button, { type1 = "macro", macrotext1 = macro or false })
     if cast then
         Core.SummonClicked(queue, member, GetTime())
+        if macro then ns.Used("use.summonQueue") end
         if macro and ns.Speech then ns.Speech.Speak("ritualOfSummoning", "name", member.name) end
     end
 end
@@ -423,6 +428,104 @@ local function Rows(members, now, list, sample)
     return lists, nextEntry
 end
 
+local function MarkPicture(texture, mark)
+    texture:SetTexture(mark > 0 and ns.Assign.IconTexture(mark) or Core.ASSIGN_NONE_ICON)
+    texture:SetDesaturated(mark == 0)
+end
+
+local function DrawMark()
+    if markBox then MarkPicture(markBox.picture, Saved().mark) end
+end
+
+local function CreateMarkPicker()
+    local Parts = ns.AssignWindow.Parts
+    markPicker = Parts.NewPicker("NecrosisOGSummonMarkPicker", false, frame)
+    markPicker.choices = {}
+    for i = 1, 9 do
+        local button = Parts.Choice(CreateFrame("Button", nil, markPicker))
+        button.mark = i <= 8 and i or 0
+        button:SetScript("OnClick", function(self)
+            markPicker:Hide()
+            ns.SetSetting("summon.mark", self.mark)
+        end)
+        ns.Sounds.Button(button)
+        Parts.PlaceChoice(markPicker, button, i)
+        markPicker.choices[i] = button
+    end
+    markPicker:SetScript("OnHide", function(self) self:Hide() end)
+end
+
+local function ToggleMarkPicker()
+    if not markPicker then CreateMarkPicker() end
+    if markPicker:IsShown() then return markPicker:Hide() end
+    local Parts = ns.AssignWindow.Parts
+    local chosen, me = Saved().mark, Plain(UnitGUID, "player")
+    for _, button in ipairs(markPicker.choices) do
+        local mark = button.mark
+        MarkPicture(button.picture, mark)
+        button.label:SetText(mark > 0 and ns.Assign.IconName(mark) or Text.ASSIGN_NONE)
+        button.chosen:SetShown(chosen == mark)
+        Parts.Taken(button, mark > 0 and ns.Assign.Holder("mark", mark, me) or nil)
+    end
+    Parts.OpenAt(markPicker, markBox, Parts.PADDING * 2 + Parts.GridWidth(), Parts.PADDING * 2 + Parts.GridHeight(3))
+end
+
+-- small box to pick mark for yourself
+local function CreateMarkBox()
+    markBox = CreateFrame("Button", "NecrosisOGSummonMark", frame, "SecureActionButtonTemplate")
+    markBox:SetSize(MARK_SIZE, MARK_SIZE)
+    markBox:SetPoint("RIGHT", toggleButton, "LEFT", -MARK_GAP, 0)
+    ns.AssignWindow.Parts.DressCell(markBox)
+    markBox:RegisterForClicks("AnyUp")
+    markBox:SetAttribute("useOnKeyDown", false)
+    markBox:SetAttribute("type2", "raidtarget")
+    markBox:SetAttribute("action2", "clear")
+    markBox:SetAttribute("unit2", "player")
+    markBox:SetScript("PostClick", function(_, mouse)
+        if mouse == "LeftButton" and not InCombat() then ToggleMarkPicker() end
+    end)
+    ns.Tips.Attach(markBox, function(tooltip)
+        ns.Tips.Title(tooltip, Text.SUMMON_MARK)
+        ns.Tips.Line(tooltip, Text.SUMMON_MARK_TIP)
+        ns.Tips.Click(tooltip, "left", Text.ACT_SUMMON_MARK)
+        ns.Tips.Click(tooltip, "right", Text.ACT_SUMMON_MARK_REMOVE)
+    end, "ANCHOR_LEFT")
+    ns.Sounds.Button(markBox)
+    DrawMark()
+end
+
+local function MarkStillOn()
+    if not selfMark or Saved().mark == 0 then return false end
+    local current = GetRaidTargetIndex("player")
+    if type(current) == "nil" then return false end
+    return IsSecret(current) or current == Saved().mark
+end
+
+local function MayMark()
+    if Plain(IsInRaid) ~= true then return true end
+    return Plain(UnitIsGroupLeader, "player") == true or Plain(UnitIsGroupAssistant, "player") == true
+end
+
+-- set button so summon also put mark on you
+local function ArmSelfMark()
+    if not selfMark or InCombat() then return end
+    local mark = Saved().mark
+    local on = mark > 0 and not ns.demo and MayMark()
+    Buttons.SetActions(selfMark, { type = on and "raidtarget" or false, marker = on and mark or false })
+end
+
+Buttons.OnCreate(function()
+    if not ns.AssignWindow then return end
+    selfMark = CreateFrame("Button", Core.SELF_MARK_BUTTON, UIParent, "SecureActionButtonTemplate")
+    selfMark:RegisterForClicks("AnyUp")
+    selfMark:SetAttribute("useOnKeyDown", false)
+    selfMark:SetAttribute("action", "set-unmarked")
+    selfMark:SetAttribute("unit", "player")
+    selfMark:Hide()
+end)
+
+Buttons.OnRefresh(ArmSelfMark)
+
 local function UpdateSize()
     if not frame or InCombat() then return end
     local bodyHeight = math.max(optionsHeight, LIST_TOP + lastListHeight)
@@ -434,6 +537,7 @@ end
 local function SetOptionsOpen(open)
     if not frame or InCombat() then return end
     optionsOpen = open == true
+    if markPicker then markPicker:Hide() end
     queueBody:SetShown(not optionsOpen)
     optionsBody:SetShown(optionsOpen)
     toggleButton:SetText(optionsOpen and Text.SUMMON_HIDE_OPTIONS or Text.SUMMON_OPTIONS)
@@ -598,7 +702,7 @@ local function Create()
     nextButton = CreateFrame("Button", "NecrosisOGSummonNext", queueBody,
         "SecureActionButtonTemplate, UIPanelButtonTemplate")
     nextButton:SetSize(INNER_WIDTH, NEXT_HEIGHT)
-    nextButton:SetPoint("TOP", queueBody, "TOP", 0, -(HEADER_HEIGHT + 4))
+    nextButton:SetPoint("TOPLEFT", queueBody, "TOPLEFT", 0, -(HEADER_HEIGHT + 4))
     nextButton:SetText(Text.SUMMON_NEXT)
     nextButton:RegisterForClicks("AnyUp")
     nextButton:SetAttribute("useOnKeyDown", false)
@@ -637,6 +741,7 @@ local function Create()
         SetOptionsOpen(not optionsOpen)
     end)
     ns.Sounds.Button(toggleButton)
+    if ns.AssignWindow then CreateMarkBox() end
 
     content = CreateFrame("Frame", nil, scroll)
     content:SetSize(INNER_WIDTH, 1)
@@ -764,7 +869,7 @@ function Summon.Update()
         local members = Members()
         Core.SummonTick(list, GetTime(), function(entry) return Find(members, entry) end)
     end
-    if Shown() and not manual and #list.entries == 0 and not demo then return Summon.Close() end
+    if Shown() and not manual and #list.entries == 0 and not demo and not MarkStillOn() then return Summon.Close() end
     Layout()
     UpdateCues()
     UpdateTicker()
@@ -843,9 +948,12 @@ events:SetScript("OnEvent", function(_, event, ...)
     if channel then
         local message, sender = ...
         OnChat(channel, message, sender, (select(12, ...)))
+    elseif event == "PARTY_LEADER_CHANGED" then
+        ArmSelfMark()
     elseif event == "INCOMING_SUMMON_CHANGED" then
         OnSummonStatus((...))
     elseif event == "PLAYER_REGEN_ENABLED" then
+        ArmSelfMark()
         if demo then return end
         if wanted and not Shown() then
             if manual or #queue.entries > 0 then
@@ -859,6 +967,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         pendingAuto = false
         Summon.Update()
     elseif event == "GROUP_ROSTER_UPDATE" then
+        ArmSelfMark()
         if demo then return end
         if not InGroup() then
             Empty()
@@ -869,12 +978,18 @@ events:SetScript("OnEvent", function(_, event, ...)
     end
 end)
 
+ns.OnSetting("summon.mark", function()
+    DrawMark()
+    Buttons.Refresh()
+end)
+
 table.insert(ns.onSphere, function()
     started = true
     for event in pairs(CHANNELS) do events:RegisterEvent(event) end
     for _, event in ipairs({ "INCOMING_SUMMON_CHANGED", "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE" }) do
         events:RegisterEvent(event)
     end
+    if ns.AssignWindow then events:RegisterEvent("PARTY_LEADER_CHANGED") end
 end)
 
 table.insert(ns.onRecall, function(key)
@@ -914,6 +1029,7 @@ Summon.OptionsBody = function() return optionsBody end
 Summon.Queue = function() return Queue() end
 Summon.Rows = function(key) return sections[key] and sections[key].rows end
 Summon.NextButton = function() return nextButton end
+Summon.Mark = function() return markBox, markPicker end
 Summon.AwayHead = function() return awayHead end
 Summon.Header = function() return header end
 Summon.Cues = function() return cues end

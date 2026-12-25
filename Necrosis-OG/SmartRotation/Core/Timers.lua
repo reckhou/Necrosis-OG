@@ -135,6 +135,17 @@ Core.ITEM_IMMUNE_HOLD = Core.ITEM_IMMUNE_HOLD or 15
 Core.ITEM_IMMUNE_SAME_MOMENT = Core.ITEM_IMMUNE_SAME_MOMENT or 0.1
 Core.TRAVEL_SPELLS = Core.TRAVEL_SPELLS or { "shadowBolt", "soulFire", "incinerate" }
 
+Core.SELF_SPELLS = Core.SELF_SPELLS or { "lifeTap" }
+
+function Core.IsSelfSpell(spellID)
+    for _, key in ipairs(Core.SELF_SPELLS) do
+        for _, id in ipairs(Core.SPELLS and Core.SPELLS[key] or {}) do
+            if id == spellID then return true end
+        end
+    end
+    return false
+end
+
 function Core.OtherSpellWindow(spellID)
     for _, key in ipairs(Core.TRAVEL_SPELLS) do
         for _, id in ipairs(Core.SPELLS and Core.SPELLS[key] or {}) do

@@ -329,7 +329,7 @@ Core.SOULSTONE_AURAS = { 20707, 20762, 20763, 20764, 20765 }
 -- flask and elixir player can tick, best one first
 Core.TRACKED = {
     flask = {
-        { items = {
+        { any = true, items = {
             { key = "supremePower", item = 13512, buff = 17628, on = true, effect = { "EFFECT_DAMAGE", 150 } },
             { key = "aggression", item = 274274, buff = 1293741, effect = { "EFFECT_HYJAL_CRIT", 2 } },
             { key = "swiftness", item = 274276, buff = 1293743, effect = { "EFFECT_HYJAL_HASTE", 2 } },
@@ -348,17 +348,21 @@ Core.TRACKED = {
         { label = "GROUP_FIRE_DAMAGE", items = {
             { key = "firePower", item = 6373, buff = 7844, effect = { "EFFECT_PLUS", 10 } },
         } },
-        { label = "GROUP_INTELLECT", items = {
-            { key = "owl", item = 250337, buff = 1250940, on = true, effect = { "EFFECT_PLUS_CRIT", 25, 2 } },
-            { key = "greaterIntellect", item = 9179, buff = 11396, effect = { "EFFECT_PLUS", 25 } },
+        { label = "GROUP_CRIT", any = true, items = {
+            { key = "owl", item = 250337, buff = 1250940, on = true, effect = { "EFFECT_CRIT_INTELLECT", 2, 25 } },
+            { key = "whale", item = 250348, buff = 1250981, effect = { "EFFECT_CRIT_SPIRIT", 2, 25 } },
+            { key = "sages", item = 250338, buff = 1250941, effect = { "EFFECT_CRIT_SPIRIT", 2, 25 } },
+            { key = "mongoose", item = 13452, buff = 17538, effect = { "EFFECT_CRIT_AGILITY", 2, 25 } },
+            { key = "grizzly", item = 250351, buff = 1250986, effect = { "EFFECT_CRIT_STRENGTH", 2, 25 } },
         } },
         { label = "GROUP_MANA", items = {
             { key = "greaterMageblood", item = 250341, buff = 1250948, on = true, effect = { "EFFECT_PER_5", 20 } },
             { key = "mageblood", item = 20007, buff = 24363, effect = { "EFFECT_PER_5", 12 } },
+            { key = "wickedRegeneration", item = 250336, buff = 1250932, effect = { "EFFECT_HEALTH_MANA" } },
         } },
         { label = "GROUP_HEALTH", items = {
-            { key = "wickedRegeneration", item = 250336, buff = 1250932, effect = { "EFFECT_HEALTH_MANA" } },
             { key = "trollsBlood", item = 20004, buff = 24361, effect = { "EFFECT_HEALTH_PER_5", 20 } },
+            { key = "plainTrollsBlood", item = 3826, buff = 3223, effect = { "EFFECT_HEALTH_PER_5", 12 } },
         } },
     },
 }
@@ -382,10 +386,12 @@ Core.ELIXIR_AURAS = BuffsOf("elixir")
 function Core.ReadTracked(groups, track, read)
     local state = { ticked = 0, missing = {} }
     for _, group in ipairs(groups) do
-        local wanted, on, hidden, endless, latest = { label = group.label }, false, false, false, nil
+        local wanted, on, hidden, endless, latest, running = { label = group.label }, false, false, false, nil, nil
         for _, entry in ipairs(group.items) do
-            if track[entry.key] then
-                wanted[#wanted + 1] = entry
+            if track[entry.key] then wanted[#wanted + 1] = entry end
+        end
+        for _, entry in ipairs(group.items) do
+            if track[entry.key] or (group.any and #wanted > 0) then
                 local ending = read(entry.buff)
                 if ending == nil then
                     hidden = true
@@ -394,7 +400,7 @@ function Core.ReadTracked(groups, track, read)
                     if ending == 0 then
                         endless = true
                     elseif not latest or ending > latest then
-                        latest = ending
+                        latest, running = ending, entry
                     end
                 end
             end
@@ -404,7 +410,7 @@ function Core.ReadTracked(groups, track, read)
             state.first = state.first or wanted
             if on then
                 if latest and not endless and (not state.ending or latest < state.ending) then
-                    state.ending, state.soonest = latest, wanted
+                    state.ending, state.running = latest, running
                 end
             elseif hidden then
                 state.hidden = true
@@ -417,7 +423,7 @@ function Core.ReadTracked(groups, track, read)
 end
 
 function Core.PickTracked(state, has)
-    local lists = #state.missing > 0 and state.missing or { state.soonest or state.first }
+    local lists = #state.missing > 0 and state.missing or { state.running and { state.running } or state.first }
     for _, list in ipairs(lists) do
         for _, entry in ipairs(list) do
             if has(entry.item) then return entry.item end
@@ -440,6 +446,8 @@ end
 
 -- spell damage food buff
 Core.WELL_FED_AURAS = { 1249520 }
+
+Core.EATING_AURAS = { 1249516, 1131 }
 
 Core.CONSUMABLES = {
     food = { { buff = 1249520, item = 13933, damage = 28 }, { buff = 1249520, item = 13935, damage = 28 } },
@@ -528,17 +536,20 @@ Core.CONTROL_BUTTONS = {
     weaponStone = { spells = { "createFirestone", "createSpellstone" }, art = "Ring", gameIcon = true,
         missing = "enchant", label = "SET_ALERT_WEAPON_STONE", warn = true },
     weaponOil = { spells = {}, iconItem = 20750, ring = "oil", art = "Ring", gameIcon = true, missing = "oil",
-        label = "SET_ALERT_OIL", raidOnly = true, warn = true },
+        label = "SET_ALERT_OIL", raidOnly = true, beforeBoss = true, warn = true },
     soulstone = { spells = { "createSoulstone" }, art = "Ring", gameIcon = true,
         missing = "soulstoneReady", auras = Core.SOULSTONE_AURAS, label = "SET_ALERT_SOULSTONE", warn = true },
     shards = { spells = { "drainSoul" }, art = "Ring", gameIcon = true, ring = "soulShard",
         missing = "shards", label = "SET_ALERT_SHARDS", lowestRank = true },
     food = { spells = {}, auras = Core.WELL_FED_AURAS, icon = Core.WELL_FED_AURAS[1], ring = "food", art = "Ring", gameIcon = true,
-        missing = "buff", label = "SET_ALERT_FOOD", raidOnly = true, use = "food", warn = true, minPoints = 28 },
-    flask = { spells = {}, auras = Core.FLASK_AURAS, icon = Core.FLASK_AURAS[1], iconItem = 13512, ring = "flask", art = "Ring",
-        gameIcon = true, missing = "buff", label = "SET_ALERT_FLASK", raidOnly = true, use = "flask", warn = true },
+        missing = "buff", label = "SET_ALERT_FOOD", raidOnly = true, beforeBoss = true, use = "food", warn = true, minPoints = 28,
+        eating = Core.EATING_AURAS },
+    flask = { spells = {}, auras = Core.FLASK_AURAS, icon = Core.FLASK_AURAS[1], iconItem = 13512, ring = "supremePower", art = "Ring",
+        gameIcon = true, missing = "buff", label = "SET_ALERT_FLASK", raidOnly = true, beforeBoss = true, use = "flask",
+        warn = true },
     elixir = { spells = {}, auras = Core.ELIXIR_AURAS, icon = Core.ELIXIR_AURAS[1], ring = "elixir", art = "Ring",
-        iconItem = 13454, gameIcon = true, missing = "buff", label = "SET_ALERT_ELIXIR", raidOnly = true, use = "elixir", warn = true },
+        iconItem = 13454, gameIcon = true, missing = "buff", label = "SET_ALERT_ELIXIR", raidOnly = true, beforeBoss = true,
+        use = "elixir", warn = true },
     detectInvisibility = { spells = { "detectInvisibility" }, art = "Ring", gameIcon = true, missing = "buff",
         seenOnly = true, self = true, warn = true },
     unendingBreath = { spells = { "unendingBreath" }, art = "Ring", gameIcon = true, missing = "breath", alwaysShow = true },
@@ -861,6 +872,8 @@ Core.UTILITY_MENU = {
 
 Core.UTILITY_WINDOW = { keys = { "raidAssignments" } }
 
+Core.UTILITY_SWITCH = { keys = { "consumables" }, iconItem = 13512 }
+
 Core.CURSE_MENU = {
     { keys = { "amplifyCurse" }, art = "Ring", gameIcon = true },
     { keys = { "curseOfWeakness" }, art = "Ring", gameIcon = true },
@@ -918,6 +931,7 @@ function Core.BuildDerivedSpells()
 
     Core.UTILITY_ORDER = {}
     for i, entry in ipairs(Core.UTILITY_MENU or {}) do Core.UTILITY_ORDER[i] = entry end
+    if Core.UTILITY_SWITCH then Core.UTILITY_ORDER[#Core.UTILITY_ORDER + 1] = Core.UTILITY_SWITCH end
     if Core.UTILITY_WINDOW then Core.UTILITY_ORDER[#Core.UTILITY_ORDER + 1] = Core.UTILITY_WINDOW end
 end
 

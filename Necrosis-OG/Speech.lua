@@ -36,6 +36,10 @@ local RITUAL = "ritualOfSummoning"
 
 local IsSecret, Plain = ns.Game.IsSecret, ns.Game.Plain
 
+local function Channel(subject, inGroup, inRaid)
+    return Core.SpeechChannel(Core.SPEECH_FIXED_CHANNELS[subject] or ns.db.speech.channel, inGroup, inRaid)
+end
+
 local function TargetName(kind)
     if kind == "friend" then
         if Plain(UnitExists, "target") == true and Plain(UnitCanAssist, "player", "target") == true
@@ -117,7 +121,7 @@ local function Announce(subject, targetName, taken)
     local inGroup, inRaid = Plain(IsInGroup) == true, Plain(IsInRaid) == true
     local ritual = subject == RITUAL
     if ritual and not (inGroup or inRaid) then return end
-    local channel = Core.SpeechChannel(ritual and "PARTY" or settings.channel, inGroup, inRaid)
+    local channel = Channel(subject, inGroup, inRaid)
     local source = ritual and RITUAL or "click"
     local now = GetTime()
     local globalCooldown = Core.SpeechGlobalCooldown(subject)
@@ -196,7 +200,7 @@ end
 
 local function MustSendNow(subject)
     if Plain(IsInInstance) ~= false then return false end
-    local channel = Core.SpeechChannel(ns.db.speech.channel, Plain(IsInGroup) == true, Plain(IsInRaid) == true)
+    local channel = Channel(subject, Plain(IsInGroup) == true, Plain(IsInRaid) == true)
     return channel == "SAY" or channel == "YELL"
 end
 

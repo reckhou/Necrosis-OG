@@ -39,7 +39,15 @@ local LOGIN_DELAY = 10
 local GROUP_DELAY = 3
 local ANSWER_DELAY = { 2, 8 }
 local ANSWER_GAP = 60
+local PING_GAP = 10
+local USE_QUESTION = "USE?:1"
+local USE_DELAY = { 1, 30 }
+local USE_GAP = 60
+local USE_AGAIN = 3600
+local USE_EXPIRES = 600
+local USE_RETRY = 5
 local CHANNELS = { GUILD = true, PARTY = true, RAID = true, INSTANCE_CHAT = true, CHANNEL = true }
+local PING_CHANNELS = { GUILD = true, PARTY = true, RAID = true, INSTANCE_CHAT = true, CHANNEL = true, WHISPER = true }
 
 local Notice = {}
 ns.UpdateNotice = Notice
@@ -49,7 +57,11 @@ local grouped, ready = false, false
 local pending = {}
 local answerDue = {}
 local lastAnswer = {}
+local lastPing = {}
 local heardFrom = {}
+local useWaiting = {}
+local useAnswered = {}
+local useSentAt
 
 local function Account()
     if type(NecrosisOGNewsDB) ~= "table" then NecrosisOGNewsDB = {} end
@@ -219,16 +231,89 @@ function Notice.Report()
     return lines
 end
 
+local function UseWait() return math.random(USE_DELAY[1], USE_DELAY[2]) end
+
+local SendUse
+
+local function SendUseLater(asker, seconds)
+    C_Timer.After(seconds, function() SendUse(asker) end)
+end
+
+SendUse = function(asker)
+    local waiting = useWaiting[asker]
+    if not waiting then return end
+    local now = GetTime()
+    if now > waiting.expires then
+        useWaiting[asker] = nil
+        return
+    end
+    if InCombat() or Plain(C_ChatInfo.InChatMessagingLockdown) == true then
+        waiting.held = true
+        return
+    end
+    if useSentAt and now - useSentAt < USE_GAP then
+        SendUseLater(asker, USE_GAP - (now - useSentAt) + 1)
+        return
+    end
+    local message = ns.Usage.Message()
+    if not message then
+        useWaiting[asker] = nil
+        return
+    end
+    local ok, result = pcall(C_ChatInfo.SendAddonMessage, PREFIX, message, "WHISPER", asker)
+    local results = Enum and Enum.SendAddonMessageResult
+    if ok and results and not waiting.retried
+        and (result == results.AddonMessageThrottle or result == results.ChannelThrottle) then
+        waiting.retried = true
+        SendUseLater(asker, USE_RETRY)
+        return
+    end
+    useWaiting[asker] = nil
+    useSentAt, useAnswered[asker] = now, now
+end
+
+local function AskedUse(asker)
+    if not ns.Usage then return end
+    local now = GetTime()
+    local waiting = useWaiting[asker]
+    if waiting and now <= waiting.expires then return end
+    if useAnswered[asker] and now - useAnswered[asker] < USE_AGAIN then return end
+    useWaiting[asker] = { expires = now + USE_EXPIRES }
+    SendUseLater(asker, UseWait())
+end
+
+local function UseFree()
+    for asker, waiting in pairs(useWaiting) do
+        if waiting.held then
+            waiting.held = nil
+            SendUseLater(asker, UseWait())
+        end
+    end
+end
+
 local function Heard(text, channel, sender)
-    if IsSecret(text) or IsSecret(channel) or IsSecret(sender) or not CHANNELS[channel] then return end
-    if type(text) ~= "string" then return end
+    if IsSecret(text) or IsSecret(channel) or IsSecret(sender) then return end
+    if type(text) ~= "string" or type(sender) ~= "string" then return end
+    if BLOCKED[sender] or BLOCKED[Ambiguate(sender, "none")] then return end
+    if text == USE_QUESTION then
+        if channel == "CHANNEL" then AskedUse(sender) end
+        return
+    end
+    if text == "PING" and PING_CHANNELS[channel] then
+        if InCombat() then return end
+        local now = GetTime()
+        if lastPing[sender] and now - lastPing[sender] < PING_GAP then return end
+        lastPing[sender] = now
+        pcall(C_ChatInfo.SendAddonMessage, PREFIX, "PONG:" .. TAG .. ":" .. ns.Version(), "WHISPER", sender)
+        return
+    end
+    if not CHANNELS[channel] then return end
     local tag, version = text:match("^(%u+):(%d+%.%d+%.%d+)$")
     if tag ~= TAG then return end
     text = version
     local me = Plain(UnitName, "player")
-    if type(sender) ~= "string" or (me and Ambiguate(sender, "none") == me) then return end
+    if me and Ambiguate(sender, "none") == me then return end
     local mine = ns.Version()
-    if BLOCKED[sender] or BLOCKED[Ambiguate(sender, "none")] then return end
     if Newer(text) then
         local name = Ambiguate(sender, "none")
         if not Plausible(name) then return end
@@ -296,6 +381,7 @@ events:SetScript("OnEvent", function(self, event, ...)
         self:RegisterEvent("CHAT_MSG_ADDON")
         self:RegisterEvent("GROUP_ROSTER_UPDATE")
         self:RegisterEvent("PLAYER_REGEN_ENABLED")
+        if ns.Usage then pcall(self.RegisterEvent, self, "ADDON_RESTRICTION_STATE_CHANGED") end
         C_Timer.After(LOGIN_DELAY, LoggedIn)
     elseif event == "CHAT_MSG_ADDON" then
         local prefix, text, channel, sender = ...
@@ -308,6 +394,9 @@ events:SetScript("OnEvent", function(self, event, ...)
         grouped = channel ~= nil
     elseif event == "PLAYER_REGEN_ENABLED" then
         for channel in pairs(pending) do Send(channel) end
+        UseFree()
+    elseif event == "ADDON_RESTRICTION_STATE_CHANGED" then
+        UseFree()
     end
 end)
 

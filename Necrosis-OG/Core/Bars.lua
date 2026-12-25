@@ -85,9 +85,18 @@ function Core.SeenReminderOn(now, endedAt, timeout)
     return since >= 0 and since < (timeout or Core.DETECT_INVIS_TIMEOUT)
 end
 
--- some reminder only show in raid
-function Core.RaidOnlyShows(def, instanceType)
-    return type(def) ~= "table" or not def.raidOnly or instanceType == "raid"
+Core.DUNGEON_INSTANCES = { [229] = true }
+
+-- some raid zone count as dungeon
+function Core.InstanceKind(kind, instance)
+    if kind == "raid" and instance and Core.DUNGEON_INSTANCES[instance] then return "party" end
+    return kind
+end
+
+-- some reminder only show in raid, few also in dungeon
+function Core.RaidOnlyShows(def, instanceType, dungeons)
+    if type(def) ~= "table" or not def.raidOnly or instanceType == "raid" then return true end
+    return dungeons == true and def.beforeBoss == true and instanceType == "party"
 end
 
 function Core.NextWarnCheck(now, ends, window)

@@ -270,9 +270,17 @@ function Core.SummonClock(seconds)
     return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
 end
 
+Core.SELF_MARK_BUTTON = "NecrosisOGSelfMark"
+
+local function MarkLine(test) return "/click " .. test .. Core.SELF_MARK_BUTTON .. "\n" end
+
 -- macro text to summon the unit
-function Core.SummonMacro(unit, spellName)
+function Core.SummonMacro(unit, spellName, marks)
     if type(unit) ~= "string" or type(spellName) ~= "string" then return nil end
     local test = "[@" .. unit .. ",group,nocombat] "
-    return "/target " .. test .. "\n/cast " .. test .. spellName
+    local cast = "/target " .. test .. "\n/cast " .. test .. spellName
+    if marks then return MarkLine(test) .. cast end
+    return cast
 end
+
+function Core.MarkedSummonMacro(spellName) return MarkLine("[group,nocombat] ") .. "/cast " .. spellName end

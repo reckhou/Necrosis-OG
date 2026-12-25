@@ -143,6 +143,8 @@ function Core.FillSpeech(text, names, fallback)
     return text
 end
 
+Core.SPEECH_FIXED_CHANNELS = { mount = "SAY", hearthstone = "SAY", ritualOfSummoning = "PARTY" }
+
 -- party channel go raid when in raid, say when not in group
 function Core.SpeechChannel(choice, inGroup, inRaid)
     if choice == "YELL" then return "YELL" end

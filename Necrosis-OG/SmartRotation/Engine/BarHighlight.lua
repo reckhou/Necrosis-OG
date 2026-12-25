@@ -546,7 +546,8 @@ local function OnCast(spellID, castGUID)
     if not length then return end
     local cast = { endsAt = Now() + length - Game.Latency() / 2,
         spellKey = family.brand and "demonicBrand" or Core.EnemySlotSpellKey(family.key, spellID) }
-    local key = sent and sent.key or BarHighlight.TargetKey()
+    local key
+    if sameTarget then key = BarHighlight.TargetKey() else key = sent.key end
     if sameTarget then
         estimates.target = estimates.target or {}
         estimates.target[family.key] = cast
@@ -580,6 +581,7 @@ function BarHighlight.NoteDirect(spellID)
 end
 
 function BarHighlight.NoteOther(spellID)
+    if Core.IsSelfSpell(spellID) then return end
     local now = Now()
     local item = type(spellID) == "number" and not IsSecret(spellID) and Plain(IsPlayerSpell, spellID) == false
     BarHighlight.lastOther = { at = now, window = Core.OtherSpellWindow(spellID), item = item }
@@ -587,9 +589,7 @@ function BarHighlight.NoteOther(spellID)
     local pending, mark = BarHighlight.pendingImmune, BarHighlight.lastMark
     BarHighlight.pendingImmune = nil
     if not item then return end
-    if pending and pending.serial == targetSerial and now - pending.at <= Core.TIMER_IMMUNE_WINDOW then
-        BarHighlight.HoldImmune()
-    end
+    BarHighlight.HoldImmune()
     if mark and mark.serial == targetSerial and now - mark.at <= Core.ITEM_IMMUNE_SAME_MOMENT then
         BarHighlight.lastMark = nil
         BarHighlight.HoldImmune()
@@ -1648,6 +1648,10 @@ function BarHighlight.Init(adapter)
                 if type(unit) == "string" then
                     immuneGuids[unit] = nil
                     estimates[unit] = nil
+                    if event == "NAME_PLATE_UNIT_ADDED" and estimates.target
+                        and Plain(UnitIsUnit, unit, "target") == true then
+                        estimates[unit] = Core.Copy(estimates.target)
+                    end
                 end
             elseif event == "UNIT_COMBAT" then
                 if OnTargetCombat(second, school) then Refresh() end

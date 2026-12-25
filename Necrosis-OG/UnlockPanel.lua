@@ -93,7 +93,9 @@ local function Gear(parent, key, tab)
         if not title then return false end
         ns.Tips.Title(tooltip, title)
     end, "ANCHOR_RIGHT", true)
-    gear:SetScript("OnClick", function() ns.FramePopout.Open(key, nil, tab) end)
+    gear:SetScript("OnClick", function()
+        if ns.FramePopout.Open(key, nil, tab) then ns.Used("use.popout", true) end
+    end)
     ns.Sounds.Button(gear)
     return gear
 end
@@ -102,9 +104,11 @@ end
 local function ApplyPreset(presetKey)
     local changes = Core.PresetChanges(presetKey)
     if not changes then return end
-    for _, change in ipairs(changes) do
-        ns.SetSetting(change.path, change.value)
-    end
+    ns.UsageBy(2, function()
+        for _, change in ipairs(changes) do
+            ns.SetSetting(change.path, change.value)
+        end
+    end)
     if ns.SettingsWindow and ns.SettingsWindow.Refresh then ns.SettingsWindow.Refresh() end
 end
 

@@ -76,6 +76,8 @@ end
 function Buttons.PostClick(button, mouse)
     if ns.SoulstoneShortcut then ns.SoulstoneShortcut.ReleaseFarUse(button) end
     if button.onPostClick then button.onPostClick(button, mouse) end
+    local slot = button.usageSlot or button.slot
+    if slot then ns.Used("buttons.show." .. slot) end
     if ns.Presses then ns.Presses.Report("button") end
 end
 
@@ -179,9 +181,16 @@ table.insert(ns.onSphere, function()
     castEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
 end)
 
+function Buttons.SummonMarks()
+    return ns.AssignWindow ~= nil and ns.db.summon.mark > 0
+end
+
 -- click actions to cast the spell
 function Buttons.CastActions(id)
     if not id then return { type1 = false, spell1 = false, macrotext1 = false } end
+    if id == Core.SPELLS.ritualOfSummoning[1] and Buttons.SummonMarks() and SpellName(id) then
+        return { type1 = "macro", spell1 = false, macrotext1 = Core.MarkedSummonMacro(SpellName(id)) }
+    end
     return { type1 = "spell", spell1 = id, macrotext1 = false }
 end
 
@@ -612,8 +621,10 @@ local function SetStoneActions(kind)
         Buttons.SetActions(Buttons.replaceButtons[kind], { type1 = actions.type1, macrotext1 = actions.macrotext1 })
     elseif kind == "soulstone" then
         local ritual = Core.HighestKnown(Core.SPELLS.ritualOfSummoning, Buttons.IsKnown)
-        actions["shift-type*"] = ritual and "spell" or false
-        actions["shift-spell*"] = ritual or false
+        local summon = Buttons.CastActions(ritual)
+        actions["shift-type*"] = summon.type1
+        actions["shift-spell*"] = summon.spell1
+        actions["shift-macrotext*"] = summon.macrotext1
         local queue = (ritual ~= nil or ns.demo == true) and ns.SummonQueue ~= nil and ns.SummonQueue.Takes()
         actions["shift-type2"] = queue and "none" or false
         if Core.FEATURES.soulstoneDirectCast then
@@ -762,6 +773,7 @@ local function CreateStoneButton(kind)
 
     stoneButtons[kind] = button
     if stone.onWeapon then
+        button.usageSlot = "weaponStone"
         button:SetScale(1)
         button:SetAllPoints(weaponSlot)
         button:HookScript("OnShow", function()
@@ -1181,7 +1193,9 @@ function Buttons.PickupFocusMacro(key)
     if type(PickupMacro) ~= "function" then return false end
     local index = SyncFocusMacro(key, true)
     if not index then return false end
-    return pcall(PickupMacro, index)
+    local picked = pcall(PickupMacro, index)
+    if picked then ns.Used("use.macroMade") end
+    return picked
 end
 
 local handlers = {}

@@ -96,6 +96,7 @@ Core.RING_TINT = {
     detectInvisibility = { 0.099, 0.901, 0.518 },
     food = { 0.850, 0.550, 0.150 },
     flask = { 0.200, 0.600, 0.900 },
+    supremePower = { 0.898, 0.407, 0.102 },
     elixir = { 0.650, 0.350, 0.900 },
     oil = { 0.200, 0.800, 0.750 },
     eyeOfKilrogg = { 0.763, 0.369, 0.237 },

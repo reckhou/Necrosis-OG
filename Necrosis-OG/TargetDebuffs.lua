@@ -1272,11 +1272,12 @@ local function OnPlayerCast(spellID)
         end
     end
     if not familyKey then
+        if Core.IsSelfSpell(spellID) then return end
         local now = Now()
         TargetDebuffs.CheckStray()
         local item = Plain(IsPlayerSpell, spellID) == false
         TargetDebuffs.lastOther = { at = now, window = Core.OtherSpellWindow(spellID), item = item }
-        if item and pendingImmuneAt and now - pendingImmuneAt <= Core.TIMER_IMMUNE_WINDOW then HoldImmune() end
+        if item then HoldImmune() end
         pendingImmuneAt = nil
         local mark = lastMark
         if item and mark and mark.serial == targetSerial and now - mark.at <= Core.ITEM_IMMUNE_SAME_MOMENT then

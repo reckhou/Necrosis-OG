@@ -154,7 +154,7 @@ end
 
 local function Tooltip(tooltip, key, button)
     Tips.Title(tooltip, ReminderTitle(key, button))
-    if button.warning and Controls.ReadyChecking() then
+    if button.warning and (Controls.ReadyChecking() or Core.CONTROL_BUTTONS[key].beforeBoss) then
         Tips.Line(tooltip, string.format(Text.TIP_ALERT_EXPIRING_MINUTES, Core.WarnWindow(true, nil, key) / 60))
     elseif button.warning then
         Tips.Line(tooltip, string.format(Text.TIP_ALERT_EXPIRING, Core.UsualWarnWindow(key)))
@@ -217,7 +217,7 @@ local function Tooltip(tooltip, key, button)
     end
     if key == "weaponOil" then
         if not button.oilItem then Tips.Note(tooltip, Text.NO_WIZARD_OIL) end
-        Tips.Note(tooltip, Text.REMINDER_RAID_ONLY_NOTE)
+        Tips.Note(tooltip, Controls.ConsumableNote())
     end
     local use = Core.CONTROL_BUTTONS[key].use
     if use then
@@ -227,7 +227,7 @@ local function Tooltip(tooltip, key, button)
             local general = { food = food, flask = Text.NO_FLASK, elixir = Text.NO_ELIXIR }
             Tips.Note(tooltip, wanted and string.format(Text.NO_ITEM, wanted) or general[use])
         end
-        Tips.Note(tooltip, Text.REMINDER_RAID_ONLY_NOTE)
+        Tips.Note(tooltip, Controls.ConsumableNote())
     end
 end
 
@@ -271,6 +271,7 @@ local function Create(key, header)
         else
             if test and def.use and self.useItem and IsShiftKeyDown() then TestDrink(self.useItem) end
             Buttons.PostClick(self, mouse)
+            ns.Used("controlButtons." .. key .. ".on")
         end
     end)
     ns.Sounds.Button(button)
@@ -448,6 +449,13 @@ local function BuffOn(def)
         local found, secret = FindFoodAura()
         if secret then return nil end
         if found then return true, Plain(function() return found.spellId end) or AuraIds(def)[1] end
+    end
+    return false
+end
+
+local function Eating(def)
+    for _, id in ipairs(def.eating or {}) do
+        if PlayerAura(id) then return true end
     end
     return false
 end
@@ -823,7 +831,17 @@ local function InstanceType()
     if ns.debugGroup then return ns.debugGroup.raid and "raid" or "party" end
     local ok, _, kind = pcall(IsInInstance)
     if not ok or IsSecret(kind) then return nil end
-    return kind
+    local read, instance = pcall(function() return (select(8, GetInstanceInfo())) end)
+    if not read or IsSecret(instance) then instance = nil end
+    return Core.InstanceKind(kind, instance)
+end
+
+function Controls.ConsumablesInDungeons()
+    return ns.db.reminderBar.consumablesInDungeons == true
+end
+
+function Controls.ConsumableNote()
+    return Controls.ConsumablesInDungeons() and Text.REMINDER_CONSUMABLE_NOTE_DUNGEONS or Text.REMINDER_CONSUMABLE_NOTE
 end
 
 local function ShowWarnTime(button, ending)
@@ -856,6 +874,36 @@ end
 
 local readyCheckUntil
 
+local consumablesOn = false
+
+function Controls.ConsumablesOn() return consumablesOn end
+
+local function SetConsumables(on)
+    if consumablesOn == on then return end
+    consumablesOn = on
+    if ns.Menus then ns.Menus.ShowConsumableSwitch() end
+end
+
+-- show or hide consumable reminder
+function Controls.ToggleConsumables()
+    if inCombat or InCombat() then return end
+    SetConsumables(not consumablesOn)
+    if consumablesOn then
+        local dismissed = false
+        for _, key in ipairs(Core.CONTROL_BUTTON_KEYS) do
+            if Core.CONTROL_BUTTONS[key].beforeBoss and dismissedUntil[key] then
+                dismissedUntil[key], dismissed = nil, true
+            end
+        end
+        if dismissed then Buttons.Refresh() end
+    end
+    UpdateShown()
+end
+
+local function LongWindow(key, checking)
+    return checking or (consumablesOn and Core.CONTROL_BUTTONS[key].beforeBoss == true)
+end
+
 function Controls.ReadyChecking()
     return readyCheckUntil ~= nil and GetTime() < readyCheckUntil and not (inCombat or InCombat())
 end
@@ -865,6 +913,7 @@ local function StartReadyCheck(seconds)
     if IsSecret(seconds) or type(seconds) ~= "number" or seconds <= 0 then seconds = Core.READY_CHECK_FALLBACK_SECONDS end
     local ending = GetTime() + seconds
     readyCheckUntil = ending
+    SetConsumables(true)
     C_Timer.After(seconds + 0.1, function()
         if readyCheckUntil == ending and GetTime() >= ending then
             readyCheckUntil = nil
@@ -1052,7 +1101,8 @@ function UpdateShown()
             local button = buttons[key]
             ready[key] = button.ready == true
             needed[key] = ready[key] and button.readyInPlay == true
-                and Core.RaidOnlyShows(Core.CONTROL_BUTTONS[key], instanceType) and Missing(key, soulstoneReady) == true
+                and (consumablesOn or not Core.CONTROL_BUTTONS[key].beforeBoss)
+                and Core.RaidOnlyShows(Core.CONTROL_BUTTONS[key], instanceType, Controls.ConsumablesInDungeons()) and Missing(key, soulstoneReady) == true
         end
         placingOn = Core.PlacingReminders(Core.CONTROL_BUTTON_KEYS, ready, needed)
     end
@@ -1079,9 +1129,15 @@ function UpdateShown()
         elseif Core.TravelHides(key, travel) then
             want = false
             button.why = "mounted or flying"
-        elseif not Core.RaidOnlyShows(def, instanceType) then
+        elseif not Core.RaidOnlyShows(def, instanceType, Controls.ConsumablesInDungeons()) then
             want = false
             button.why = "outside a raid"
+        elseif def.beforeBoss and not consumablesOn then
+            want = false
+            button.why = "consumable reminders off"
+        elseif not combat and Eating(def) then
+            want = false
+            button.why = "eating"
         elseif safe and not def.alwaysShow and not def.raidOnly
             and Core.SafeAreaHides(ns.db.reminderBar.hideInCities, safe) then
             want = false
@@ -1093,10 +1149,10 @@ function UpdateShown()
             if def.warn and not combat then
                 local on, ending, source = ReadEnd(key, def)
                 if on ~= nil then warnEnds[key], warnSources[key] = on and ending or nil, source end
-                local window = Core.WarnWindow(checking, warnSources[key], key)
+                local window = Core.WarnWindow(LongWindow(key, checking), warnSources[key], key)
                 button.warning = missing == false and Core.ExpiryWarnOn(now, warnEnds[key], window)
                 usualWarning = missing == false and Core.ExpiryWarnOn(now, warnEnds[key], Core.UsualWarnWindow(key))
-                if button.warning then button.why = usualWarning and "runs out soon" or "ready check: runs out soon" end
+                if button.warning then button.why = usualWarning and "runs out soon" or "before a fight: runs out soon" end
             elseif combat and castInFight[key] then
                 button.warning = false
             end
@@ -1116,7 +1172,9 @@ function UpdateShown()
             else
                 want = missing or button.warning == true
             end
-            if checking and want then
+            if def.beforeBoss and want and not combat then
+                button.checkOnly = true
+            elseif checking and want then
                 button.checkOnly = missing == false and not usualWarning
             end
         end
@@ -1158,9 +1216,9 @@ function UpdateShown()
             if state.endedAt then ends["seen:" .. key] = state.endedAt + Core.DETECT_INVIS_TIMEOUT + Core.WARN_SECONDS end
         end
         local at = Core.NextWarnCheck(now, ends, Core.UsualWarnWindow)
-        if checking then
+        if checking or consumablesOn then
             local checkAt = Core.NextWarnCheck(now, ends, function(key)
-                return Core.WarnWindow(true, warnSources[key], key)
+                return Core.WarnWindow(Core.CONTROL_BUTTONS[key] ~= nil and LongWindow(key, checking), warnSources[key], key)
             end)
             if checkAt and (not at or checkAt < at) then at = checkAt end
         end
@@ -1488,6 +1546,7 @@ Buttons.OnCreate(function(_, header)
             inCombat = true
             test = nil
             readyCheckUntil = nil
+            SetConsumables(false)
             bar.laidOutFor = nil
         elseif event == "PLAYER_REGEN_ENABLED" then
             inCombat = false
@@ -1534,7 +1593,8 @@ Buttons.OnCreate(function(_, header)
 end)
 
 Buttons.OnRefresh(Refresh)
-ns.OnSetting({ "reminderBar.hideInCities", "sphere.lowShards" }, function() UpdateShown() end)
+ns.OnSetting({ "reminderBar.hideInCities", "reminderBar.consumablesInDungeons", "sphere.lowShards" },
+    function() UpdateShown() end)
 
 local function StartDemoReminders()
     local step = 0
@@ -1572,11 +1632,13 @@ local testHook = {
     Start = function()
         if InCombat() then return false end
         test = test or { buffs = {}, given = {}, bags = true }
+        SetConsumables(true)
         UpdateShown()
         return true
     end,
     Stop = function()
         test = nil
+        SetConsumables(false)
         UpdateShown()
     end,
     GiveAll = function()

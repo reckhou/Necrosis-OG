@@ -40,8 +40,10 @@ end
 local function Announce()
     local timers = ns.db.timers
     applying = true
-    ns.SetSetting("timers.trackOff", timers.trackOff)
-    ns.SetSetting("timers.trackOrder", timers.trackOrder)
+    ns.UsageBy(nil, function()
+        ns.SetSetting("timers.trackOff", timers.trackOff)
+        ns.SetSetting("timers.trackOrder", timers.trackOrder)
+    end)
     applying = false
 end
 
@@ -60,11 +62,13 @@ function TrackList.SyncSlot()
     if replaced then Announce() end
     if changed then
         applying = true
-        for _, path in ipairs(Core.SwapSlotSettings(ns.db, previous, slot)) do
-            local value = ns.db
-            for _, key in ipairs(Core.SplitPath(path)) do value = value[key] end
-            ns.SetSetting(path, value)
-        end
+        ns.UsageBy(nil, function()
+            for _, path in ipairs(Core.SwapSlotSettings(ns.db, previous, slot)) do
+                local value = ns.db
+                for _, key in ipairs(Core.SplitPath(path)) do value = value[key] end
+                ns.SetSetting(path, value)
+            end
+        end)
         applying = false
         ns.SetSetting("timers.slot", ns.db.timers.slot)
     end

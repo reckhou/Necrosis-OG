@@ -109,11 +109,12 @@ local function Create(kind)
 
     Line(window, y + 6, 1)
     y = y + 12
-    for _, text in ipairs({ Text[NOTES[kind]], Text.REMINDER_RAID_ONLY_NOTE }) do
+    for _, text in ipairs({ Text[NOTES[kind]], ns.Controls.ConsumableNote() }) do
         local note = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
         note:SetPoint("TOP", window, "TOP", 0, -y)
         note:SetWidth(WIDTH)
         note:SetText(text)
+        window.whereNote = note
         y = y + NOTE_ROW
     end
     window:SetSize(WIDTH + PADDING * 2, y + PADDING)
@@ -158,5 +159,10 @@ function Window.Toggle(kind, settings)
     Place(window, settings)
     for _, row in ipairs(window.rows) do row.box:Refresh() end
     ShowNames(window)
+    window.whereNote:SetText(ns.Controls.ConsumableNote())
     window:Show()
 end
+
+ns.OnSetting("reminderBar.consumablesInDungeons", function()
+    for _, window in pairs(windows) do window.whereNote:SetText(ns.Controls.ConsumableNote()) end
+end)

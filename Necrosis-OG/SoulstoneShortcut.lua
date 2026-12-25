@@ -253,6 +253,7 @@ local function RowPostClick(row, mouse)
     if mouse ~= "LeftButton" or not clicked then return end
     local held = clicked.held
     clicked = nil
+    if not held then ns.Used("use.soulstoneList") end
     if sentByClick or held or not Stones.HasSoulstone() then return end
     local start, duration, hidden = Stones.Cooldown("soulstone")
     local left = not hidden and Core.CooldownLeft(start, duration, GetTime()) or 0

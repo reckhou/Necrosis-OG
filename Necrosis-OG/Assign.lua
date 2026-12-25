@@ -421,6 +421,7 @@ function Assign.Set(guid, field, value)
     if field == "mark" and value == nil then chosenControl[guid] = nil end
     Recompute()
     if #changes > 0 then SendKitList() end
+    if Assign.InGroup() then ns.Used("use.assignSent") end
     return true
 end
 
@@ -430,6 +431,7 @@ function Assign.SetControl(guid, ctrl)
     if me.ranked and fromKit[guid] then fromKit[guid].ctrl = ctrl end
     Recompute(guid == me.guid)
     SendKitList()
+    if Assign.InGroup() then ns.Used("use.assignSent") end
     return true
 end
 

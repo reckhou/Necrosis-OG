@@ -44,7 +44,7 @@ Core.FEATURES = {
 function Core.IsRetail() return Core.EDITION == "retail" end
 
 Core.DEFAULTS = {
-    version = 43,
+    version = 45,
     locked = false,
     soundsOn = true,
     sounds = { impSpeech = true },
@@ -156,15 +156,16 @@ Core.DEFAULTS = {
         soulstone = { on = true }, shards = { on = true }, unendingBreath = { on = true },
         food = { on = true }, flask = { on = true }, elixir = { on = true }, detectInvisibility = { on = true },
     },
-    reminderBar = { on = true, hideInCities = true, point = "CENTER", relativePoint = "BOTTOMLEFT", x = 838, y = 532.5, scale = 100, spacing = 0, opacity = 100 },
+    reminderBar = { on = true, hideInCities = true, consumablesInDungeons = false, point = "CENTER", relativePoint = "BOTTOMLEFT", x = 838, y = 532.5, scale = 100, spacing = 0, opacity = 100 },
     procBar = { on = true, point = "CENTER", relativePoint = "BOTTOMLEFT", x = 841, y = 681.5, scale = 100, spacing = 0, opacity = 100 },
     animation = { on = true, speed = 1 },
     speech = { on = true, channel = "SAY", sets = {}, petNames = {}, off = {} },
     summon = { autoOpen = true, listen = { whisper = true, group = true },
-        requestWords = "123\nsum\nsummon", x = 746, y = 40 },
+        requestWords = "123\nsum\nsummon", x = 746, y = 40, mark = 0 },
     assign = { x = -300, y = 120 },
     settingsWindow = { point = "TOPLEFT", relativePoint = "TOPLEFT", x = 100, y = -100 },
     souls = { shards = {}, seen = {}, healthstones = {}, soulstones = {}, collection = {}, pity = 0, pvpPity = 0 },
+    usage = { by = {}, used = {} },
 }
 
 Core.FIRST_RUN = {
@@ -380,6 +381,27 @@ Core.MIGRATIONS = {
                 local x, y = Core.IsNumber(offset.x) and offset.x or 0, Core.IsNumber(offset.y) and offset.y or 0
                 if x ~= 0 or y ~= 0 then offset.x, offset.y = x + place[2], y + place[3] end
             end
+        end
+    end,
+    [43] = function(saved)
+        local reminders = type(saved.controlButtons) == "table" and saved.controlButtons or {}
+        local track = type(reminders.elixir) == "table" and reminders.elixir.track
+        if type(track) == "table" then track.greaterIntellect = nil end
+    end,
+    [44] = function(saved)
+        local function Place(order)
+            local list = type(order) == "table" and order.utility
+            if type(list) ~= "table" then return end
+            for i = #list, 1, -1 do
+                if list[i] == "consumables" then table.remove(list, i) end
+            end
+            for i, id in ipairs(list) do
+                if id == "raidAssignments" then return table.insert(list, i, "consumables") end
+            end
+        end
+        if type(saved.buttons) == "table" then Place(saved.buttons.menuOrder) end
+        for _, stored in pairs(type(saved.slotSettings) == "table" and saved.slotSettings or {}) do
+            if type(stored) == "table" then Place(stored["buttons.menuOrder"]) end
         end
     end,
 }

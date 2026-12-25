@@ -60,7 +60,9 @@ if Core.FEATURES.smartRotation then
         if not ns.SmartRotationInstalled() then return end
         local listed = Listed()
         if listed == nil then return end
-        if Core.ReadSmartList(ns.db, listed) then ns.SetSetting("alerts.glows.on", true) end
+        if Core.ReadSmartList(ns.db, listed) then
+            ns.UsageBy(nil, function() ns.SetSetting("alerts.glows.on", true) end)
+        end
     end
 
     function ns.WriteSmartList()
@@ -326,6 +328,15 @@ ns.OnSetting("sounds", function()
     if ns.Sounds and ns.Sounds.ApplyMutes then ns.Sounds.ApplyMutes() end
 end)
 
+function ns.Used(key, always)
+    if ns.Usage then ns.Usage.Used(key, always) end
+end
+
+function ns.UsageBy(by, fn)
+    if ns.Usage then return ns.Usage.By(by, fn) end
+    fn()
+end
+
 -- write value to path in saved table then run listeners
 function ns.SetSetting(path, value)
     local keys = Core.SplitPath(path)
@@ -334,7 +345,9 @@ function ns.SetSetting(path, value)
         if type(holder[keys[i]]) ~= "table" then holder[keys[i]] = {} end
         holder = holder[keys[i]]
     end
+    local old = holder[keys[#keys]]
     holder[keys[#keys]] = value
+    if ns.Usage then ns.Usage.Set(path, old, value) end
     local heard = {}
     for _, listener in ipairs(settingListeners) do
         if Core.PathUnder(path, listener.prefix) then heard[#heard + 1] = listener.fn end

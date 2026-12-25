@@ -132,7 +132,12 @@ Buttons.OnCreate(function()
     for key, button in pairs(buttons) do
         button:SetScript("PreClick", function(self, mouse, isDown)
             if ns.BindingKeys then ns.BindingKeys.Press(key, isDown == true) end
-            if isDown then return end
+            if isDown then
+                self.keyDown = true
+                return
+            end
+            if self.keyDown then ns.Used("use.keyBinding") end
+            self.keyDown = nil
             if handlers[key] then handlers[key](self, mouse) end
         end)
     end

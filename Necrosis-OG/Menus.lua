@@ -124,6 +124,10 @@ local function LastUtility()
     if Core.UTILITY_WINDOW and ns.db.buttons.lastUtility == Core.MenuEntryId(Core.UTILITY_WINDOW) then
         return Core.UTILITY_WINDOW
     end
+    if Core.UTILITY_SWITCH and ns.db.buttons.lastUtility == Core.MenuEntryId(Core.UTILITY_SWITCH) then
+        if EntryOff("utility", Core.UTILITY_SWITCH) then return nil end
+        return Core.UTILITY_SWITCH
+    end
     local entry = Core.SphereClickEntry(ns.db.buttons.lastUtility)
     if entry and EntryOff("utility", entry) then return nil end
     local id = entry and Core.PickSpell(entry.keys, Buttons.IsKnown)
@@ -469,6 +473,103 @@ local function CreateWindowItem(menu, header)
     return item
 end
 
+local BADGE_SIZE, BADGE_INSET, BADGE_INSET_RING = 20, 7, 9
+local WHERE_ATLAS = { raids = "worldquest-icon-raid", dungeons = "worldquest-icon-dungeon" }
+local AFTER_SWITCH = [[
+    local menu = self:GetFrameRef("menu")
+    if button ~= "RightButton" and not menu:GetAttribute("keepOpen") then menu:Hide() end
+]]
+
+local function WhereBadge(host, width, inset)
+    local unit = width / Core.MENU_ITEM_SIZE
+    local size = BADGE_SIZE * unit
+    local badge = CreateFrame("Frame", nil, host)
+    badge:SetSize(size, size)
+    badge:SetPoint("CENTER", host, "TOPLEFT", inset * unit, -inset * unit)
+    badge:SetFrameLevel(host:GetFrameLevel() + 4)
+    badge.icon = badge:CreateTexture(nil, "ARTWORK")
+    badge.icon:SetColorTexture(0.05, 0.05, 0.05, 1)
+    Buttons.DressRing(badge, Core.MENU_ICON_INSET * size / Core.MENU_ITEM_SIZE, "Ring")
+    badge.mark = badge:CreateTexture(nil, "ARTWORK", nil, 1)
+    badge.mark:SetPoint("CENTER")
+    badge.mark:SetSize(size * 0.8, size * 0.85)
+    badge:Hide()
+    return badge
+end
+
+local function ShowWhere(badge)
+    badge.mark:SetAtlas(ns.Controls.ConsumablesInDungeons() and WHERE_ATLAS.dungeons or WHERE_ATLAS.raids)
+    badge:Show()
+end
+
+local function SwitchPicture(icon)
+    icon:SetTexture(Plain(C_Item.GetItemIconByID, Core.UTILITY_SWITCH.iconItem))
+    icon:SetTexCoord(0.06, 0.94, 0.1, 0.98)
+    icon:SetDesaturated(not ns.Controls.ConsumablesOn() and not ns.demo)
+end
+
+-- update icon of consumable switch
+function Menus.ShowConsumableSwitch()
+    local state = menus.utility
+    local item = state and state.switchItem
+    if not item then return end
+    SwitchPicture(item.icon)
+    item.lit:SetShown(ns.Controls.ConsumablesOn())
+    ShowWhere(item.badge)
+    ns.Tips.Redraw(item)
+    if LastUtility() == Core.UTILITY_SWITCH then
+        SwitchPicture(state.button.icon)
+        ShowWhere(state.button.whereBadge)
+        ns.Tips.Redraw(state.button)
+    end
+end
+
+local function CreateSwitchItem(menu, header)
+    local item = Buttons.NewSecureButton(nil, menu, Core.MENU_ITEM_SIZE)
+    item.entry = Core.UTILITY_SWITCH
+    item.menuKey = "utility"
+    local face = NewFace(item, menu)
+    DressRing(face, Core.MENU_ICON_INSET, "Ring")
+    item.lit = ns.Rings.NewGlow(face, "supremePower")
+    item.lit:Hide()
+    ns.Rings.Attach(face, item, "supremePower")
+    item.badge = WhereBadge(face, Core.MENU_ITEM_SIZE, BADGE_INSET)
+    item:HookScript("OnShow", function()
+        Menus.ShowConsumableSwitch()
+        OpenFace(item)
+    end)
+    item:HookScript("OnHide", function() CloseFace(item) end)
+    item.tooltip = function(tooltip)
+        ns.Tips.Title(tooltip, Text.CONSUMABLE_SWITCH)
+        ns.Tips.Line(tooltip, Text.TIP_CONSUMABLE_SWITCH)
+        local combat = InCombat()
+        if not combat then
+            ns.Tips.Click(tooltip, "left", ns.Controls.ConsumablesOn() and Text.ACT_HIDE or Text.ACT_SHOW)
+        end
+        ns.Tips.Click(tooltip, "right", ns.Controls.ConsumablesInDungeons() and Text.ACT_CONSUMABLE_RAIDS
+            or Text.ACT_CONSUMABLE_DUNGEONS)
+        if combat then ns.Tips.Note(tooltip, Text.CONSUMABLE_SWITCH_IN_COMBAT) end
+        ns.Tips.Note(tooltip, ns.Controls.ConsumableNote())
+    end
+    item.onPostClick = function(_, mouse)
+        if mouse == "RightButton" then
+            ns.SetSetting("reminderBar.consumablesInDungeons", not ns.Controls.ConsumablesInDungeons())
+            return
+        end
+        if mouse ~= "LeftButton" or InCombat() then return end
+        ns.Controls.ToggleConsumables()
+        local id = Core.MenuEntryId(Core.UTILITY_SWITCH)
+        if ns.db.buttons.lastUtility ~= id then
+            ns.db.buttons.lastUtility = id
+            Buttons.Refresh()
+        end
+    end
+    SecureHandlerSetFrameRef(item, "menu", menu)
+    header:WrapScript(item, "OnClick", BEFORE_SPELL, AFTER_SWITCH)
+    item:Hide()
+    return item
+end
+
 local PlaceMenu
 local LinkReminder
 
@@ -494,6 +595,9 @@ local function MenuTooltip(key)
             local entry, id = LastUtility()
             if Core.UTILITY_WINDOW and entry == Core.UTILITY_WINDOW then
                 Tips.Click(tooltip, "right", Text.ACT_RAID_ASSIGNMENTS)
+            elseif Core.UTILITY_SWITCH and entry == Core.UTILITY_SWITCH then
+                Tips.Click(tooltip, "right", string.format(ns.Controls.ConsumablesOn() and Text.ACT_HIDE_WHAT
+                    or Text.ACT_SHOW_WHAT, Text.CONSUMABLE_SWITCH))
             elseif id and OpensQueue(entry.keys[1]) then
                 Tips.Click(tooltip, "right", Text.ACT_SUMMON_QUEUE)
             elseif id then
@@ -531,6 +635,15 @@ local ShowRing = Buttons.ShowRing
 local function WearPicture(key)
     local button = menus[key].button
     local entry = LastEntry(key)
+    button.icon:SetDesaturated(false)
+    if button.whereBadge then button.whereBadge:Hide() end
+    if Core.UTILITY_SWITCH and entry == Core.UTILITY_SWITCH then
+        ShowRing(button, true)
+        SwitchPicture(button.icon)
+        ShowWhere(button.whereBadge)
+        ns.Rings.SetKey(button, "supremePower")
+        return nil
+    end
     if Core.UTILITY_WINDOW and entry == Core.UTILITY_WINDOW then
         ShowRing(button, true)
         button.icon:SetTexture(Core.ASSIGN_MENU_ICON)
@@ -618,6 +731,7 @@ local function CreateMenu(key, sphere, header)
     menu.faceOwner = button
     ns.Sounds.Menu(menu)
     if ns.AutoHide then ns.AutoHide.AddMenu(menu) end
+    menu:HookScript("OnShow", function() ns.Used("use.menu" .. key:sub(1, 1):upper() .. key:sub(2)) end)
     menu:HookScript("OnHide", function()
         if previewMenu == key then previewMenu = nil end
     end)
@@ -634,13 +748,23 @@ local function CreateMenu(key, sphere, header)
         menus[key].windowItem = CreateWindowItem(menu, header)
         if ns.AssignWindow then ns.AssignWindow.Link(button) end
     end
+    if key == "utility" and Core.UTILITY_SWITCH then
+        button.whereBadge = WhereBadge(button, Core.BUTTON_SIZE, BADGE_INSET_RING)
+        menus[key].switchItem = CreateSwitchItem(menu, header)
+    end
     Buttons.AddSlot(key, button)
     if key == "utility" then
         local function LastKey()
             local entry = LastUtility()
             return entry and entry.keys[1]
         end
-        button.onPostClick = function(_, mouse) QueueClick(LastKey(), mouse) end
+        button.onPostClick = function(_, mouse)
+            QueueClick(LastKey(), mouse)
+            if mouse == "RightButton" and not IsModifierKeyDown() and Core.UTILITY_SWITCH
+                and LastUtility() == Core.UTILITY_SWITCH then
+                ns.Controls.ToggleConsumables()
+            end
+        end
         if ns.SummonQueue then
             ns.SummonQueue.AddCue(button, function() return OpensQueue(button.picturedKey) end)
         end
@@ -652,6 +776,7 @@ local function OrderedItems(key)
     local byEntry, ordered = {}, {}
     for _, item in ipairs(state.items) do byEntry[item.entry] = item end
     if state.windowItem then byEntry[state.windowItem.entry] = state.windowItem end
+    if state.switchItem then byEntry[state.switchItem.entry] = state.switchItem end
     local list = key == "utility" and Core.UTILITY_ORDER or MENUS[key].list
     for _, entry in ipairs(Core.OrderMenu(list, ns.db.buttons.menuOrder[key])) do
         if byEntry[entry] then ordered[#ordered + 1] = byEntry[entry] end
@@ -693,17 +818,18 @@ local function RefreshMenu(key)
     WearGameIcon(key)
     state.menu:SetAttribute("keepOpen", ns.db.buttons.menuCloses ~= true)
     local ordered, visible, spells = OrderedItems(key), {}, 0
-    local windowItem = state.windowItem
+    local windowItem, switchItem = state.windowItem, state.switchItem
     for i, item in ipairs(ordered) do
-        if item ~= windowItem then
+        if item ~= windowItem and item ~= switchItem then
             visible[i] = RefreshItem(item) and true or false
             if visible[i] then spells = spells + 1 end
         end
     end
     if windowItem then WindowItemPicture(windowItem) end
+    if switchItem then Menus.ShowConsumableSwitch() end
     local placed = {}
     for i, item in ipairs(ordered) do
-        if item == windowItem then visible[i] = spells > 0 and not EntryOff(key, item.entry) end
+        if item == windowItem or item == switchItem then visible[i] = spells > 0 and not EntryOff(key, item.entry) end
         if visible[i] then
             shown = shown + 1
             placed[shown] = item
@@ -871,13 +997,13 @@ local function SyncMenuHighlight()
                     ns.Align.SetLoopHighlight(item.face.menuHighlight, onItem)
                 end
             end
-            if state.windowItem and state.windowItem.face then
-                local onWin = active and state.windowItem:IsShown()
-                if onWin then
-                    state.windowItem.face.menuHighlight = state.windowItem.face.menuHighlight
-                        or ns.Align.NewLoopHighlight(state.windowItem.face, "round")
+            for _, name in ipairs({ "windowItem", "switchItem" }) do
+                local face = state[name] and state[name].face
+                if face then
+                    local onItem = active and state[name]:IsShown()
+                    if onItem then face.menuHighlight = face.menuHighlight or ns.Align.NewLoopHighlight(face, "round") end
+                    ns.Align.SetLoopHighlight(face.menuHighlight, onItem)
                 end
-                ns.Align.SetLoopHighlight(state.windowItem.face.menuHighlight, onWin)
             end
         end
     end
@@ -945,6 +1071,7 @@ end
 cooldownEvents:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_REGEN_DISABLED" then
         Menus.Preview(nil)
+        Menus.ShowConsumableSwitch()
         return
     end
     if event == "UNIT_AURA" then
@@ -955,6 +1082,7 @@ cooldownEvents:SetScript("OnEvent", function(_, event)
         if button and button.cdBuff then DrawCooldown(button.cd, button.cdSpell, button.cdBuff) end
         return
     end
+    if event == "PLAYER_REGEN_ENABLED" then Menus.ShowConsumableSwitch() end
     UpdateAllCooldowns()
     if event == "UNIT_SPELLCAST_SUCCEEDED" and C_Timer and C_Timer.After then C_Timer.After(0.3, UpdateAllCooldowns) end
 end)
@@ -962,6 +1090,7 @@ end)
 table.insert(ns.onSphere, function()
     cooldownEvents:RegisterEvent("SPELL_UPDATE_COOLDOWN")
     cooldownEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
+    cooldownEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
     cooldownEvents:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     cooldownEvents:RegisterUnitEvent("UNIT_AURA", "player")
 end)
@@ -1011,6 +1140,7 @@ function Menus.EditFlash(key)
     end
     for _, item in ipairs(state.items) do FlashItem(item) end
     FlashItem(state.windowItem)
+    FlashItem(state.switchItem)
 end
 
 if ns.onPreview then
@@ -1025,3 +1155,5 @@ end
 Menus.State = function(key) return menus[key] end
 Menus.Picker = function() return picker end
 Menus.PreviewKey = function() return previewMenu end
+
+ns.OnSetting("reminderBar.consumablesInDungeons", function() Menus.ShowConsumableSwitch() end)

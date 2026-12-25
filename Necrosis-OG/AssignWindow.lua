@@ -131,8 +131,9 @@ local function ClosePickers()
     if iconPicker and not InCombat() then iconPicker:Hide() end
 end
 
-local function NewPicker(name, secure)
-    local picker = CreateFrame("Frame", name, frame, secure and "SecureFrameTemplate, BackdropTemplate" or "BackdropTemplate")
+local function NewPicker(name, secure, parent)
+    local picker = CreateFrame("Frame", name, parent or frame,
+        secure and "SecureFrameTemplate, BackdropTemplate" or "BackdropTemplate")
     picker:SetFrameStrata("FULLSCREEN_DIALOG")
     picker:EnableMouse(true)
     picker:SetClampedToScreen(true)
@@ -176,6 +177,10 @@ local function Taken(button, holder)
     button.taken:SetText(holder and string.format(Text.ASSIGN_TAKEN_BY, Core.FirstName(holder)) or "")
     button:SetAlpha(holder and 0.45 or 1)
 end
+
+local function GridHeight(lines) return lines * (PICK_SIZE - 14 + PICK_GAP) - PICK_GAP end
+
+local function GridWidth() return PICK_COLUMNS * PICK_SIZE + (PICK_COLUMNS - 1) * PICK_GAP end
 
 local function OpenAt(picker, cell, width, height)
     picker:SetSize(width, height)
@@ -372,7 +377,7 @@ local function OpenIconPicker(cell, data)
     end
     LightIconPicker()
     y = y + SPELL_SIZE + 4
-    OpenAt(iconPicker, cell, PADDING * 2 + PICK_COLUMNS * PICK_SIZE + (PICK_COLUMNS - 1) * PICK_GAP, y + PADDING)
+    OpenAt(iconPicker, cell, PADDING * 2 + GridWidth(), y + PADDING)
 end
 
 local function CellTooltip(field)
@@ -392,10 +397,7 @@ local function CellTooltip(field)
     end
 end
 
-local function NewCell(row, field)
-    local cell = CreateFrame("Button", nil, row)
-    cell:SetSize(CELL, CELL)
-    cell.row = row
+local function DressCell(cell)
     cell.edge = cell:CreateTexture(nil, "BACKGROUND")
     cell.edge:SetAllPoints()
     cell.edge:SetColorTexture(0.35, 0.35, 0.38, 0.9)
@@ -406,12 +408,20 @@ local function NewCell(row, field)
     cell.picture = cell:CreateTexture(nil, "ARTWORK")
     cell.picture:SetPoint("TOPLEFT", cell, "TOPLEFT", 2, -2)
     cell.picture:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", -2, 2)
-    cell.plus = cell:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-    cell.plus:SetPoint("CENTER", cell, "CENTER", 0, 0)
-    cell.plus:SetText("+")
     cell:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
     local hover = cell:GetHighlightTexture()
     if hover then hover:SetBlendMode("ADD") end
+    return cell
+end
+
+local function NewCell(row, field)
+    local cell = CreateFrame("Button", nil, row)
+    cell:SetSize(CELL, CELL)
+    cell.row = row
+    DressCell(cell)
+    cell.plus = cell:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    cell.plus:SetPoint("CENTER", cell, "CENTER", 0, 0)
+    cell.plus:SetText("+")
     if field == "mark" then
         cell:SetSize(CONTROL_CELL, CELL)
         cell.picture:ClearAllPoints()
@@ -617,6 +627,7 @@ local function Create(secureHeader)
 
     frame:Hide()
     frame:HookScript("OnShow", function(self)
+        ns.Used("use.assignOpened")
         if not InCombat() then self:Raise() end
         if not Layout() then Draw() end
         WatchRange(true)
@@ -627,6 +638,11 @@ local function Create(secureHeader)
     end)
     ns.Sounds.Window(frame)
 end
+
+Window.Parts = {
+    DressCell = DressCell, NewPicker = NewPicker, Choice = Choice, PlaceChoice = PlaceChoice, Taken = Taken,
+    OpenAt = OpenAt, GridWidth = GridWidth, GridHeight = GridHeight, PADDING = PADDING,
+}
 
 function Window.Link(button)
     if frame then SecureHandlerSetFrameRef(button, "assignWindow", frame) end

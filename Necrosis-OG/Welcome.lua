@@ -148,6 +148,7 @@ end
 local function LockOrUnlock()
     if db().locked then
         ns.SettingsWindow.SetLocked(false)
+        ns.Used("use.editFrames", true)
     else
         ns.SettingsWindow.SetLocked(true)
         if ns.demoData then ns.SetDemo(false) end
@@ -157,9 +158,11 @@ end
 local function ApplyPreset(presetKey)
     local changes = Core.PresetChanges(presetKey)
     if not changes then return end
-    for _, change in ipairs(changes) do
-        ns.SetSetting(change.path, change.value)
-    end
+    ns.UsageBy(2, function()
+        for _, change in ipairs(changes) do
+            ns.SetSetting(change.path, change.value)
+        end
+    end)
     if ns.SettingsWindow and ns.SettingsWindow.Refresh then ns.SettingsWindow.Refresh() end
 end
 

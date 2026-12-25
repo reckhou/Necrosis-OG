@@ -33,7 +33,9 @@ local ridden -- mount ride now
 local pool = {}
 local reroll -- summon happen, pick other mount next refresh
 
-local function Mounted() return Plain(IsMounted) == true end
+local function OnTaxi() return Plain(UnitOnTaxi, "player") == true end
+
+local function Mounted() return Plain(IsMounted) == true and not OnTaxi() end
 
 local function MountInfo(mountID)
     local journal = C_MountJournal
@@ -180,7 +182,7 @@ local function PickUsable()
 end
 
 function Mount.WillSummon()
-    if pick == nil or Mounted() or InCombat() then return false end
+    if pick == nil or Mounted() or OnTaxi() or InCombat() then return false end
     return PickUsable()
 end
 
@@ -229,7 +231,14 @@ Buttons.OnCreate(function(sphere)
     local wearOnly = { PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true, ZONE_CHANGED_INDOORS = true,
         ZONE_CHANGED = true, SPELL_UPDATE_USABLE = true }
     for event in pairs(wearOnly) do events:RegisterEvent(event) end
+    local taxi = { PLAYER_CONTROL_LOST = true, PLAYER_CONTROL_GAINED = true }
+    for event in pairs(taxi) do events:RegisterEvent(event) end
     events:SetScript("OnEvent", function(_, event)
+        if taxi[event] then
+            Wear()
+            C_Timer.After(1, Wear)
+            return
+        end
         if wearOnly[event] then
             Wear()
             return

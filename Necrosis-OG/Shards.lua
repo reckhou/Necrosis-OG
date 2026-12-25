@@ -370,6 +370,7 @@ local function Create(sphere)
     button.countText:Hide()
     Tips.Attach(button, Tooltip)
     button:SetScript("OnClick", function(_, mouse)
+        ns.Used("buttons.show.shards")
         if mouse == "LeftButton" then
             Shards.LeftClick()
         elseif mouse == "RightButton" then

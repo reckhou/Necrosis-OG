@@ -120,6 +120,7 @@ end
 function ns.SetDemo(on)
     if InCombat() then return end
     if on == true then
+        ns.Used("use.demo", true)
         ns.SetPreview(nil)
         SetButtons(true)
         SetData(true)

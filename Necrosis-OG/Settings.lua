@@ -302,6 +302,9 @@ end
 
 local function EntryLook(entry)
     if Core.UTILITY_WINDOW and entry == Core.UTILITY_WINDOW then return Text.ASSIGN_TITLE, Core.ASSIGN_MENU_ICON, true end
+    if Core.UTILITY_SWITCH and entry == Core.UTILITY_SWITCH then
+        return Text.CONSUMABLE_SWITCH, Plain(C_Item.GetItemIconByID, entry.iconItem), true
+    end
     local id, known = EntrySpell(entry)
     return SpellName(id) or tostring(id), Plain(C_Spell.GetSpellTexture, id), known
 end
@@ -771,6 +774,7 @@ end
 local shardLimitSlider
 
 function Window.OpenEditFrames()
+    ns.Used("use.editFrames", true)
     if ns.db.locked then
         Window.SetLocked(false)
     else
@@ -1017,7 +1021,7 @@ local function MenusPage(page)
     SlotInfo(page, Heading(page, Text.SET_MENU_SPELLS, -129), Text.SET_MENU_SPELLS)
     ListHelp(page, -148)
     OrderList(page, 0, -151 - LIST_HELP_ROW, PAGE_WIDTH - 10,
-        PAGE_HEIGHT + SETTINGS_EXTRA_HEIGHT - 151 - LIST_HELP_ROW - 25, MenuSource())
+        PAGE_HEIGHT + SETTINGS_EXTRA_HEIGHT - 151 - LIST_HELP_ROW - 23, MenuSource())
 end
 
 local SWITCH_X = 200
@@ -1603,7 +1607,7 @@ local function FoodInfo(page, after, title)
         for _, food in ipairs(Core.CONSUMABLES.food) do
             ns.Tips.Pair(tooltip, Name(food.item) or "...", string.format(Text.EFFECT_SPELL_DAMAGE, food.damage))
         end
-        ns.Tips.Note(tooltip, Text.REMINDER_RAID_ONLY_NOTE)
+        ns.Tips.Note(tooltip, ns.Controls.ConsumableNote())
     end)
     for _, food in ipairs(Core.CONSUMABLES.food) do Name(food.item) end
     icon:RegisterEvent("ITEM_DATA_LOAD_RESULT")
@@ -1672,7 +1676,7 @@ local function RemindersPage(tab)
                 after = FoodInfo(reminders, box.label, name)
             elseif def.raidOnly then
                 after = InfoIcon(reminders, box.label, name, function(tooltip)
-                    ns.Tips.Line(tooltip, Text.REMINDER_RAID_ONLY_NOTE)
+                    ns.Tips.Line(tooltip, def.beforeBoss and ns.Controls.ConsumableNote() or Text.REMINDER_RAID_ONLY_NOTE)
                 end)
             end
             if after then
@@ -1827,8 +1831,7 @@ local function SpeechPage(page)
     local rest = speech.body
     local channels = { { "SAY", Text.SET_CHANNEL_SAY }, { "YELL", Text.SET_CHANNEL_YELL }, { "PARTY", Text.SET_CHANNEL_PARTY } }
     local channelList = Dropdown(rest, 0, 0, Text.SET_SPEECH_CHANNEL, channels, function()
-        if selectedSubject == "ritualOfSummoning" then return "PARTY" end
-        return db().speech.channel
+        return Core.SPEECH_FIXED_CHANNELS[selectedSubject] or db().speech.channel
     end, function(value) ns.SetSetting("speech.channel", value) end, 138)
 
     local subjects = {}
@@ -1838,6 +1841,8 @@ local function SpeechPage(page)
     local ritualInfo = InfoIcon(rest, subjectList.pageLabel, SubjectName("ritualOfSummoning"), function(tooltip)
         ns.Tips.Line(tooltip, Text.TIP_SPEECH_RITUAL)
     end)
+    local sayInfo = InfoIcon(rest, subjectList.pageLabel, function() return SubjectName(selectedSubject) end,
+        function(tooltip) ns.Tips.Line(tooltip, Text.TIP_SPEECH_SAY) end)
     Check(rest, RIGHT_COLUMN, -59, Text.SET_SPEECH_SUBJECT_ON, subjectOn, function(on)
         ns.SetSetting("speech.off." .. selectedSubject, (not on) or nil)
     end)
@@ -1846,7 +1851,8 @@ local function SpeechPage(page)
         rest:SetShown(on)
         speech:SetHeight(HEAD_ROW + (on and speech.bodyHeight or 0))
         ritualInfo:SetShown(selectedSubject == "ritualOfSummoning")
-        local locked = selectedSubject == "ritualOfSummoning"
+        sayInfo:SetShown(Core.SPEECH_FIXED_CHANNELS[selectedSubject] == "SAY")
+        local locked = Core.SPEECH_FIXED_CHANNELS[selectedSubject] ~= nil
         channelList:SetEnabled(not locked)
         channelList:SetAlpha(locked and 0.5 or 1)
         channelList.pageLabel:SetAlpha(locked and 0.5 or 1)
@@ -2081,6 +2087,7 @@ local function PreviewAvoidRects()
         if state then
             for _, item in ipairs(state.items or {}) do AddAvoid(avoid, item) end
             AddAvoid(avoid, state.windowItem)
+            AddAvoid(avoid, state.switchItem)
         end
     elseif key == "alerts" then
         AddAvoidBar(avoid, ns.ProcAlerts and ns.ProcAlerts.Bar and ns.ProcAlerts.Bar())
@@ -2143,6 +2150,7 @@ function Window.ShowPage(index)
     end
     pageTitle:SetText(Text[PAGES[index][1]])
     if frame and frame:IsShown() then
+        ns.Used("use.tab." .. PAGES[index][4], true)
         SyncPreview()
         Window.MoveAside()
     end
@@ -2176,6 +2184,7 @@ CreateLockButton = function()
             ns.UnlockPanel.KeepSettingsOnOpen(true)
         end
         Changed(SetLocked)(not unlocking)
+        if unlocking then ns.Used("use.editFrames", true) end
         if ns.UnlockPanel and ns.UnlockPanel.KeepSettingsOnOpen then
             ns.UnlockPanel.KeepSettingsOnOpen(false)
         end
@@ -2372,6 +2381,8 @@ local function Create()
 
     if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, frame:GetName()) end
     frame:HookScript("OnShow", function()
+        ns.Used("use.settings", true)
+        ns.Used("use.tab." .. PAGES[current][4], true)
         RefreshAll()
         SyncPreview()
         Window.MoveAside()

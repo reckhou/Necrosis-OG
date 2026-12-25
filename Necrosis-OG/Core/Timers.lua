@@ -359,7 +359,7 @@ Core.TIMER_TEXT_RULES = {
 
 Core.TIMER_BAR_TEXT_RULES = Core.WithTenths(Core.TIMER_TEXT_RULES)
 
-Core.TIMER_IMMUNE_WINDOW = Core.TIMER_IMMUNE_WINDOW or 0.5
+Core.TIMER_IMMUNE_WINDOW = Core.TIMER_IMMUNE_WINDOW or 0.05
 Core.RESIST_TEXTS = { MISS = true, RESIST = true, IMMUNE = true, EVADE = true }
 
 function Core.IsResist(action, school)

@@ -23,7 +23,7 @@ local _, ns = ...
 local Core = ns.Core
 local isNumber = Core.IsNumber
 
-Core.SHARD_LIMIT_FALLBACK, Core.SHARD_LIMIT_MAX = 16, 32
+Core.SHARD_LIMIT_FALLBACK, Core.SHARD_LIMIT_MAX = 16, 36
 
 Core.SHARD_PULSE, Core.SHARD_PULSE_DIM = 2, 0.15
 

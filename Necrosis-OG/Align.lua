@@ -346,7 +346,9 @@ function Align.Clickable(surface, key, anchor, shape, cover)
         if button ~= "LeftButton" then return end
         local was = pressed
         pressed = nil
-        if was == drags and ns.placing and ns.FramePopout then ns.FramePopout.Open(key, anchor) end
+        if was == drags and ns.placing and ns.FramePopout and ns.FramePopout.Open(key, anchor) then
+            ns.Used("use.popout", true)
+        end
     end)
     return cue
 end
