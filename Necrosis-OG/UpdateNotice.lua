@@ -40,10 +40,12 @@ local GROUP_DELAY = 3
 local ANSWER_DELAY = { 2, 8 }
 local ANSWER_GAP = 60
 local PING_GAP = 10
+local PING_QUESTION = "PING:2"
+local PING_DELAY = { 1, 8 }
 local USE_QUESTION = "USE?:1"
 local USE_DELAY = { 1, 30 }
-local USE_GAP = 60
-local USE_AGAIN = 3600
+
+local USE_AGAIN = 900
 local USE_EXPIRES = 600
 local USE_RETRY = 5
 local CHANNELS = { GUILD = true, PARTY = true, RAID = true, INSTANCE_CHAT = true, CHANNEL = true }
@@ -58,9 +60,9 @@ local pending = {}
 local answerDue = {}
 local lastAnswer = {}
 local lastPing = {}
+local pongDue, pongAt = false, nil
 local heardFrom = {}
-local useWaiting = {}
-local useAnswered = {}
+local useWaiting
 local useSentAt
 
 local function Account()
@@ -235,60 +237,62 @@ local function UseWait() return math.random(USE_DELAY[1], USE_DELAY[2]) end
 
 local SendUse
 
-local function SendUseLater(asker, seconds)
-    C_Timer.After(seconds, function() SendUse(asker) end)
+local function SendUseLater(seconds)
+    C_Timer.After(seconds, function() SendUse() end)
 end
 
-SendUse = function(asker)
-    local waiting = useWaiting[asker]
+SendUse = function()
+    local waiting = useWaiting
     if not waiting then return end
     local now = GetTime()
     if now > waiting.expires then
-        useWaiting[asker] = nil
+        useWaiting = nil
         return
     end
     if InCombat() or Plain(C_ChatInfo.InChatMessagingLockdown) == true then
         waiting.held = true
         return
     end
-    if useSentAt and now - useSentAt < USE_GAP then
-        SendUseLater(asker, USE_GAP - (now - useSentAt) + 1)
+    local message, number = ns.Usage.Message(), ChannelNumber()
+    if not (message and number) then
+        useWaiting = nil
         return
     end
-    local message = ns.Usage.Message()
-    if not message then
-        useWaiting[asker] = nil
-        return
-    end
-    local ok, result = pcall(C_ChatInfo.SendAddonMessage, PREFIX, message, "WHISPER", asker)
+    local ok, result = pcall(C_ChatInfo.SendAddonMessage, PREFIX, message, "CHANNEL", number)
     local results = Enum and Enum.SendAddonMessageResult
-    if ok and results and not waiting.retried
-        and (result == results.AddonMessageThrottle or result == results.ChannelThrottle) then
+    if ok and results and not waiting.retried and result == results.AddonMessageThrottle then
         waiting.retried = true
-        SendUseLater(asker, USE_RETRY)
+        SendUseLater(USE_RETRY)
         return
     end
-    useWaiting[asker] = nil
-    useSentAt, useAnswered[asker] = now, now
+    useWaiting, useSentAt = nil, now
 end
 
-local function AskedUse(asker)
-    if not ns.Usage then return end
+local function AskedUse()
     local now = GetTime()
-    local waiting = useWaiting[asker]
-    if waiting and now <= waiting.expires then return end
-    if useAnswered[asker] and now - useAnswered[asker] < USE_AGAIN then return end
-    useWaiting[asker] = { expires = now + USE_EXPIRES }
-    SendUseLater(asker, UseWait())
+    if useWaiting and now <= useWaiting.expires then return end
+    if useSentAt and now - useSentAt < USE_AGAIN then return end
+    useWaiting = { expires = now + USE_EXPIRES }
+    SendUseLater(UseWait())
 end
 
 local function UseFree()
-    for asker, waiting in pairs(useWaiting) do
-        if waiting.held then
-            waiting.held = nil
-            SendUseLater(asker, UseWait())
-        end
+    if useWaiting and useWaiting.held then
+        useWaiting.held = nil
+        SendUseLater(UseWait())
     end
+end
+
+local function PongOnChannel()
+    if pongDue or (pongAt and GetTime() - pongAt < PING_GAP) then return end
+    pongDue = true
+    C_Timer.After(math.random(PING_DELAY[1], PING_DELAY[2]), function()
+        pongDue = false
+        local number = ChannelNumber()
+        if not number or Plain(C_ChatInfo.InChatMessagingLockdown) == true then return end
+        pongAt = GetTime()
+        pcall(C_ChatInfo.SendAddonMessage, PREFIX, "PONG:" .. TAG .. ":" .. ns.Version(), "CHANNEL", number)
+    end)
 end
 
 local function Heard(text, channel, sender)
@@ -296,11 +300,12 @@ local function Heard(text, channel, sender)
     if type(text) ~= "string" or type(sender) ~= "string" then return end
     if BLOCKED[sender] or BLOCKED[Ambiguate(sender, "none")] then return end
     if text == USE_QUESTION then
-        if channel == "CHANNEL" then AskedUse(sender) end
+        if channel == "CHANNEL" then AskedUse() end
         return
     end
-    if text == "PING" and PING_CHANNELS[channel] then
-        if InCombat() then return end
+    if (text == "PING" or text == PING_QUESTION) and PING_CHANNELS[channel] then
+        if channel == "CHANNEL" then return PongOnChannel() end
+        if Plain(C_ChatInfo.InChatMessagingLockdown) == true then return end
         local now = GetTime()
         if lastPing[sender] and now - lastPing[sender] < PING_GAP then return end
         lastPing[sender] = now
