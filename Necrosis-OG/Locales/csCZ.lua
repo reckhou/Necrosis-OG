@@ -251,6 +251,7 @@ ns.Locales.csCZ = {
         SET_FOCUS_MACROS = "Makra pro akční lišty",
         SUMMON_MARK = "Značka přivolání",
         SUMMON_MARK_TIP = "Označí tě, když přivoláváš tlačítky Necrosis OG.",
+        SUMMON_MARK_RANK_NOTE = "Abys se mohl označit, musíš být vedoucí raidu nebo asistent.",
         TIP_ALERT_ELIXIR = "Chybí vybraný elixír.",
         TIP_ALERT_FLASK = "Chybí buff z lahvičky.",
         TIP_ALERT_FOOD = "Chybí buff z jídla s +%d poškození kouzly.",

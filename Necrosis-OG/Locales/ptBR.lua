@@ -517,6 +517,7 @@ ns.Locales.ptBR = {
         SUMMON_AWAY_OPEN = "- Ausentes (%d)",
         SUMMON_MARK = "Marca de evocação",
         SUMMON_MARK_TIP = "Marca você ao evocar pelos botões do Necrosis OG.",
+        SUMMON_MARK_RANK_NOTE = "Você precisa ser líder da raide ou assistente para se marcar.",
         SUMMON_TIP_BY_OTHER = "Invocado por outra pessoa.",
         SUMMON_CHAT_LOCKED = "Bate-papo bloqueado",
         SUMMON_DEAD = "Morto",

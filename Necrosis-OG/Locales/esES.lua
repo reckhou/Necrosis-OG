@@ -517,6 +517,7 @@ ns.Locales.esES = {
         SUMMON_AWAY_OPEN = "- Ausentes (%d)",
         SUMMON_MARK = "Marca de invocación",
         SUMMON_MARK_TIP = "Te marca cuando invocas con los botones de Necrosis OG.",
+        SUMMON_MARK_RANK_NOTE = "Tienes que ser líder de banda o ayudante para marcarte.",
         SUMMON_TIP_BY_OTHER = "Invocado por otro jugador.",
         SUMMON_CHAT_LOCKED = "Chat bloqueado",
         SUMMON_DEAD = "Muerto",

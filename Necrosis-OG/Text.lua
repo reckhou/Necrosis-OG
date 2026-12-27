@@ -1009,6 +1009,7 @@ local English = {
     SUMMON_MARK_TIP = "Marks you when you summon from Necrosis OG's buttons.",
     ACT_SUMMON_MARK = "Choose Mark",
     ACT_SUMMON_MARK_REMOVE = "Remove Mark",
+    SUMMON_MARK_RANK_NOTE = "You need to be raid leader or assistant to mark yourself.",
     SUMMON_HELPERS_LINE = "Helpers: %d/%d",
     SUMMON_SHARDS_LINE = "Shards: %d",
     SUMMON_CHAT_LOCKED = "Chat Locked",

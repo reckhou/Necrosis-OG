@@ -517,6 +517,7 @@ ns.Locales.koKR = {
         SUMMON_AWAY_OPEN = "- 자리 비움 (%d)",
         SUMMON_MARK = "소환 표식",
         SUMMON_MARK_TIP = "Necrosis OG의 버튼으로 소환하면 자신에게 표식을 찍습니다.",
+        SUMMON_MARK_RANK_NOTE = "자신에게 표식을 찍으려면 공격대장이나 부공격대장이어야 합니다.",
         SUMMON_TIP_BY_OTHER = "다른 사람이 소환했습니다.",
         SUMMON_CHAT_LOCKED = "대화 잠김",
         SUMMON_DEAD = "죽음",

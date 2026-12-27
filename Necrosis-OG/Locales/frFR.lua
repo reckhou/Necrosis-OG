@@ -516,6 +516,7 @@ ns.Locales.frFR = {
         SUMMON_AWAY_OPEN = "- Absents (%d)",
         SUMMON_MARK = "Marque d'invocation",
         SUMMON_MARK_TIP = "Vous marque quand vous invoquez avec les boutons de Necrosis OG.",
+        SUMMON_MARK_RANK_NOTE = "Vous devez être chef de raid ou assistant pour vous marquer.",
         SUMMON_TIP_BY_OTHER = "Invoqué par quelqu'un d'autre.",
         SUMMON_CHAT_LOCKED = "Discussion verrouillée",
         SUMMON_DEAD = "Mort",

@@ -516,6 +516,7 @@ ns.Locales.deDE = {
         SUMMON_AWAY_OPEN = "- Abwesend (%d)",
         SUMMON_MARK = "Beschwörungszeichen",
         SUMMON_MARK_TIP = "Markiert dich, wenn du über die Schaltflächen von Necrosis OG beschwörst.",
+        SUMMON_MARK_RANK_NOTE = "Um dich zu markieren, musst du Schlachtzugsleiter oder Assistent sein.",
         SUMMON_TIP_BY_OTHER = "Von jemand anderem beschworen.",
         SUMMON_CHAT_LOCKED = "Chat gesperrt",
         SUMMON_DEAD = "Tot",

@@ -36,6 +36,7 @@ local ROW_HEIGHT, ROW_GAP, HEAD_HEIGHT = 20, 2, 18
 local DISMISS_WIDTH = 18
 local HEADER_HEIGHT, NEXT_HEIGHT = 16, 20
 local MARK_SIZE, MARK_GAP = 20, 4
+local MARK_BLOCKED_ALPHA = 0.4
 local LIST_TOP = HEADER_HEIGHT + NEXT_HEIGHT + 8
 local MAX_LIST_HEIGHT = 220
 local SCROLLBAR_WIDTH = 22
@@ -433,8 +434,22 @@ local function MarkPicture(texture, mark)
     texture:SetDesaturated(mark == 0)
 end
 
+local function MayMark()
+    if Plain(IsInRaid) ~= true then return true end
+    return Plain(UnitIsGroupLeader, "player") == true or Plain(UnitIsGroupAssistant, "player") == true
+end
+
+-- no rank in raid, box go grey
+local function MarkBlocked() return not ns.demo and not MayMark() end
+
 local function DrawMark()
-    if markBox then MarkPicture(markBox.picture, Saved().mark) end
+    if not markBox then return end
+    local blocked = MarkBlocked()
+    MarkPicture(markBox.picture, Saved().mark)
+    if blocked then markBox.picture:SetDesaturated(true) end
+    markBox:SetAlpha(blocked and MARK_BLOCKED_ALPHA or 1)
+    markBox:GetHighlightTexture():SetAlpha(blocked and 0 or 1)
+    if blocked and markPicker then markPicker:Hide() end
 end
 
 local function CreateMarkPicker()
@@ -482,11 +497,12 @@ local function CreateMarkBox()
     markBox:SetAttribute("action2", "clear")
     markBox:SetAttribute("unit2", "player")
     markBox:SetScript("PostClick", function(_, mouse)
-        if mouse == "LeftButton" and not InCombat() then ToggleMarkPicker() end
+        if mouse == "LeftButton" and not InCombat() and not MarkBlocked() then ToggleMarkPicker() end
     end)
     ns.Tips.Attach(markBox, function(tooltip)
         ns.Tips.Title(tooltip, Text.SUMMON_MARK)
         ns.Tips.Line(tooltip, Text.SUMMON_MARK_TIP)
+        if MarkBlocked() then return ns.Tips.Note(tooltip, Text.SUMMON_MARK_RANK_NOTE) end
         ns.Tips.Click(tooltip, "left", Text.ACT_SUMMON_MARK)
         ns.Tips.Click(tooltip, "right", Text.ACT_SUMMON_MARK_REMOVE)
     end, "ANCHOR_LEFT")
@@ -501,13 +517,9 @@ local function MarkStillOn()
     return IsSecret(current) or current == Saved().mark
 end
 
-local function MayMark()
-    if Plain(IsInRaid) ~= true then return true end
-    return Plain(UnitIsGroupLeader, "player") == true or Plain(UnitIsGroupAssistant, "player") == true
-end
-
 -- set button so summon also put mark on you
 local function ArmSelfMark()
+    DrawMark()
     if not selfMark or InCombat() then return end
     local mark = Saved().mark
     local on = mark > 0 and not ns.demo and MayMark()

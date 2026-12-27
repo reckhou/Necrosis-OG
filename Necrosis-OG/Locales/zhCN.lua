@@ -517,6 +517,7 @@ ns.Locales.zhCN = {
         SUMMON_AWAY_OPEN = "- 远离 (%d)",
         SUMMON_MARK = "召唤标记",
         SUMMON_MARK_TIP = "当你用 Necrosis OG 的按钮召唤时，给你打上标记。",
+        SUMMON_MARK_RANK_NOTE = "你需要是团长或助理才能给自己打标记。",
         SUMMON_TIP_BY_OTHER = "由其他人发起。",
         SUMMON_CHAT_LOCKED = "聊天已锁定",
         SUMMON_DEAD = "死亡",

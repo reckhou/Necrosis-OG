@@ -517,6 +517,7 @@ ns.Locales.ruRU = {
         SUMMON_AWAY_OPEN = "- Отсутствуют (%d)",
         SUMMON_MARK = "Метка призыва",
         SUMMON_MARK_TIP = "Ставит на вас метку, когда вы призываете кнопками Necrosis OG.",
+        SUMMON_MARK_RANK_NOTE = "Чтобы пометить себя, нужно быть лидером рейда или помощником.",
         SUMMON_TIP_BY_OTHER = "Призвано другим игроком.",
         SUMMON_CHAT_LOCKED = "Чат заблокирован",
         SUMMON_DEAD = "Мёртв",
