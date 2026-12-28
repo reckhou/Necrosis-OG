@@ -434,7 +434,7 @@ local function Layout()
     end
     local assignedName, assignedBy
     if ns.Assign then assignedName, assignedBy = ns.Assign.MyStone() end
-    local list = Core.SoulstoneCandidates(members, raid, SelfMember(), assignedName)
+    local list = Core.SoulstoneCandidates(members, raid, SelfMember(), assignedName, Stones.PreviousTarget())
     local stride = ROW_HEIGHT + ROW_GAP
     local listed = {}
     for i, row in ipairs(listBox.rows) do

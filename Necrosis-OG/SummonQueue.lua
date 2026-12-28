@@ -168,10 +168,21 @@ local function IsNear(unit, visible)
     return true
 end
 
+-- no distance in dungeon, ask item range then, not in fight
+local function InItemReach(unit)
+    if InCombat() or type(C_Item) ~= "table" then return nil end
+    for _, item in ipairs(Core.SUMMON_REACH_ITEMS) do
+        local reach = Plain(C_Item.IsItemInRange, item, unit)
+        if type(reach) == "boolean" then return reach end
+    end
+    return nil
+end
+
 local function IsNearby(unit, seen)
     if not seen then return false end
     local yards = DistanceYards(unit)
-    return yards == nil or yards <= Core.SUMMON_AWAY_YARDS
+    if yards ~= nil then return yards <= Core.SUMMON_AWAY_YARDS end
+    return InItemReach(unit) ~= false
 end
 
 -- read group member with info for summon
@@ -997,6 +1008,9 @@ end)
 
 table.insert(ns.onSphere, function()
     started = true
+    if C_Item and C_Item.RequestLoadItemDataByID then
+        for _, item in ipairs(Core.SUMMON_REACH_ITEMS) do C_Item.RequestLoadItemDataByID(item) end
+    end
     for event in pairs(CHANNELS) do events:RegisterEvent(event) end
     for _, event in ipairs({ "INCOMING_SUMMON_CHANGED", "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE" }) do
         events:RegisterEvent(event)

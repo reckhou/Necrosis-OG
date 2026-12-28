@@ -54,7 +54,7 @@ end
 Core.SOULSTONE_REVIVERS = { PRIEST = true, PALADIN = true, SHAMAN = true, DRUID = true }
 Core.SOULSTONE_ROWS = 20
 
-function Core.SoulstoneCandidates(members, isRaid, selfMember, assignedName)
+function Core.SoulstoneCandidates(members, isRaid, selfMember, assignedName, previousName)
     local assigned = false
     for _, member in ipairs(members) do
         if member.role == "TANK" or member.role == "HEALER" then assigned = true end
@@ -85,17 +85,25 @@ function Core.SoulstoneCandidates(members, isRaid, selfMember, assignedName)
         end
         if not chosen and own and Core.SamePlayer(own.name, assignedName) then chosen = own end
     end
+    -- previous target go to very top
+    local previous
+    if type(previousName) == "string" and previousName ~= "" then
+        for _, member in ipairs(members) do
+            if Core.SamePlayer(member.name, previousName) then previous = member end
+        end
+    end
     local ordered = {}
+    if previous and previous ~= chosen then ordered[1] = previous end
     if chosen then
         local first = {}
         for key, value in pairs(chosen) do first[key] = value end
         first.assigned = true
-        ordered[1] = first
+        ordered[#ordered + 1] = first
     end
     local last = own and chosen ~= own and own or nil
     local room = Core.SOULSTONE_ROWS - (last and 1 or 0)
     for _, member in ipairs(list) do
-        if #ordered < room and not (chosen and Core.SamePlayer(member.name, assignedName))
+        if #ordered < room and member ~= previous and not (chosen and Core.SamePlayer(member.name, assignedName))
             and not (own and Core.SamePlayer(member.name, own.name)) then
             ordered[#ordered + 1] = member
         end
