@@ -90,6 +90,10 @@ function Usage.Message()
         else
             if entry.path then value = Core.UsageRead(ns.db, entry.path) end
             by = usage.by[entry.key]
+            if entry.against then
+                value = Core.UsageAgainst(value, Core.UsageRead(Core.DEFAULTS, entry.path))
+                if not by and value ~= "default" then by = 1 end
+            end
         end
         letters[i] = Core.UsageLetter(entry, value, by, Core.UsageRecency(usage.used[entry.key], today))
     end
@@ -101,5 +105,7 @@ local probe = CreateFrame("Frame")
 probe:RegisterEvent("PLAYER_LOGIN")
 probe:SetScript("OnEvent", function(self)
     self:UnregisterAllEvents()
-    if Loaded("NOGProbe") then _G.NecrosisOG_UsageList = function() return Core.USAGE_LIST end end
+    if not Loaded("NOGProbe") then return end
+    _G.NecrosisOG_UsageList = function() return Core.USAGE_LIST end
+    _G.NecrosisOG_MayAskUsage = Core.MayAskUsage
 end)

@@ -30,7 +30,7 @@ Core.SUMMON_BAND_NEAR = 300
 Core.SUMMON_REACH_ITEMS = { 18662, 11562 }
 Core.SUMMON_ROWS = 20
 Core.SUMMON_OFFER_SECONDS = 120
-Core.SUMMON_TIMEOUT = 600
+Core.SUMMON_TIMEOUT = 180
 Core.SUMMON_MINE_SECONDS = 120
 Core.SUMMON_NONE_SECONDS = 10
 Core.SUMMON_SHARD_SECONDS = 30
@@ -95,16 +95,17 @@ local function Add(queue, member, state, now)
     return entry
 end
 
-function Core.SummonRetryable(entry) return entry.state == "declined" or entry.state == "expired" end
+function Core.SummonRetryable(entry) return entry.state == "expired" end
 
 -- add player to queue, true when he start waiting
 function Core.SummonRequest(queue, member, now)
+    if member.visible == true then return false end
     local entry, index = Core.SummonFind(queue, member)
     if entry then
         if not Core.SummonRetryable(entry) then return false end
         table.remove(queue.entries, index)
     end
-    Add(queue, member, "waiting", now).wasAway = member.visible ~= true
+    Add(queue, member, "waiting", now)
     return true
 end
 
@@ -126,7 +127,6 @@ function Core.SummonStatus(queue, member, status, now)
         entry.state, entry.offeredAt, entry.endsAt = "offered", now, now + Core.SUMMON_OFFER_SECONDS
         entry.noneAt, entry.closedAt = nil, nil
         entry.byOther = not Mine(queue, member, now)
-        entry.wasAway = member.visible ~= true
         return true
     end
     if not entry then return false end
@@ -137,9 +137,7 @@ function Core.SummonStatus(queue, member, status, now)
         entry.endsAt = entry.endsAt or now + Core.SUMMON_OFFER_SECONDS
         return true
     elseif status == S.declined then
-        if entry.state == "declined" then return false end
-        entry.state, entry.closedAt, entry.noneAt = "declined", now, nil
-        return true
+        return Core.SummonDismiss(queue, entry)
     elseif status == S.none and entry.state == "offered" then
         entry.noneAt = entry.noneAt or now
     end
@@ -168,13 +166,9 @@ function Core.SummonTick(queue, now, member)
             entry.zone, entry.class = now_.zone or entry.zone, now_.class or entry.class
             local offline = now_.online == false
             if offline ~= (entry.offline == true) then entry.offline, changed = offline, true end
-            local summoned = state == "offered" or state == "accepted" or state == "expired"
-            if (summoned or state == "waiting") and now_.visible ~= true then entry.wasAway = true end
-            if state == "waiting" and now_.visible == true and entry.wasAway then
-                remove = true
-            elseif state == "accepted" and now_.phased then
+            if state == "accepted" and now_.phased then
                 entry.state, entry.clearAt = "shard", now + Core.SUMMON_SHARD_SECONDS
-            elseif summoned and now_.visible == true and (state == "accepted" or entry.wasAway) then
+            elseif now_.visible == true then
                 remove = true
             elseif state == "offered" and (now >= entry.endsAt
                 or (entry.noneAt and now - entry.noneAt >= Core.SUMMON_NONE_SECONDS)) then

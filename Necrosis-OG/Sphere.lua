@@ -355,7 +355,11 @@ local function RegisterPopout()
             local saved = function() return ns.db.sphere end
             rows:Slider(Text.SET_SPHERE_SCALE, Core.SCALE_MIN, Core.SCALE_MAX, Core.SCALE_STEP,
                 function() return Core.ClampSphereScale(saved().scale) end,
-                function(value) Sphere.SetScale(value) end, "percent")
+                function(value)
+                    local before = saved().scale
+                    Sphere.SetScale(value)
+                    if ns.Usage then ns.Usage.Set("sphere.scale", before, saved().scale) end
+                end, "percent")
             local skins = {}
             for i, skin in ipairs(Core.SKIN_LIST) do skins[i] = { skin, Text["SET_SKIN_" .. string.upper(skin)] } end
             rows:Dropdown(Text.SET_SKIN, skins, function() return Core.SkinOrDefault(ns.db.skin) end,

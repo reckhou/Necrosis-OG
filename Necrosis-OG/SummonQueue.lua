@@ -44,8 +44,7 @@ local FOOTER_GAP, FOOTER_HEIGHT = 6, 20
 local DEFAULT_OPTIONS_HEIGHT = 202
 local TICK = 1
 local HELPERS_GOOD, HELPERS_SHORT = { 0.4, 1, 0.4 }, { 1, 0.7, 0.2 }
-local STATE_TEXT = { accepted = "SUMMON_ACCEPTED", declined = "SUMMON_DECLINED", expired = "SUMMON_EXPIRED",
-    shard = "SUMMON_OTHER_SHARD" }
+local STATE_TEXT = { accepted = "SUMMON_ACCEPTED", expired = "SUMMON_EXPIRED", shard = "SUMMON_OTHER_SHARD" }
 local POPOUT_BACKDROP = {
     bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
     edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
@@ -165,7 +164,7 @@ local function IsNear(unit, visible)
             return inRange
         end
     end
-    return true
+    return not InCombat()
 end
 
 -- no distance in dungeon, ask item range then, not in fight

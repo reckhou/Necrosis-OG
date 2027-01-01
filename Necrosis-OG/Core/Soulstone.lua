@@ -52,7 +52,7 @@ function Core.ListsPlayer(names, name)
 end
 
 Core.SOULSTONE_REVIVERS = { PRIEST = true, PALADIN = true, SHAMAN = true, DRUID = true }
-Core.SOULSTONE_ROWS = 20
+Core.SOULSTONE_ROWS = 40
 
 function Core.SoulstoneCandidates(members, isRaid, selfMember, assignedName, previousName)
     local assigned = false
@@ -71,7 +71,7 @@ function Core.SoulstoneCandidates(members, isRaid, selfMember, assignedName, pre
     end
     local function ByName(a, b) return string.lower(a.name or "") < string.lower(b.name or "") end
     local list = {}
-    for _, group in ipairs({ tanks, healers, revivers }) do
+    for _, group in ipairs({ healers, revivers, tanks }) do
         table.sort(group, ByName)
         for _, member in ipairs(group) do
             if #list < Core.SOULSTONE_ROWS then list[#list + 1] = member end
@@ -189,3 +189,32 @@ Core.SOULSTONE_SHORTCUT_CLICK = [[
     end
     return false
 ]]
+
+-- secure show only rows in view, so scroll also work in fight
+Core.SOULSTONE_SHORTCUT_ROWS = [[
+    local first, view = self:GetAttribute("ssoffset") or 0, self:GetAttribute("ssview") or 0
+    local stride = self:GetAttribute("ssstride") or 0
+    for i = 1, self:GetAttribute("sscount") or 0 do
+        local row = self:GetFrameRef("row" .. i)
+        if i > first and i <= first + view then
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", "$parent", "TOPLEFT", 0, -(i - 1 - first) * stride)
+            row:Show()
+        else
+            row:Hide()
+        end
+    end
+    self:CallMethod("RowsMoved")
+]]
+
+Core.SOULSTONE_SHORTCUT_WHEEL = [[
+    local last = (self:GetAttribute("sscount") or 0) - (self:GetAttribute("ssview") or 0)
+    local offset = (self:GetAttribute("ssoffset") or 0) - delta
+    if offset > last then offset = last end
+    if offset < 0 then offset = 0 end
+    self:SetAttribute("ssoffset", offset)
+]] .. Core.SOULSTONE_SHORTCUT_ROWS
+
+Core.SOULSTONE_SHORTCUT_SHOW = [[
+    self:SetAttribute("ssoffset", 0)
+]] .. Core.SOULSTONE_SHORTCUT_ROWS

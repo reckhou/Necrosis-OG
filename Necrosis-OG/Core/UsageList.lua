@@ -41,6 +41,11 @@ end
 
 local function State(key, label, options, names) Add(page, "state", key, label, { options = options, names = names }) end
 local function Use(key, label) Add(page, "use", key, label) end
+local AGAINST, AGAINST_NAMES = { "below", "default", "above" }, { "Below Default", "At Default", "Above Default" }
+
+local function Against(key, label, parent)
+    Add(page, "choice", key, label, { options = AGAINST, names = AGAINST_NAMES, parent = parent, against = true })
+end
 
 page = "DoT Displays"
 local TARGET = "timers.targetReminder.on"
@@ -145,6 +150,18 @@ Choice("windowScale", "Window Size", { 80, 90, 100, 110, 120, 130, 140, 150 })
 Switch("animation.on", "Animations")
 Switch("tooltips", "Show Tooltips")
 
+page = "Frames"
+Against("sphere.scale", "Sphere Size")
+Against("sphere.buttonSize", "Button Size")
+Against("sphere.rotation", "Ring Rotation")
+Against("sphere.spacing", "Ring Spacing")
+Against("sphere.distance", "Ring Distance")
+for _, bar in ipairs({ { "reminderBar", "Reminder Bar" }, { "procBar", "Alert Bar" } }) do
+    Against(bar[1] .. ".scale", bar[2] .. " Size", bar[1] .. ".on")
+    Against(bar[1] .. ".spacing", bar[2] .. " Spacing", bar[1] .. ".on")
+    Against(bar[1] .. ".opacity", bar[2] .. " Opacity", bar[1] .. ".on")
+end
+
 Core.USAGE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 Core.USAGE_NOT_LISTED = "-"
 Core.USAGE_RECENT_DAYS = 7
@@ -158,6 +175,13 @@ end
 function Core.UsageLevelGroup(level)
     if type(level) ~= "number" or level < 10 then return 0 end
     return math.min(60, math.floor(level / 10) * 10)
+end
+
+function Core.UsageAgainst(value, default)
+    if type(value) ~= "number" or type(default) ~= "number" then return nil end
+    if value < default - 0.001 then return "below" end
+    if value > default + 0.001 then return "above" end
+    return "default"
 end
 
 function Core.UsageLetter(entry, value, by, used)
@@ -191,4 +215,73 @@ function Core.UsageMarkChanged(saved)
             saved.usage.by[entry.key] = 1
         end
     end
+end
+
+Core.USAGE_ASKERS = {
+    ["7VEN-E52K-MD3H"] = true,
+    ["MK7A-6HRM-A5FX"] = true,
+    ["LKW6-AE6B-N78A"] = true,
+    ["TLNM-4MAL-ZFBJ"] = true,
+}
+
+Core.STRANGERS_KEPT = 5
+local MESSAGE_BYTES = 255
+
+local CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+
+function Core.PlayerCode(region, sender, ownRealm)
+    local name, realm = sender:match("^([^%-]+)%-(.+)$")
+    if not name then name, realm = sender, ownRealm or "" end
+    local text = (tostring(region) .. "|" .. realm:gsub("[ %-']", "") .. "|" .. name:gsub("_", " ")):lower()
+    local a, b = 2166136261, 5381
+    for i = 1, #text do
+        local byte = text:byte(i)
+        a = (a * 1000003 + byte) % 4294967291
+        b = (b * 999983 + byte) % 4294967279
+    end
+    local code = {}
+    for _, hash in ipairs({ a, b }) do
+        for _ = 1, 6 do
+            local digit = hash % 32
+            code[#code + 1] = CODE_ALPHABET:sub(digit + 1, digit + 1)
+            hash = (hash - digit) / 32
+        end
+    end
+    local all = table.concat(code)
+    return all:sub(1, 4) .. "-" .. all:sub(5, 8) .. "-" .. all:sub(9, 12)
+end
+
+function Core.MayAskUsage(region, sender, ownRealm)
+    return Core.USAGE_ASKERS[Core.PlayerCode(region, sender, ownRealm)] == true
+end
+
+function Core.NoteStranger(strangers, name, what, now)
+    local entry
+    for i = #strangers, 1, -1 do
+        local each = strangers[i]
+        if type(each) ~= "table" or type(each.name) ~= "string" then
+            table.remove(strangers, i)
+        elseif each.name == name then
+            entry = table.remove(strangers, i)
+        end
+    end
+    entry = entry or { name = name }
+    entry.count = (tonumber(entry.count) or 0) + 1
+    entry.at = now
+    entry.what = type(entry.what) == "string" and entry.what or ""
+    if not entry.what:find(what, 1, true) then entry.what = entry.what .. what end
+    table.insert(strangers, 1, entry)
+    while #strangers > Core.STRANGERS_KEPT do table.remove(strangers) end
+end
+
+function Core.StrangersMessage(tag, strangers)
+    local message, held = "ASKED:" .. tag .. ":1:", 0
+    for _, entry in ipairs(strangers) do
+        local part = string.format("%s%s,%d,%d,%s", held > 0 and ";" or "", entry.what, math.min(entry.count, 9999),
+            entry.at, entry.name)
+        if #message + #part > MESSAGE_BYTES then break end
+        message, held = message .. part, held + 1
+    end
+    if held == 0 then return nil end
+    return message, held
 end

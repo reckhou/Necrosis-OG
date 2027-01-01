@@ -233,6 +233,28 @@ function Notice.Report()
     return lines
 end
 
+local function MayAsk(sender, what)
+    local region = Plain(GetCurrentRegionName)
+    if type(region) ~= "string" then return false end
+    if Core.MayAskUsage(region, sender, Plain(GetNormalizedRealmName)) then return true end
+    local account = Account()
+    if type(account.strangers) ~= "table" then account.strangers = {} end
+    Core.NoteStranger(account.strangers, sender, what, Plain(GetServerTime) or 0)
+    return false
+end
+
+local function SendStrangers(number)
+    local strangers = Account().strangers
+    if type(strangers) ~= "table" then return end
+    local message, held = Core.StrangersMessage(TAG, strangers)
+    if not message then return end
+    local ok, result = pcall(C_ChatInfo.SendAddonMessage, PREFIX, message, "CHANNEL", number)
+    local results = Enum and Enum.SendAddonMessageResult
+    if ok and results and (result == results.Success or result == results.ChannelThrottle) then
+        for _ = 1, held do table.remove(strangers, 1) end
+    end
+end
+
 local function UseWait() return math.random(USE_DELAY[1], USE_DELAY[2]) end
 
 local SendUse
@@ -249,7 +271,7 @@ SendUse = function()
         useWaiting = nil
         return
     end
-    if InCombat() or Plain(C_ChatInfo.InChatMessagingLockdown) == true then
+    if Plain(C_ChatInfo.InChatMessagingLockdown) == true then
         waiting.held = true
         return
     end
@@ -266,6 +288,7 @@ SendUse = function()
         return
     end
     useWaiting, useSentAt = nil, now
+    SendStrangers(number)
 end
 
 local function AskedUse()
@@ -300,10 +323,11 @@ local function Heard(text, channel, sender)
     if type(text) ~= "string" or type(sender) ~= "string" then return end
     if BLOCKED[sender] or BLOCKED[Ambiguate(sender, "none")] then return end
     if text == USE_QUESTION then
-        if channel == "CHANNEL" then AskedUse() end
+        if channel == "CHANNEL" and ns.Usage and MayAsk(sender, "U") then AskedUse() end
         return
     end
     if (text == "PING" or text == PING_QUESTION) and PING_CHANNELS[channel] then
+        if ns.Usage and not MayAsk(sender, "V") then return end
         if channel == "CHANNEL" then return PongOnChannel() end
         if Plain(C_ChatInfo.InChatMessagingLockdown) == true then return end
         local now = GetTime()

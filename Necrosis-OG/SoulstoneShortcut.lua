@@ -32,6 +32,7 @@ local IsSecret, Plain, InCombat = ns.Game.IsSecret, ns.Game.Plain, ns.Game.InCom
 local ROW_HEIGHT, ROW_GAP = 20, 2
 local SINGLE_WIDTH = 168
 local VISIBLE_ROWS = 5
+local BAR_GAP, BAR_ROOM = 6, 10
 local ROLE_SIZE = 12
 local PADDING, TITLE_HEIGHT, HEADING_HEIGHT = 14, 24, 16
 local GOLD = { 1, 0.82, 0 }
@@ -444,24 +445,28 @@ local function Layout()
             row.assignedBy = member.assigned and (assignedBy or Text.ASSIGN_SOMEONE) or nil
             Fill(row, member.name, member.class, member.unit == "player" and "self" or "name", member.unit, member.role)
             row:SetWidth(SINGLE_WIDTH)
-            row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", listBox.content, "TOPLEFT", 0, -(i - 1) * stride)
-            row:Show()
         else
             row.player, row.unit, row.assignedBy = nil, nil, nil
             row:Hide()
         end
     end
-    local contentHeight = math.max(#list * stride - ROW_GAP, 1)
     local shown = math.max(math.min(#list, VISIBLE_ROWS), 1)
     local viewHeight = shown * stride - ROW_GAP
-    listBox.content:SetSize(SINGLE_WIDTH, contentHeight)
-    listBox.scroll:SetSize(SINGLE_WIDTH, viewHeight)
-    listBox.scroll:ClearAllPoints()
-    listBox.scroll:SetPoint("TOPLEFT", popout, "TOPLEFT", PADDING, -(PADDING + TITLE_HEIGHT))
-    listBox.scroll:SetVerticalScroll(0)
-    listBox.maxScroll = math.max(0, contentHeight - viewHeight)
-    listBox.scroll:SetShown(#list > 0)
+    listBox.view:SetSize(SINGLE_WIDTH, viewHeight)
+    listBox.view:ClearAllPoints()
+    listBox.view:SetPoint("TOPLEFT", popout, "TOPLEFT", PADDING, -(PADDING + TITLE_HEIGHT))
+    listBox.view:SetShown(#list > 0)
+    popout:SetAttribute("sscount", #listed)
+    popout:SetAttribute("ssview", VISIBLE_ROWS)
+    popout:SetAttribute("ssstride", stride)
+    popout:SetAttribute("ssoffset", 0)
+    local more = #list > VISIBLE_ROWS
+    listBox.bar:SetShown(more)
+    listBox.bar:SetScrollAllowed(true)
+    listBox.bar:SetVisibleExtentPercentage(more and VISIBLE_ROWS / #list or 1)
+    listBox.bar:SetPanExtentPercentage(more and 1 / (#list - VISIBLE_ROWS) or 0)
+    listBox.bar:SetScrollPercentage(0)
+    SecureHandlerExecute(popout, Core.SOULSTONE_SHORTCUT_ROWS)
     local bottom = PADDING + TITLE_HEIGHT + viewHeight
     note:SetShown(#list == 0)
     if #list == 0 then
@@ -511,7 +516,7 @@ local function Layout()
             row:Hide()
         end
     end
-    popout:SetSize(SINGLE_WIDTH + PADDING * 2, bottom + PADDING - ROW_GAP)
+    popout:SetSize(SINGLE_WIDTH + PADDING * 2 + (more and BAR_ROOM or 0), bottom + PADDING - ROW_GAP)
     UpdateHighlights()
     return true
 end
@@ -534,14 +539,30 @@ local CLOSE_CLICK = [[
     return false
 ]]
 
-local function ScrollWheel(_, delta)
-    if not listBox.scroll or not listBox.maxScroll then return end
-    local target = listBox.scroll:GetVerticalScroll() - delta * (ROW_HEIGHT + ROW_GAP)
-    listBox.scroll:SetVerticalScroll(math.max(0, math.min(listBox.maxScroll, target)))
+local function LastOffset()
+    return math.max(0, (popout:GetAttribute("sscount") or 0) - VISIBLE_ROWS)
+end
+
+-- scroll bar drag move rows, only out of combat
+local function Scrolled(_, percentage)
+    if InCombat() then return end
+    local offset = math.floor(percentage * LastOffset() + 0.5)
+    if offset == popout:GetAttribute("ssoffset") then return end
+    popout:SetAttribute("ssoffset", offset)
+    SecureHandlerExecute(popout, Core.SOULSTONE_SHORTCUT_ROWS)
+end
+
+local function RowsMoved()
+    local last, offset = LastOffset(), popout:GetAttribute("ssoffset") or 0
+    if last > 0 and math.floor(listBox.bar:GetScrollPercentage() * last + 0.5) ~= offset then
+        listBox.bar:SetScrollPercentage(offset / last)
+    end
+    UpdateRanges()
 end
 
 local function CreatePopout()
-    popout = CreateFrame("Frame", "NecrosisOGSoulstoneShortcut", UIParent, "SecureHandlerBaseTemplate, BackdropTemplate")
+    popout = CreateFrame("Frame", "NecrosisOGSoulstoneShortcut", UIParent,
+        "SecureHandlerMouseWheelTemplate, SecureHandlerShowHideTemplate, BackdropTemplate")
     ns.SettingsWindow.TrackScale(popout, true)
     popout:SetSize(SINGLE_WIDTH + PADDING * 2, 80)
     popout:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
@@ -584,19 +605,24 @@ local function CreatePopout()
         line:Hide()
         return line
     end
-    listBox.scroll = CreateFrame("ScrollFrame", nil, popout)
-    listBox.content = CreateFrame("Frame", nil, listBox.scroll)
-    listBox.content:SetSize(SINGLE_WIDTH, ROW_HEIGHT)
-    listBox.scroll:SetScrollChild(listBox.content)
-    listBox.scroll:EnableMouseWheel(true)
-    listBox.scroll:SetScript("OnMouseWheel", ScrollWheel)
+    listBox.view = CreateFrame("Frame", nil, popout)
+    listBox.view:SetSize(SINGLE_WIDTH, ROW_HEIGHT)
     listBox.rows = {}
     for i = 1, Core.SOULSTONE_ROWS do
-        local row = NewRow("NecrosisOGSoulstoneRow" .. i, nil, listBox.content)
-        row:EnableMouseWheel(true)
-        row:SetScript("OnMouseWheel", ScrollWheel)
+        local row = NewRow("NecrosisOGSoulstoneRow" .. i, nil, listBox.view)
+        SecureHandlerSetFrameRef(popout, "row" .. i, row)
         listBox.rows[i] = row
     end
+    popout.RowsMoved = RowsMoved
+    popout:SetAttribute("_onmousewheel", Core.SOULSTONE_SHORTCUT_WHEEL)
+    popout:SetAttribute("_onshow", Core.SOULSTONE_SHORTCUT_SHOW)
+    popout:EnableMouseWheel(true)
+    listBox.bar = CreateFrame("EventFrame", nil, popout, "MinimalScrollBar")
+    listBox.bar:SetPoint("TOPLEFT", listBox.view, "TOPRIGHT", BAR_GAP, 0)
+    listBox.bar:SetPoint("BOTTOMLEFT", listBox.view, "BOTTOMRIGHT", BAR_GAP, 0)
+    listBox.bar:EnableMouseWheel(false)
+    listBox.bar:RegisterCallback(BaseScrollBoxEvents.OnScroll, Scrolled, listBox)
+    listBox.bar:Hide()
     note = Heading({ 0.6, 0.6, 0.6 })
     note:SetText(Text.SOULSTONE_NOBODY)
     for _, entry in ipairs({ { "previous", PURPLE, "SOULSTONE_PREVIOUS" }, { "target", GOLD, "SOULSTONE_CURRENT" } }) do
@@ -721,7 +747,10 @@ local function EnterFight()
             end
         end
     end
-    if popout then Layout() end
+    if popout then
+        Layout()
+        listBox.bar:SetScrollAllowed(false)
+    end
 end
 
 -- combat end, clean up

@@ -1168,7 +1168,7 @@ end
 
 function Buttons.SyncFocusMacros()
     if not macrosReady or InCombat() or not MacrosAvailable() then return end
-    for _, key in ipairs(Core.FOCUS_MACRO_KEYS) do SyncFocusMacro(key, true) end
+    for _, key in ipairs(Core.FOCUS_MACRO_KEYS) do SyncFocusMacro(key, false) end
     for _, key in ipairs(Core.STONE_MACRO_KEYS) do SyncFocusMacro(key, false) end
     for _, key in ipairs(Core.CURSE_MACRO_KEYS) do SyncFocusMacro(key, false) end
     for _, key in ipairs(Core.PET_MACRO_KEYS) do SyncFocusMacro(key, false) end
@@ -1181,7 +1181,7 @@ table.insert(ns.onSpellsChanged, function()
     if InCombat() then
         pending = true
     else
-        SyncFocusMacro("seduction", true)
+        SyncFocusMacro("seduction", false)
     end
 end)
 

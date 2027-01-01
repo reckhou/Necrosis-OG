@@ -23,15 +23,21 @@ local _, ns = ...
 local Core = ns.Core
 
 ns.ReleaseNotes = {
-    version = "3.9.3",
-    featureVersion = "3.9.0",
+    version = "4.0.0",
+    featureVersion = "4.0.0",
     intro = "NEWS_INTRO",
     fixes = {},
     highlights = {
-        { "NEWS_390_REMINDERS", "NEWS_390_REMINDERS_BODY" },
-        { "NEWS_390_SUMMON", "NEWS_390_SUMMON_BODY" },
+        { "NEWS_400_SOULSTONE", "NEWS_400_SOULSTONE_BODY" },
+        { "NEWS_400_SUMMON", "NEWS_400_SUMMON_BODY" },
+        { "NEWS_400_ELIXIR", "NEWS_400_ELIXIR_BODY" },
     },
     releases = {
+        { version = "4.0.0", items = {
+            { "NEWS_400_SOULSTONE", "NEWS_400_SOULSTONE_BODY" },
+            { "NEWS_400_SUMMON", "NEWS_400_SUMMON_BODY" },
+            { "NEWS_400_ELIXIR", "NEWS_400_ELIXIR_BODY" },
+        } },
         { version = "3.9.0", items = {
             { "NEWS_390_REMINDERS", "NEWS_390_REMINDERS_BODY" },
             { "NEWS_390_SUMMON", "NEWS_390_SUMMON_BODY" },
@@ -49,9 +55,6 @@ ns.ReleaseNotes = {
         { version = "3.5.0", items = {
             { "NEWS_350_SOULS", "NEWS_350_SOULS_BODY" },
             { "NEWS_350_PERF", "NEWS_350_PERF_BODY" },
-        } },
-        { version = "3.4.0", items = {
-            { "NEWS_340_PREVIEWS", "NEWS_340_PREVIEWS_LIST_BODY" },
         } },
     },
     discord = "https://discord.gg/5rdUVj5c7A",

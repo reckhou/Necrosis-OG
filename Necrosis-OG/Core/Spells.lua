@@ -361,6 +361,7 @@ Core.TRACKED = {
             { key = "wickedRegeneration", item = 250336, buff = 1250932, effect = { "EFFECT_HEALTH_MANA" } },
         } },
         { label = "GROUP_HEALTH", items = {
+            { key = "greaterFortitude", item = 250335, buff = 1250931, on = true, effect = { "EFFECT_PLUS", 400 } },
             { key = "trollsBlood", item = 20004, buff = 24361, effect = { "EFFECT_HEALTH_PER_5", 20 } },
             { key = "plainTrollsBlood", item = 3826, buff = 3223, effect = { "EFFECT_HEALTH_PER_5", 12 } },
         } },

@@ -44,7 +44,7 @@ Core.FEATURES = {
 function Core.IsRetail() return Core.EDITION == "retail" end
 
 Core.DEFAULTS = {
-    version = 45,
+    version = 46,
     locked = false,
     soundsOn = true,
     sounds = { impSpeech = true },
@@ -403,6 +403,11 @@ Core.MIGRATIONS = {
         for _, stored in pairs(type(saved.slotSettings) == "table" and saved.slotSettings or {}) do
             if type(stored) == "table" then Place(stored["buttons.menuOrder"]) end
         end
+    end,
+    [45] = function(saved)
+        local reminders = type(saved.controlButtons) == "table" and saved.controlButtons or {}
+        local track = type(reminders.elixir) == "table" and reminders.elixir.track
+        if type(track) == "table" then track.greaterFortitude = nil end
     end,
 }
 
